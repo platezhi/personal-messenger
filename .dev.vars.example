@@ -1,0 +1,2 @@
+# Use a new random password of at least 24 characters. Never reuse it.
+OWNER_KEY=REPLACE_WITH_YOUR_OWN_RANDOM_KEY
