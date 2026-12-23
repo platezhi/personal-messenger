@@ -230,3 +230,16 @@ dialog::backdrop{background:#0005}
 .profile-photo-remove{position:absolute;right:-8px;top:-8px;padding:0;display:grid;place-items:center;color:var(--button-link);background:var(--panel);border:1px solid var(--button-border);width:30px;height:30px;border-radius:50%;box-shadow:0 2px 5px #0002}
 .profile-photo-remove:hover{background:var(--button-bg)}
 .profile-photo-remove svg{display:block}
+
+.address-list{display:grid;gap:4px;max-height:43dvh;overflow-y:auto;overscroll-behavior:contain}
+.address-contact{display:flex;align-items:center;text-align:left;gap:9px;min-width:0;background:var(--surface);color:var(--text);border-radius:14px;padding:9px}
+.address-contact .avatar{width:34px;height:34px;flex-basis:34px;font-size:17px}
+.address-desc{display:grid;gap:3px;flex:1;min-width:0}.address-desc strong,.address-desc small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.address-invite-label{font-size:11px;color:var(--button-link);white-space:nowrap}
+.address-sms{text-decoration:none;text-align:center;padding:10px 12px;border-radius:16px;font-size:14px}
+#composer #message{flex:1 1 0;width:auto;min-width:0;border-radius:26px;padding-inline:13px;min-height:46px}
+#composer .media-tool,#composer .send,#composer.recording #voice-record{flex:0 0 42px;width:42px;height:42px;min-width:42px;min-height:42px;aspect-ratio:1;border-radius:50%}
+#composer .media-tool{background:var(--button-soft);border:1px solid var(--button-border)}
+#composer.recording #voice-record{background:#e34950;color:white;border-color:#e34950}
+#composer.record-upload #voice-record{background:var(--button-bg);color:var(--button-ink);border-color:var(--button-border)}
+@media(max-width:680px){#composer{gap:5px;padding-inline:7px}#composer #message{padding-inline:11px}}
