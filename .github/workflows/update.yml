@@ -1,0 +1,63 @@
+name: Update messenger
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия из мессенджера (например 1.1.0)"
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: messenger-update-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  update:
+    if: github.repository != 'platezhi/personal-messenger' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Fetch, verify and test selected update
+        env:
+          WANTED_VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 --no-tags https://github.com/platezhi/personal-messenger.git main
+          git show FETCH_HEAD:public/release.json > /tmp/messenger-release.json
+          node -e 'const v=require("/tmp/messenger-release.json").version;if(v!==process.env.WANTED_VERSION)throw Error("Version changed. Check for updates again: "+v)'
+          git show FETCH_HEAD:public/release.json > public/release.json
+          for p in src/worker.js public/app.js public/index.html public/style.css public/manifest.webmanifest public/icon-192.png public/icon-512.png package.json test/federation.test.js; do
+            mkdir -p "$(dirname "$p")"
+            git show "FETCH_HEAD:$p" > "$p"
+          done
+          # Add new migrations but never modify or remove existing migrations.
+          while IFS= read -r p; do
+            [[ "$p" =~ ^migrations/[0-9A-Za-z_-]+\.sql$ ]] || continue
+            if [ -e "$p" ]; then
+              git show "FETCH_HEAD:$p" | cmp - "$p" || { echo "Existing migration differs: $p"; exit 1; }
+            else
+              git show "FETCH_HEAD:$p" > "$p"
+            fi
+          done < <(git ls-tree -r --name-only FETCH_HEAD -- migrations)
+          node --check src/worker.js
+          node --check public/app.js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run offline federation tests
+        run: node --test test/federation.test.js
+      - name: Commit approved update
+        env:
+          WANTED_VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "messenger-update[bot]"
+          git config user.email "messenger-update@users.noreply.github.com"
+          git add -- src/worker.js public package.json migrations test/federation.test.js
+          if git diff --cached --quiet; then echo "Already up to date"; exit 0; fi
+          git commit -m "Update messenger to $WANTED_VERSION"
+          git push origin HEAD
