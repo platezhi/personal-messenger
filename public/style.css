@@ -191,3 +191,27 @@ dialog::backdrop{background:#0005}
 .double-check{display:inline-flex;align-items:center;width:19px}
 .double-check svg+svg{margin-left:-7px}
 .read-time{font-size:10px;font-weight:500;color:var(--muted);white-space:nowrap}
+
+#chat{position:relative}
+#voice-record{touch-action:none;-webkit-touch-callout:none;user-select:none}
+#composer.recording #message{display:none}
+#composer.recording #record-status{display:flex;align-items:center;gap:6px;flex:1;min-width:0;height:46px;border:1px solid var(--input-line);border-radius:23px;padding:10px 12px;color:var(--text);background:var(--surface)}
+#composer.recording #voice-record{color:#fff;background:#e34950;border-radius:50%}
+#composer.record-upload #voice-record{background:var(--button-bg);color:var(--button-ink)}
+.record-dot{display:block;flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:#e34950;animation:rec-pulse 1s infinite}
+#record-timer{font-variant-numeric:tabular-nums;font-size:14px;font-weight:600;white-space:nowrap}
+#record-hint{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);margin-left:auto}
+#record-preview{position:absolute;bottom:95px;left:50%;transform:translateX(-50%);z-index:2;width:min(220px,60vw);aspect-ratio:1;border-radius:50%;box-shadow:var(--shadow);overflow:hidden;background:#000;pointer-events:none}
+.record-video-canvas{display:block;width:100%;height:100%;object-fit:cover;aspect-ratio:1}
+.record-source{position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none}
+@keyframes rec-pulse{50%{opacity:.3}}
+@media(prefers-reduced-motion:reduce){.record-dot{animation:none}}
+
+.circle-message-trigger,.circle-inline{width:min(174px,47vw);aspect-ratio:1;border-radius:50%;overflow:hidden;background:var(--button-soft);color:var(--button-link);position:relative;display:grid;place-items:center;margin:auto}
+.circle-message-trigger{border:1px solid var(--button-border);gap:0;align-content:center;padding:10px;font-size:13px}
+.circle-message-trigger svg{width:35px;height:35px}
+.circle-video{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;background:#000;cursor:pointer}
+.circle-play{position:absolute;inset:auto;width:52px;height:52px;display:grid;place-items:center;padding:0;border-radius:50%;background:#0008;color:white}
+.circle-play svg{width:28px;height:28px}
+.voice-message-trigger{display:flex;align-items:center;gap:8px;border:1px solid var(--button-border);background:var(--button-soft);color:var(--button-link);padding:9px 12px;border-radius:20px}
+.voice-inline{max-width:min(235px,60vw);width:235px;height:40px}
