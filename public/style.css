@@ -215,3 +215,18 @@ dialog::backdrop{background:#0005}
 .circle-play svg{width:28px;height:28px}
 .voice-message-trigger{display:flex;align-items:center;gap:8px;border:1px solid var(--button-border);background:var(--button-soft);color:var(--button-link);padding:9px 12px;border-radius:20px}
 .voice-inline{max-width:min(235px,60vw);width:235px;height:40px}
+
+#composer.recording #voice-record{width:42px;height:42px;min-width:42px;min-height:42px;flex:0 0 42px;border-radius:50%;aspect-ratio:1}
+#composer.recording #voice-record svg{width:20px;height:20px}
+#record-draft{display:grid;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:var(--surface);flex-shrink:0}
+.record-draft-text{display:grid;gap:3px;overflow-wrap:anywhere}
+.record-draft-text strong{font-size:13px;color:var(--danger-ink)}
+.record-draft-text small{font-size:12px}
+.record-draft-buttons{display:flex;flex-wrap:wrap;gap:6px}
+.record-draft-buttons button{font-size:12px;padding:7px 10px;border-radius:16px}
+
+.profile-photo-wrap{position:relative;width:max-content;justify-self:center;margin:0 0 5px}
+.profile-photo-wrap .profile-preview{margin:0}
+.profile-photo-remove{position:absolute;right:-8px;top:-8px;padding:0;display:grid;place-items:center;color:var(--button-link);background:var(--panel);border:1px solid var(--button-border);width:30px;height:30px;border-radius:50%;box-shadow:0 2px 5px #0002}
+.profile-photo-remove:hover{background:var(--button-bg)}
+.profile-photo-remove svg{display:block}
