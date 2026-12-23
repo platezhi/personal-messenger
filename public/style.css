@@ -29,3 +29,5 @@
 @media(max-width:680px){#sidebar>header,.chat-head{padding-top:max(14px,calc(env(safe-area-inset-top,0px) + 18px))}}@media(max-width:680px) and (display-mode:standalone){#sidebar>header,.chat-head{padding-top:max(68px,calc(env(safe-area-inset-top,0px) + 18px))}}
 
 .profile-button{border:0;background:transparent;color:var(--text);padding:0;text-align:left;min-width:0;flex:1}.profile-label{min-width:0}.profile-label small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.profile-button .logo{flex-shrink:0}.profile-preview{justify-self:center;margin:0 0 5px;overflow:hidden}.avatar,.logo.mini{overflow:hidden}.avatar-photo{display:block;width:100%;height:100%;object-fit:cover}.profile-button:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+
+#modal-body select{width:100%;padding:11px;color:var(--text);background:#101a1b;border:1px solid #405151;border-radius:12px;font:inherit}.gpt-link{color:var(--accent);font-size:14px}.gpt-preview{padding:10px;border:1px solid #405151;background:#111b1c;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
