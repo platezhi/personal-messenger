@@ -292,3 +292,18 @@ dialog::backdrop{background:#0005}
 .profile-fields input{width:100%;min-width:0}
 .profile-link-remove{padding:0;height:42px;width:42px;display:grid;place-items:center;background:var(--button-soft,var(--surface));color:var(--muted);font-size:23px;border-radius:12px}
 .call-dialog .contact-profile-avatar{margin-bottom:12px}
+
+
+/* Bottom navigation separates conversations from the address book. */
+#sidebar>.side-actions{display:none}
+#sidebar.contacts-section>.side-actions{display:grid}
+#sidebar:not(.contacts-section) .list-title{padding-top:16px}
+#sidebar>footer{padding:8px 16px 6px;border-top:1px solid var(--line);font-size:11px;flex:none}
+.bottom-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:6px 18px max(8px,env(safe-area-inset-bottom,0px));background:var(--panel);flex:none}
+.bottom-nav-button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;border:0;border-radius:15px;padding:6px 10px;color:var(--muted);background:transparent;font-size:12px;font-weight:550}
+.bottom-nav-button[aria-pressed="true"]{background:var(--button-soft,var(--surface));color:var(--button-ink,var(--link))}
+.bottom-nav-button svg{flex:none}
+.nav-unread{position:absolute;top:3px;left:calc(50% + 9px);background:var(--button-link,var(--link));color:white;min-width:18px;height:18px;padding:0 4px;border-radius:999px;font-size:10px;display:grid;place-items:center}
+.home-empty-action{display:block;margin:0 auto;background:var(--button-soft,var(--surface));color:var(--button-ink,var(--link));font-size:14px}
+
+.nav-unread[hidden]{display:none}

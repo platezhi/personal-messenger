@@ -133,11 +133,12 @@ test('contact row exposes separate chat and storage buttons, with active contact
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const from=app.indexOf('function renderContacts(){'),to=app.indexOf('\nfunction select(',from);
  const node=(tag,text,cls)=>({tag,text,cls,children:[],append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];},setAttribute(){}});
- const list=node('nav'),contact={id:'b',name:'Вова',peer:'https://peer'};
- let opened=0,storage=0;
- const render=new Function('$','contacts','contactMatches','active','contactRenderSig','chatWeight','node','paintAvatar','select','showChatStorage','uiIcon','callUsageByContact','callBytes','callButton',app.slice(from,to)+'\nreturn renderContacts;')(id=>id==='contacts'?list:{value:''},[contact],()=>true,'a','',()=> '2 КБ',node,()=>{},()=>opened++,c=>{assert.equal(c.id,'b');storage++;},()=>node('svg'),{},()=> '0 Б',()=>node('button'));
- render();const [chat,weight]=list.children[0].children;
+ const list=node('nav'),contact={id:'b',name:'Вова',peer:'https://peer',last_message_at:1000},empty={id:'c',name:'Яна',peer:'https://peer2'},pending={id:'d',name:'Приглашение'};
+ let opened=0,storage=0,profiles=0;
+ const {render,setSection}=new Function('$','contacts','contactMatches','active','contactRenderSig','chatWeight','node','paintAvatar','select','showChatStorage','uiIcon','callUsageByContact','callBytes','callButton','homeSection','chatCache','storageByChat','showContactProfile','btn','setHomeSection',app.slice(from,to)+'\nreturn {render:renderContacts,setSection:v=>homeSection=v};')(id=>id==='contacts'?list:{value:''},[contact,empty,pending],()=>true,'a','',()=> '2 КБ',node,()=>{},()=>opened++,c=>{assert.equal(c.id,'b');storage++;},()=>node('svg'),{},()=> '0 Б',()=>node('button'),'chats',new Map(),{},()=>profiles++,()=>node('button'),()=>{});
+ render();assert.equal(list.children.length,1);const [chat,weight]=list.children[0].children;
  assert.equal(chat.tag,'button');assert.equal(weight.tag,'button');assert.equal(weight.text,'2 КБ');weight.onclick();assert.equal(opened,0);assert.equal(storage,1);chat.onclick();assert.equal(opened,1);
+ setSection('contacts');render();assert.equal(list.children.length,2);assert.equal(list.children[0].children.length,2);list.children[0].children[0].onclick();assert.equal(profiles,1);assert.equal(opened,1);
  const modalCode=app.slice(app.indexOf('function showChatStorage(c)'),app.indexOf('async function login('));
  assert.ok(!modalCode.includes('if(active!==c.id'));assert.ok(modalCode.includes('!summary.isConnected'));
 });
