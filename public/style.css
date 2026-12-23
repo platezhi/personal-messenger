@@ -24,3 +24,6 @@
 
 /* Keep attachment, microphone and send controls on the input's centerline. */
 #composer #message{min-width:0;margin:0}#composer .media-tool{align-self:center;line-height:1}#composer .send{align-self:center;display:grid;place-items:center;line-height:1}
+
+/* Keep header controls below the iOS standalone status-bar overlay. */
+@media(max-width:680px){#sidebar>header,.chat-head{padding-top:max(14px,calc(env(safe-area-inset-top,0px) + 18px))}}@media(max-width:680px) and (display-mode:standalone){#sidebar>header,.chat-head{padding-top:max(68px,calc(env(safe-area-inset-top,0px) + 18px))}}
