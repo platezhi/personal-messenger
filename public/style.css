@@ -131,3 +131,18 @@ dialog::backdrop{background:#0005}
 @media(max-width:680px) and (display-mode:standalone){
  :root[data-theme="dark"] #sidebar>header,:root[data-theme="dark"] .chat-head{padding-top:max(68px,calc(env(safe-area-inset-top,0px) + 18px))}
 }
+
+/* Sky-blue action controls, neutral message surfaces. */
+:root{--button-bg:#d4eaff;--button-ink:#174e80;--button-border:#c6e1f9;--button-hover:#c4e2fe;--button-soft:#eaf5ff;--button-link:#2369a5}
+:root[data-theme="dark"]{--button-bg:#35546e;--button-ink:#d9eeff;--button-border:#476a88;--button-hover:#42627d;--button-soft:#293c4f;--button-link:#9ed1ff}
+.primary,#composer .send,.send{background:var(--button-bg);color:var(--button-ink);border-color:var(--button-border)}
+.primary:hover,#composer .send:hover,.send:hover{background:var(--button-hover)}
+.secondary{background:var(--button-soft);color:var(--button-ink);border-color:var(--button-border)}
+.secondary:hover{background:var(--button-bg)}
+.round-action,.round-action.update-button{background:var(--button-soft);color:var(--button-link);border-color:var(--button-border)}
+.round-action:hover{background:var(--button-bg)}
+.round-action.update-button.update-available{color:#fff;background:#d9404a;border-color:#d9404a}
+#e2ee-toggle.verified,.chat-search-open .chat-head #chat-search-toggle{background:var(--button-bg);border-color:var(--button-border);color:var(--button-link)}
+.media-tool,.search-icon,.home-search .icon{color:var(--button-link)}
+.media-tool:hover{background:var(--button-soft)}
+.unread-badge{background:var(--button-bg);color:var(--button-ink)}
