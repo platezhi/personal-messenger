@@ -243,3 +243,5 @@ dialog::backdrop{background:#0005}
 #composer.recording #voice-record{background:#e34950;color:white;border-color:#e34950}
 #composer.record-upload #voice-record{background:var(--button-bg);color:var(--button-ink);border-color:var(--button-border)}
 @media(max-width:680px){#composer{gap:5px;padding-inline:7px}#composer #message{padding-inline:11px}}
+
+.chat-weight{flex:none;color:var(--muted);font-size:12px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}.storage-dates{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.storage-dates label{display:grid;gap:5px;min-width:0}.storage-dates input{width:100%;min-width:0;box-sizing:border-box}.storage-dates + small{display:block}
