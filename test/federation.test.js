@@ -13,7 +13,8 @@ const agentsMigration=readFileSync(new URL('../migrations/0007_agents.sql',impor
 const receiptsMigration=readFileSync(new URL('../migrations/0008_read_receipts.sql',import.meta.url),'utf8');
 const storageMigration=readFileSync(new URL('../migrations/0009_chat_storage.sql',import.meta.url),'utf8');
 const callMigration=readFileSync(new URL('../migrations/0010_calls.sql',import.meta.url),'utf8');
-const schema=oldSchema+'\n'+migration+'\n'+e2eeMigration+'\n'+mediaMigration+'\n'+profileMigration+'\n'+gptMigration+'\n'+agentsMigration+'\n'+receiptsMigration+'\n'+storageMigration+'\n'+callMigration;
+const detailsMigration=readFileSync(new URL('../migrations/0011_profile_details.sql',import.meta.url),'utf8');
+const schema=oldSchema+'\n'+migration+'\n'+e2eeMigration+'\n'+mediaMigration+'\n'+profileMigration+'\n'+gptMigration+'\n'+agentsMigration+'\n'+receiptsMigration+'\n'+storageMigration+'\n'+callMigration+'\n'+detailsMigration;
 function makeNode(origin,key){const local=new DatabaseSync(':memory:');local.exec(schema);const db={prepare(q){const stmt=local.prepare(q);return {bind(...args){args=args.map(x=>x instanceof ArrayBuffer?new Uint8Array(x):x);return {first:async()=>stmt.get(...args),all:async()=>({results:stmt.all(...args)}),run:async()=>stmt.run(...args)};}}},batch:async statements=>Promise.all(statements.map(s=>s.run()))};return {origin,key,env:{OWNER_KEY:key,DB:db},local};}
 const a=makeNode('https://papa.alpha.workers.dev','a'.repeat(32)), b=makeNode('https://vova.beta.workers.dev','b'.repeat(32)), c=makeNode('https://third.gamma.workers.dev','c'.repeat(32));
 const nodes=new Map([a,b,c].map(n=>[n.origin,n]));let offline=false;
@@ -167,4 +168,19 @@ test('repeated invitations to an existing peer open the previous chat without ad
  const secret=new URL(second.link).hash.split('.')[1];assert.equal((await call(x,'/federation/accept',{id:second.id,from:y.origin,name:'Same name'},secret)).status,409);
  assert.equal((await body(await call(x,'/api/state'))).contacts.filter(c=>c.peer===y.origin).length,1);
  await body(await call(z,'/api/connect',{link:second.link}));assert.equal((await body(await call(x,'/api/state'))).contacts.filter(c=>c.peer).length,2);
+});
+
+test('optional profile details are owner controlled, sync only to connected peers and validate links',async()=>{
+ const x=makeNode('https://profile.alpha.workers.dev','x'.repeat(32)),y=makeNode('https://profile.beta.workers.dev','y'.repeat(32)),z=makeNode('https://profile.gamma.workers.dev','z'.repeat(32));
+ for(const n of [x,y,z]){nodes.set(n.origin,n);await body(await call(n,'/api/profile',{name:'Test'}));}
+ const invite=await body(await call(x,'/api/invite',{}));const pair=(await body(await call(y,'/api/connect',{link:invite.link}))).id;
+ const details={phone:'+7 900 000 00 00',email:'test@example.com',links:['https://example.com/','https://example.org/about']};
+ assert.equal((await call(x,'/api/profile',{name:'Test',details},'bad')).status,401);
+ for(const wrong of [{...details,links:['javascript:alert(1)']},{...details,links:['https://user:pass@example.com']},{...details,links:Array(6).fill('https://example.com')},{...details,email:'not an email'},{...details,phone:'invalid'}])assert.equal((await call(x,'/api/profile',{name:'Test',details:wrong})).status,400);
+ assert.deepEqual((await body(await call(x,'/api/profile',{name:'Test',details}))).details,details);
+ assert.deepEqual((await body(await call(y,'/api/state'))).contacts.find(c=>c.id===pair).details,details);
+ assert.equal((await body(await call(z,'/api/state'))).contacts.length,0);
+ await body(await call(x,'/api/profile',{name:'Renamed'}));assert.deepEqual((await body(await call(x,'/api/state'))).details,details);
+ const empty={phone:'',email:'',links:[]};await body(await call(x,'/api/profile',{name:'Renamed',details:empty}));
+ assert.deepEqual((await body(await call(y,'/api/state'))).contacts.find(c=>c.id===pair).details,empty);
 });
