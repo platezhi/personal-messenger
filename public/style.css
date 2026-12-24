@@ -436,7 +436,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-6;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-7;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 .bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid var(--nav-edge);border-radius:999px;background:var(--nav-glass);box-shadow:var(--nav-shadow);-webkit-backdrop-filter:blur(20px) saturate(155%);backdrop-filter:blur(20px) saturate(155%)}
@@ -584,3 +584,95 @@ dialog::backdrop{background:#0005}
 @media(max-width:680px){.media-inline-image,.media-inline-video{max-height:38dvh}.media-upload-draft{padding-inline:8px}}
 
 .media-full-view{display:grid;gap:8px;min-width:0}.media-full-view .media-preview{max-height:68dvh;object-fit:contain}
+
+/* Outgoing attachment only: native modal focus/escape, compact preview over chat.
+   Existing full-view receiver and settings screens keep their previous layout. */
+#modal.detail-sheet.attachment-sheet{position:fixed;inset:auto 0 20px;margin:0 auto;width:min(430px,calc(100% - 24px));height:auto;max-height:78vh;max-height:min(78dvh,560px);border:1px solid var(--line);border-radius:24px;background:var(--panel);box-shadow:0 14px 48px #16243535;overflow:hidden}
+#modal.detail-sheet.attachment-sheet::backdrop{background:rgba(0,0,0,.28)}
+#modal.detail-sheet.attachment-sheet .modal-head{grid-template-columns:36px minmax(0,1fr) 36px;min-height:44px;padding:8px 12px 5px;border:0;background:var(--panel)}
+#modal.detail-sheet.attachment-sheet #modal-title{font-size:16px;line-height:1.25}
+#modal.detail-sheet.attachment-sheet #close{width:36px;height:36px;border:0;background:var(--surface);color:var(--text)}
+#modal.detail-sheet.attachment-sheet #modal-body{display:block;padding:4px 14px 14px;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--panel)}
+.attachment-sheet-content{display:grid;gap:8px;min-width:0;align-content:start}
+.attachment-preview-slot{min-width:0;display:grid;justify-items:center;align-items:center;overflow:hidden;border-radius:15px;min-height:0}
+.attachment-preview-slot .attachment-preview-media{display:block;width:auto;height:auto;max-width:100%;max-height:38vh;max-height:min(38dvh,calc(var(--app-vh,100dvh) * .42),280px);object-fit:contain;border-radius:15px;background:transparent}
+.attachment-preview-slot video.attachment-preview-media{background:#101014}
+.attachment-preview-slot audio.attachment-preview-media{width:100%;max-width:100%;height:46px}
+.attachment-preview-note{display:block;text-align:center;padding:8px 4px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.attachment-file-info{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.attachment-file-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.attachment-file-size{flex:none;max-width:58%;text-align:right;font-size:12px;overflow-wrap:anywhere}
+.attachment-warning,.attachment-progress{display:block;color:var(--muted);font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.attachment-error{color:var(--danger-ink)}
+.attachment-sheet-actions{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding-top:2px;background:var(--panel)}
+.attachment-sheet-actions .attachment-remove{min-height:44px;padding:9px 13px;border-radius:15px;border:0;background:var(--danger-bg);color:var(--danger-ink);font-size:14px;overflow-wrap:anywhere}
+.attachment-sheet-actions .attachment-send{width:50px;height:50px;flex:0 0 50px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:#2378d2;color:#fff}
+.attachment-send-arrow{font-family:inherit;font-size:27px;font-weight:750;line-height:1}
+@media(max-width:680px){
+ #modal.detail-sheet.attachment-sheet{inset:auto 10px 10px;margin:0;width:auto;max-width:none;height:auto;max-height:76vh;max-height:min(76dvh,calc(var(--app-vh,100dvh) - 20px),560px);border-radius:23px}
+ /* Anchor to the visual viewport bottom, including keyboard and safe areas. */
+ #modal.detail-sheet.attachment-sheet{left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));top:calc(var(--app-vtop,0px) + var(--app-vh,100dvh) - max(10px,env(safe-area-inset-bottom,0px)));bottom:auto;transform:translateY(-100%)}
+ #modal.detail-sheet.attachment-sheet .modal-head{padding:7px 12px 4px;min-height:43px}
+ #modal.detail-sheet.attachment-sheet #modal-body{padding:4px 12px 12px}
+}
+
+/* Explicit inline recording controls: the composer remains in the chat flow. */
+#composer.recording #message,#composer.recording #attach-media,#composer.recording #voice-record,#composer.recording #record-mode,#composer.recording .send{display:none}
+#composer.recording #record-status{display:grid;gap:5px;flex:1 1 0;min-width:0;height:auto;padding:8px 10px;border-radius:18px}
+.record-line{display:flex;align-items:center;gap:6px;min-width:0}
+#record-timer{font-size:22px;font-weight:650;min-width:46px;text-align:left}
+#record-wave{flex:1 1 0;min-width:20px;width:0;height:36px;display:block;color:var(--text)}
+#record-wave-fallback{flex:1 1 0;min-width:0;font-size:11px;color:var(--muted);line-height:1.1}
+.record-action{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;min-width:44px;min-height:44px;border-radius:50%;border:1px solid transparent;padding:0;line-height:1;cursor:pointer}
+.record-action svg{display:block;width:21px;height:21px}
+.record-action:focus-visible,#record-mode:focus-visible,#voice-record:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.record-action:disabled{opacity:.45;cursor:default}
+.record-delete{background:#ce3e48;color:#fff;border-color:#ce3e48}
+.record-pause{background:var(--button-soft);border-color:var(--button-border);color:var(--button-ink)}
+.record-send{background:#0874d6;color:#fff;border-color:#0874d6}
+#record-hint{margin:0;font-size:12px;line-height:1.3;white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
+#record-pause-preview,.record-draft-preview{min-width:0;display:grid;gap:4px;color:var(--muted);font-size:12px}
+#record-pause-preview button{justify-self:start;font-size:12px;padding:7px 10px;border-radius:16px}
+.record-preview-player{max-width:100%;width:100%;border-radius:12px}
+video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspect-ratio:1;border-radius:50%;object-fit:cover;background:#000}
+#composer.record-paused #record-wave{opacity:.55}
+#composer.record-upload .record-action{display:none}
+#composer.record-upload #record-timer{display:none}
+#composer.record-upload #record-status{padding:10px 12px;min-height:44px}
+#composer #record-mode{min-width:42px;width:42px;flex:0 0 42px;height:42px}
+#voice-record{touch-action:manipulation}
+@media(max-width:360px){
+ #composer.recording #record-status{padding-inline:7px}
+ .record-line{gap:4px}
+ .record-action{flex-basis:42px;width:42px;min-width:42px;height:42px;min-height:42px}
+ #record-timer{font-size:20px;min-width:42px}
+
+}
+/* Decoded, verified photos fill the actual message bubble. Failed/evicted previews
+   fall back to the original named file and open/save controls automatically. */
+.message-row .bubble:has(>.photo-inline-ready){padding:0;overflow:hidden;width:min(100%,320px)}
+.bubble:has(>.photo-inline-ready)>.media-file-label,.bubble:has(>.photo-inline-ready)>.media-open{display:none}
+.bubble>.photo-inline-ready{margin:0;gap:0}
+.photo-inline-ready .media-image-button{border-radius:0;line-height:0}
+.photo-inline-ready .media-inline-image{width:100%;height:auto;max-height:none;object-fit:contain;border-radius:0;background:transparent}
+.bubble:has(>.photo-inline-ready)>small{padding-inline:12px}
+.bubble:has(>.photo-inline-ready)>small:last-child{padding-bottom:9px}
+
+/* Full-screen photo gallery is independent of the generic document viewer.
+   Browser pinch/viewport zoom is not intercepted. */
+#modal.detail-sheet.photo-gallery[open]{position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100dvh;max-height:none;border:0;border-radius:0;box-shadow:none;background:var(--panel)}
+#modal.detail-sheet.photo-gallery .modal-head{position:absolute;inset:0 0 auto;z-index:2;min-height:0;padding:calc(6px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 6px max(12px,env(safe-area-inset-left,0px));background:transparent;border:0;pointer-events:none}
+#modal.detail-sheet.photo-gallery #close{pointer-events:auto;border:0;background:var(--panel);box-shadow:0 1px 8px #0002}
+#modal.detail-sheet.photo-gallery #modal-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#modal.detail-sheet.photo-gallery #modal-body{display:block;flex:1 1 auto;height:100%;min-height:0;overflow:hidden;padding:0;background:var(--panel);overscroll-behavior:auto}
+.photo-gallery-content{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;padding:calc(52px + env(safe-area-inset-top,0px)) env(safe-area-inset-right,0px) calc(32px + env(safe-area-inset-bottom,0px)) env(safe-area-inset-left,0px)}
+.photo-gallery-stage{display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;flex:1 1 0;min-height:0;min-width:0;width:100%;padding:0;border:0;border-radius:0;background:transparent;touch-action:auto}
+.photo-gallery-image{display:block;width:100%;height:100%;max-width:100%;max-height:100%;min-width:0;min-height:0;object-fit:contain;background:transparent}
+.photo-gallery-action{position:absolute;z-index:3;top:calc(6px + env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));width:44px;height:44px;border:0;border-radius:50%;padding:0;display:grid;place-items:center;background:var(--panel);color:var(--text);box-shadow:0 1px 8px #0002}
+.photo-gallery-note,.photo-gallery-feedback{position:absolute;inset:auto max(12px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));text-align:center;font-size:11px;line-height:1.2;color:var(--muted);background:var(--panel)}
+.photo-gallery-feedback{bottom:calc(23px + env(safe-area-inset-bottom,0px));font-size:13px;padding:4px;border-radius:8px}
+.photo-gallery-feedback[hidden]{display:none}
+.gallery-chrome-hidden .photo-gallery-action{visibility:hidden}
+.gallery-chrome-hidden .photo-gallery-content{padding-top:env(safe-area-inset-top,0px)}
+.gallery-chrome-hidden .photo-gallery-stage:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
+@media(max-width:680px){#modal.detail-sheet.photo-gallery[open]{height:var(--app-vh,100dvh);top:var(--app-vtop,0px);bottom:auto}}
