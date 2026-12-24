@@ -210,12 +210,12 @@ test('grouped settings open even on style refresh failure and preserve every act
  const btn=(text,fn,cls)=>({...node('button',text,cls),onclick:fn});
  const modal=(title,...children)=>{screen={title,children};};
  const fn=new Function('document','node','btn','modal','getTheme','$','showProfile','showAgentList','showNotifications','showThemeSettings','showAbout','checkUpdates','linkBox','location','key','CLIENT_VERSION','ensureCurrentStyles',app.slice(start,end)+'\nreturn showSettings;');
- const show=fn(document,node,btn,modal,()=> 'dark',()=>({classList:{contains:()=>true}}),()=>action='profile',()=>action='ai',()=>action='notifications',()=>action='theme',()=>action='about',()=>action='update',()=>[node('p','private')],{origin:'https://example'},'test-secret','1.8.7',async()=>false);
+ const show=fn(document,node,btn,modal,()=> 'dark',()=>({classList:{contains:()=>true}}),()=>action='profile',()=>action='ai',()=>action='notifications',()=>action='theme',()=>action='about',()=>action='update',()=>[node('p','private')],{origin:'https://example'},'test-secret','1.8.8',async()=>false);
  await show();assert.equal(screen.title,'Настройки');assert.deepEqual(screen.children.slice(0,5).map(g=>g.children.length),[1,3,2,2,1]);
  const rows=screen.children.slice(0,5).flatMap(g=>g.children);
  assert.deepEqual(rows.map(r=>r.children[1].text),['Мой профиль','Мои ИИ','Моя личная ссылка','На главный экран','Уведомления','Оформление','Как это работает','Проверить обновления','Выйти']);
  assert.equal(rows[5].children[2].text,'Тёмная');assert.equal(rows[7].children[2].text,'Есть новое');
- assert.equal(screen.children[5].text,'Связь · 1.8.7');
+ assert.equal(screen.children[5].text,'Связь · 1.8.8');
  assert.ok(rows.every(r=>r.children[0].children[0].tag==='svg'));
  assert.ok(!JSON.stringify(screen).includes('test-secret'));
  for(const [index,name] of [[0,'profile'],[1,'ai'],[4,'notifications'],[5,'theme'],[6,'about'],[7,'update']]){await rows[index].onclick();assert.equal(action,name);}
@@ -225,13 +225,39 @@ test('grouped settings open even on style refresh failure and preserve every act
 test('stylesheet mismatch reloads a versioned asset, removes stale CSS only after version matches, and coalesces retries',async()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const start=app.indexOf('let matchingStyleLoad='),end=app.indexOf('void ensureCurrentStyles().catch',start);
- let version='svyaz-1-8-6',added=[],oldRemoved=0;
+ let version='svyaz-1-8-7',added=[],oldRemoved=0;
  const old={href:'https://own.test/style.css?v=1.8.5',remove(){oldRemoved++;}};
  const doc={documentElement:{},querySelectorAll:()=>[old],createElement:()=>({remove(){this.removed=true;}}),head:{append(link){added.push(link);}}};
  const getComputedStyle=()=>({getPropertyValue:()=>version});
- const client=new Function('document','getComputedStyle','location','CLIENT_VERSION','requestAnimationFrame',app.slice(start,end)+'\nreturn {hasMatchingStyles,ensureCurrentStyles};')(doc,getComputedStyle,{href:'https://own.test/'},'1.8.7',fn=>fn());
+ const client=new Function('document','getComputedStyle','location','CLIENT_VERSION','requestAnimationFrame',app.slice(start,end)+'\nreturn {hasMatchingStyles,ensureCurrentStyles};')(doc,getComputedStyle,{href:'https://own.test/'},'1.8.8',fn=>fn());
  assert.equal(client.hasMatchingStyles(),false);
  const a=client.ensureCurrentStyles(),b=client.ensureCurrentStyles();assert.equal(a,b);assert.equal(added.length,1);
- assert.match(added[0].href,/v=1\.8\.7&refresh=/);added[0].onload();assert.equal(await a,false);assert.equal(oldRemoved,0);assert.equal(added[0].removed,true);
- const c=client.ensureCurrentStyles();version='svyaz-1-8-7';added[1].onload();assert.equal(await c,true);assert.equal(oldRemoved,1);assert.equal(await client.ensureCurrentStyles(),true);assert.equal(added.length,2);
+ assert.match(added[0].href,/v=1\.8\.8&refresh=/);added[0].onload();assert.equal(await a,false);assert.equal(oldRemoved,0);assert.equal(added[0].removed,true);
+ const c=client.ensureCurrentStyles();version='svyaz-1-8-8';added[1].onload();assert.equal(await c,true);assert.equal(oldRemoved,1);assert.equal(await client.ensureCurrentStyles(),true);assert.equal(added.length,2);
+});
+
+test('unified panel shell uses back navigation, keeps child controls, and compact confirmations do not persist into other screens',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=app.indexOf('function modal('),end=app.indexOf('function btn(',start);
+ const el=()=>({attrs:{},children:[],classes:new Set(),open:false,setAttribute(k,v){this.attrs[k]=v;},append(...ch){this.children.push(...ch);},replaceChildren(...ch){this.children=ch;},showModal(){this.open=true;},querySelector(){return null;}});
+ const elements=Object.fromEntries(['modal','modal-title','modal-body','close'].map(k=>[k,el()]));
+ elements.modal.classList={add:k=>elements.modal.classes.add(k),toggle:(k,v)=>v?elements.modal.classes.add(k):elements.modal.classes.delete(k)};
+ const client=new Function('$','cleanupMediaModal','node','btn',app.slice(start,end)+'\nreturn {modal,sheetCard,sheetSwitch,sheetSwitchState};')(k=>elements[k],()=>{},(tag,text,cl)=>Object.assign(el(),{tag,text,cl}), (text,fn,cl)=>Object.assign(el(),{text,onclick:fn,cl}));
+ const first=el();client.modal('Настройки',first);assert.equal(elements.modal.open,true);assert.ok(elements.modal.classes.has('detail-sheet'));assert.ok(elements.modal.classes.has('settings-screen'));assert.equal(elements['close'].attrs['aria-label'],'Назад');assert.equal(elements['modal-body'].children[0],first);
+ client.modal('Удалить контакт?',first);assert.ok(elements.modal.classes.has('compact-sheet'));assert.equal(elements['close'].attrs['aria-label'],'Отмена');
+ client.modal('Мой профиль',first);assert.ok(!elements.modal.classes.has('compact-sheet'));assert.ok(!elements.modal.classes.has('settings-screen'));
+ const card=client.sheetCard(first);assert.equal(card.children[0],first);
+ let ran=0;const toggle=client.sheetSwitch('Звук',true,()=>ran++);assert.equal(toggle.attrs.role,'switch');assert.equal(toggle.attrs['aria-checked'],'true');toggle.onclick();assert.equal(ran,1);client.sheetSwitchState(toggle,false);assert.equal(toggle.attrs['aria-checked'],'false');
+});
+test('pending invitation rows show their waiting state and creation date, not secrets or connected contacts',async()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=app.indexOf('function openPendingInvitation('),end=app.indexOf('function showInviteMenu()',start);
+ const node=(tag,text,cl)=>({tag,text,cl,children:[],append(...ch){this.children.push(...ch);}});
+ const btn=(text,fn,cl)=>Object.assign(node('button',text,cl),{onclick:fn});
+ const card=(...rows)=>({rows});let screen,opened;
+ const api=async(path,data)=>{assert.equal(path,'invitation');opened=data.id;return{link:'private-link'};};
+ const contacts=[{id:'1',name:'Вася',created:Date.UTC(2026,11,24),secret:'secret-value'},{id:'2',peer:'https://peer',name:'User'}];
+ const show=new Function('contacts','node','btn','settingsIcon','sheetCard','modal','showInviteMenu','api','inviteOptions',app.slice(start,end)+'\nreturn showPendingInvitations;')(contacts,node,btn,()=>node('svg'),card,(title,...children)=>screen={title,children},()=>{},api,()=>[]);
+ show();assert.equal(screen.title,'Ожидают подключения');assert.equal(screen.children[1].rows.length,1);
+ const row=screen.children[1].rows[0];assert.equal(row.children[1].children[0].text,'Вася');assert.match(row.children[1].children[1].text,/Ожидает подключения/);assert.ok(!JSON.stringify(screen).includes('secret-value'));await row.onclick();assert.equal(opened,'1');assert.equal(screen.title,'Вася');
 });
