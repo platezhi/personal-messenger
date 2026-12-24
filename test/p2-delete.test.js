@@ -132,7 +132,7 @@ test('additive migration preserves history; deletion marker rolls back atomicall
  const db=new DatabaseSync(':memory:');
  try{
   const migration='0015_deleted_message_ids.sql',c=mid(9),m=mid(10);
-  db.exec(scripts.filter(x=>x!==migration).map(x=>readFileSync(new URL(x,dir),'utf8')).join('\n'));
+  db.exec(scripts.filter(x=>x!==migration&&x<'0022_').map(x=>readFileSync(new URL(x,dir),'utf8')).join('\n'));
   db.prepare('INSERT INTO contacts(id,secret,peer,created) VALUES(?,?,?,?)').run(c,'s'.repeat(64),'https://p.delete.workers.dev',1);
   db.prepare("INSERT INTO messages(contact,id,direction,body,created) VALUES(?,?,'in','old content',2)").run(c,m);
   db.exec(readFileSync(new URL(migration,dir),'utf8'));

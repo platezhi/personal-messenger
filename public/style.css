@@ -436,7 +436,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-7;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-8;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 .bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid var(--nav-edge);border-radius:999px;background:var(--nav-glass);box-shadow:var(--nav-shadow);-webkit-backdrop-filter:blur(20px) saturate(155%);backdrop-filter:blur(20px) saturate(155%)}
@@ -676,3 +676,10 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 .gallery-chrome-hidden .photo-gallery-content{padding-top:env(safe-area-inset-top,0px)}
 .gallery-chrome-hidden .photo-gallery-stage:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
 @media(max-width:680px){#modal.detail-sheet.photo-gallery[open]{height:var(--app-vh,100dvh);top:var(--app-vtop,0px);bottom:auto}}
+
+/* Automatic photo preview is quietly queued; keep the file fallback visible only
+   when delivery/decoding fails, the browser cannot observe, or the budget is full. */
+.bubble:has(>.photo-inline-pending)>.media-file-label,.bubble:has(>.photo-inline-pending)>.media-open{display:none}
+.photo-inline-pending{min-height:44px;align-content:center}
+.photo-inline-pending>small{font-size:13px;color:var(--muted);text-align:center}
+.media-inline-placeholder>button[hidden]{display:none}

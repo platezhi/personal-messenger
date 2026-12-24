@@ -155,8 +155,8 @@ test('combined production lifecycle keeps both independent draft families wired'
  const login=app.slice(app.indexOf('async function login('),app.indexOf("$('login-form')"));
  assert.equal((login.match(/resetRecordingOwnerSession\(\)/g)||[]).length,2);
  assert.equal((login.match(/clearMediaUploadDrafts\(\)/g)||[]).length,2);
- const refresh=app.slice(app.indexOf('async function refresh(){'),app.indexOf('async function pasteInvitation'));
- assert.match(refresh,/recordDrafts\.keys\(\).*removeRecordContact\(cid\).*mediaUploadDrafts\.keys\(\).*discardMediaUploadDraft\(cid\)/);
+ const refresh=app.slice(app.indexOf('async function refresh(force=true){'),app.indexOf('async function pasteInvitation'));
+ assert.match(refresh,/recordDrafts\.keys\(\)[\s\S]*removeRecordContact\(cid\)[\s\S]*mediaUploadDrafts\.keys\(\)[\s\S]*discardMediaUploadDraft\(cid\)/);
  assert.match(refresh,/chatTag\(prior\)!==chatTag\(c\).*cancelInlineRecording\(\);closeMediaViewIfOpen\(\);clearInlineRecordedPlayers\(\)/);
  assert.match(app,/mediaChosenContact=null;cancelInlineRecording\(\);closeMediaViewIfOpen\(\);clearInlineRecordedPlayers\(\)/);
  assert.match(app,/resetCalls\(\);resetRecordingOwnerSession\(\);cleanupMediaModal\(\).*clearMediaUploadDrafts\(\)/);

@@ -509,6 +509,15 @@ export default {async scheduled(_event,env,ctx){const profile=await first(env.DB
  if(r.method==='POST'&&p==='/api/media-part')return await mediaOwnerPart(r,env,url);
  if(r.method==='GET'&&p==='/api/media')return await mediaOwnerGet(db,url.searchParams.get('contact'),url.searchParams.get('id'));
  if(r.method==='GET'&&p==='/api/update'){const local=await env.ASSETS.fetch(new Request(url.origin+'/release.json'));const current=(await local.json()).version;try{const upstream=await fetch('https://raw.githubusercontent.com/platezhi/personal-messenger/main/public/release.json',{redirect:'error',signal:AbortSignal.timeout(7000)});if(!upstream.ok)throw Error('upstream');const body=await upstream.text();if(body.length>4096)throw Error('large');const latest=JSON.parse(body);if(typeof latest.version!=='string'||!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(latest.version)||!Array.isArray(latest.notes))throw Error('bad');return json({current,latest:latest.version,notes:latest.notes.filter(n=>typeof n==='string').slice(0,8).map(n=>n.slice(0,180))});}catch{return json({current,latest:null,notes:[]});}}
+ // Sync is only an authenticated invalidation probe, never a history delta.
+ if(r.method==='GET'&&p==='/api/sync'){
+  try{
+   const rev=await first(db,'SELECT generation,revision,nonce FROM sync_revision WHERE id=1');
+   if(!rev||!Number.isSafeInteger(rev.revision)||rev.revision<0||!validId(rev.generation)||!validId(rev.nonce))return err('Версия синхронизации недоступна',503);
+   const token=rev.generation+'.'+rev.revision+'.'+rev.nonce;
+   return json({version:1,token,revision:rev.revision,unchanged:url.searchParams.get('since')===token});
+  }catch{return err('Версия синхронизации недоступна',503);}
+ }
  if(r.method==='GET'&&p==='/api/call-events')return json({events:await callEvents(db)});
  if(r.method==='GET'&&p==='/api/call-usage'){const month=callMonth();return json({month,contacts:await rows(db,'SELECT contact,SUM(bytes) AS bytes FROM call_usage WHERE month=? GROUP BY contact',month)});}
  if(r.method==='GET'&&p==='/api/chat-storage')return json(await chatStorage(db));
