@@ -199,3 +199,25 @@ test('contacts group legacy duplicate peer addresses without touching chat IDs, 
  assert.equal(contactCallBytes(list,'https://same',{old:10,recent:20,other:100}),30);
  assert.equal(list.length,4);assert.equal(old.e2ee_secure,1);
 });
+
+test('grouped settings preserve every existing action and show theme/version without exposing secrets',async()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=app.indexOf('function settingsIcon('),end=app.indexOf("$('profile-button').onclick=showProfile;",start);
+ assert.ok(start>=0&&end>start);
+ const node=(tag,text,cls)=>({tag,text,cls,children:[],attrs:{},append(...children){this.children.push(...children);},setAttribute(k,v){this.attrs[k]=v;}});
+ const document={createElementNS:(ns,tag)=>node(tag)};
+ let screen,action='';
+ const btn=(text,fn,cls)=>({...node('button',text,cls),onclick:fn});
+ const modal=(title,...children)=>{screen={title,children};};
+ const fn=new Function('document','node','btn','modal','getTheme','$','showProfile','showAgentList','showNotifications','showThemeSettings','showAbout','checkUpdates','linkBox','location','key','CLIENT_VERSION',app.slice(start,end)+'\nreturn showSettings;');
+ const show=fn(document,node,btn,modal,()=> 'dark',()=>({classList:{contains:()=>true}}),()=>action='profile',()=>action='ai',()=>action='notifications',()=>action='theme',()=>action='about',()=>action='update',()=>[node('p','private')],{origin:'https://example'},'test-secret','1.8.5');
+ show();assert.equal(screen.title,'Настройки');assert.deepEqual(screen.children.slice(0,5).map(g=>g.children.length),[1,3,2,2,1]);
+ const rows=screen.children.slice(0,5).flatMap(g=>g.children);
+ assert.deepEqual(rows.map(r=>r.children[1].text),['Мой профиль','Мои ИИ','Моя личная ссылка','На главный экран','Уведомления','Оформление','Как это работает','Проверить обновления','Выйти']);
+ assert.equal(rows[5].children[2].text,'Тёмная');assert.equal(rows[7].children[2].text,'Есть новое');
+ assert.equal(screen.children[5].text,'Связь · 1.8.5');
+ assert.ok(rows.every(r=>r.children[0].children[0].tag==='svg'));
+ assert.ok(!JSON.stringify(screen).includes('test-secret'));
+ for(const [index,name] of [[0,'profile'],[1,'ai'],[4,'notifications'],[5,'theme'],[6,'about'],[7,'update']]){await rows[index].onclick();assert.equal(action,name);}
+ rows[2].onclick();assert.equal(screen.title,'Личная ссылка');rows[3].onclick();assert.equal(screen.title,'Установить на телефон');
+});

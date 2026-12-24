@@ -99,7 +99,7 @@ function show(name){for(const i of ['login','setup','app'])$(i).hidden=i!==name;
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3200);}
 function status(ok){$('dot').classList.toggle('ok',ok);$('status').textContent=ok?'Твой сервер на связи':'Нет связи с твоим сервером';}
 function node(tag,text,cl){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cl)e.className=cl;return e;}
-function modal(title,...children){cleanupMediaModal();$('modal-title').textContent=title;$('modal-body').replaceChildren(...children);if(!$('modal').open)$('modal').showModal();$('modal').scrollTop=0;$('modal-body').scrollTop=0;}
+function modal(title,...children){cleanupMediaModal();$('modal').classList.toggle('settings-screen',title==='Настройки');$('modal-title').textContent=title;$('modal-body').replaceChildren(...children);if(!$('modal').open)$('modal').showModal();$('modal').scrollTop=0;$('modal-body').scrollTop=0;}
 function btn(text,fn,cl='secondary'){const b=node('button',text,cl);b.type='button';b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){toast(e.message);}finally{b.disabled=false;}};return b;}
 async function copy(text){try{await navigator.clipboard.writeText(text);toast('Скопировано');}catch{toast('Выделите ссылку и скопируйте вручную');}}
 function linkBox(link){const field=node('input');field.value=link;field.readOnly=true;field.onclick=()=>field.select();return [field,btn('Скопировать',()=>copy(link),'primary')];}
@@ -353,7 +353,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.8.4';
+const CLIENT_VERSION='1.8.5';
 let updateLastCheck=0,updateCheckRunning=false;
 const validVersion=v=>typeof v==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v);
 function renderUpdateButton(d){const b=$('update-button');if(!d||!validVersion(d.current))return;const stale=newerVersion(d.current,CLIENT_VERSION);if(!stale&&!validVersion(d.latest))return;const available=stale||(validVersion(d.latest)&&newerVersion(d.latest,d.current));b.classList.toggle('update-available',available);const label=stale?'Перезагрузить интерфейс до '+d.current:available?'Доступна версия '+d.latest:'Проверить обновления';b.title=label;b.setAttribute('aria-label',label);}
@@ -381,7 +381,57 @@ async function checkUpdates(){
   modal('Обновления',node('h2','Доступна версия '+d.latest),current,node('p','Новая версия ещё не установлена на твоём сервере.'),btn('Проверить ещё раз',checkUpdates,'primary'),notes,manual);
  }catch(e){if(key===sessionKey)modal('Обновления',node('p',e.message),btn('Повторить',checkUpdates,'primary'));}
 }
-$('profile-button').onclick=showProfile;$('settings').onclick=()=>{modal('Настройки',btn('Мой профиль',showProfile),btn('Мои ИИ',showAgentList),btn('Оформление',showThemeSettings),btn('Моя личная ссылка',()=>{modal('Личная ссылка',node('p','Никому не передавай эту ссылку. В ней есть ключ доступа к твоей истории.'),...linkBox(location.origin+'/#key='+encodeURIComponent(key)));}),btn('На главный экран',()=>modal('Установить на телефон',node('p','iPhone: открой страницу в Safari → Поделиться → На экран «Домой». Android: открой в Chrome → меню → Добавить на главный экран.'))),btn('Уведомления',showNotifications),btn('Как это работает',showAbout),btn('Проверить обновления',checkUpdates),btn('Выйти',async()=>{resetCalls();cancelInlineRecording();cleanupMediaModal();await disablePush();clearChatSearch();clearHomeSearch();contacts=[];clearAddressSession();recordDrafts.clear();clearChatCache();clearInlineRecordedPlayers();avatarCache.clear();delete $('profile-logo').dataset.avatarMarker;delete $('peer-avatar').dataset.avatarMarker;lastUnread=null;updateUnread();localStorage.removeItem('svyaz-key');key='';me='';active=null;messages=[];$('key').value='';$('modal').close();show('login');}));};
+// Settings uses the existing actions, with grouped native-style rows rather than large buttons.
+function settingsIcon(name,size=19){
+ const paths={
+  profile:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21v-2a8 8 0 0 1 16 0v2',
+  ai:'M12 2 14.4 9.6 22 12 14.4 14.4 12 22 9.6 14.4 2 12 9.6 9.6 12 2Z M19 3v4M17 5h4',
+  theme:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18ZM12 3v18',
+  link:'M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 11a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
+  install:'M8 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3M12 3v12m-4-8 4-4 4 4',
+  bell:'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',
+  info:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18ZM12 10v6m0-9v.1',
+  update:'M20 11a8 8 0 1 1-2.3-5.7L21 9M21 3v6h-6',
+  logout:'M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M9 12h13m-5-5 5 5-5 5',
+  chevron:'m9 6 6 6-6 6'
+ };
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ for(const [k,v] of Object.entries({width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.9','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,String(v));
+ path.setAttribute('d',paths[name]||paths.info);svg.append(path);return svg;
+}
+function settingsRow(label,icon,color,fn,value=''){
+ const b=btn('',fn,'settings-row'+(icon==='logout'?' settings-logout':''));
+ const tile=node('span',undefined,'settings-icon settings-icon-'+color);tile.append(settingsIcon(icon));
+ const labelSlot=node('span',label,'settings-label');
+ b.append(tile,labelSlot);
+ if(value)b.append(node('span',value,'settings-value'));
+ const arrow=node('span',undefined,'settings-chevron');arrow.append(settingsIcon('chevron',17));b.append(arrow);
+ return b;
+}
+function settingsGroup(...rows){const group=node('div',undefined,'settings-group');group.append(...rows);return group;}
+function showSettings(){
+ const themeLabel={light:'Светлая',dark:'Тёмная',system:'Системная'}[getTheme()]||'';
+ const updateAvailable=$('update-button').classList.contains('update-available');
+ modal('Настройки',
+  settingsGroup(settingsRow('Мой профиль','profile','coral',showProfile)),
+  settingsGroup(
+   settingsRow('Мои ИИ','ai','purple',showAgentList),
+   settingsRow('Моя личная ссылка','link','green',()=>modal('Личная ссылка',node('p','Никому не передавай эту ссылку. В ней есть ключ доступа к твоей истории.'),...linkBox(location.origin+'/#key='+encodeURIComponent(key)))),
+   settingsRow('На главный экран','install','orange',()=>modal('Установить на телефон',node('p','iPhone: открой страницу в Safari → Поделиться → На экран «Домой». Android: открой в Chrome → меню → Добавить на главный экран.')))
+  ),
+  settingsGroup(
+   settingsRow('Уведомления','bell','coral',showNotifications),
+   settingsRow('Оформление','theme','sky',showThemeSettings,themeLabel)
+  ),
+  settingsGroup(
+   settingsRow('Как это работает','info','blue',showAbout),
+   settingsRow('Проверить обновления','update','blue',checkUpdates,updateAvailable?'Есть новое':'')
+  ),
+  settingsGroup(settingsRow('Выйти','logout','gray',async()=>{resetCalls();cancelInlineRecording();cleanupMediaModal();await disablePush();clearChatSearch();clearHomeSearch();contacts=[];clearAddressSession();recordDrafts.clear();clearChatCache();clearInlineRecordedPlayers();avatarCache.clear();delete $('profile-logo').dataset.avatarMarker;delete $('peer-avatar').dataset.avatarMarker;lastUnread=null;updateUnread();localStorage.removeItem('svyaz-key');key='';me='';active=null;messages=[];$('key').value='';$('modal').close();show('login');})),
+  node('small','Связь · '+CLIENT_VERSION,'settings-version')
+ );
+}
+$('profile-button').onclick=showProfile;$('settings').onclick=showSettings;
 $('chat-menu').onclick=()=>{const c=contacts.find(c=>c.id===active);if(!c)return;if(!c.peer){const field=node('input');field.value=c.name||'';field.placeholder='Например, Вова';field.maxLength=50;field.setAttribute('aria-label','Название приглашения');modal('Приглашение',node('p','Подпись видна только тебе.'),field,btn('Сохранить название',async()=>{await api('invite-label',{id:c.id,name:field.value.trim()});await refresh();const updated=contacts.find(x=>x.id===c.id);if(updated)select(updated);$('modal').close();toast('Название сохранено');},'primary'),btn('Отозвать приглашение',()=>modal('Отозвать приглашение?',node('p','Ссылка станет недействительной.'),btn('Отозвать',async()=>{await api('revoke-invite',{id:c.id});active=null;messages=[];clearChatSearch();$('composer').hidden=true;$('chat-search-toggle').hidden=true;$('e2ee-toggle').hidden=true;$('chat-menu').hidden=true;$('peer-name').textContent='Переписка';$('peer-status').textContent='Выберите контакт';$('app').classList.remove('chat-open');$('modal').close();await refresh();renderMessages(true);toast('Приглашение отозвано');},'danger')),'danger'));return;}showContactProfile(c);};
 if($('peer-profile'))$('peer-profile').onclick=()=>{const c=contacts.find(x=>x.id===active);if(c?.peer)showContactProfile(c);};
 // Media controls: attachments stay on the participant servers. Never attach media to a protected chat.
