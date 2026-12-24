@@ -414,7 +414,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.8.9';
+const CLIENT_VERSION='1.9.0';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -583,7 +583,56 @@ $('message').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.pr
 $('messages').addEventListener('scroll',scheduleVisibleRead,{passive:true});document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleVisibleRead();});setInterval(refresh,2500);setInterval(pollUpdate,300000);document.addEventListener('visibilitychange',()=>void pollUpdate());setInterval(async()=>{if(key&&me&&!document.hidden)try{await api('retry',{});await refresh();}catch{}},12000);document.addEventListener('visibilitychange',refresh);
 function workerOrigin(value){try{const v=value.trim();const u=new URL(v.includes('://')?v:'https://'+v);if(u.protocol!=='https:'||!u.hostname.endsWith('.workers.dev')||u.hostname.split('.').length<4||u.port||u.username||u.password||u.pathname!=='/'||u.search||u.hash)return null;return u.origin;}catch{return null;}}
 function validInvite(link){try{const u=new URL(link);return workerOrigin(u.origin)&&u.pathname==='/'&&!u.search&&/^#invite=[a-f0-9]{32}\.[a-f0-9]{64}$/.test(u.hash)?u.href:null;}catch{return null;}}
-function showInvitation(link){show('none');const section=node('section',undefined,'login');const panel=node('div',undefined,'login-card');const brand=node('div','С','logo');const heading=node('h1','Тебя пригласили в «Связь»');const subtitle=node('p','У каждого участника — собственный сервер и личная история.');const step1=node('h2','1. Создай свой сервер');const hints=node('p','В Cloudflare войди в свой аккаунт, подключи GitHub и выбери новое имя проекта. Оставь создание своей базы D1 и задай личный ключ OWNER_KEY от 24 символов. Нажми Deploy.');const note=node('small','Приглашение можно скопировать и отдельно, если браузер не разрешит автоматическое копирование.');const copied=node('p',undefined,'invite-feedback');copied.setAttribute('role','status');const copyOnly=btn('Скопировать приглашение',async()=>{try{await navigator.clipboard.writeText(link);copied.textContent='Приглашение скопировано.';}catch{copied.textContent='Копирование недоступно. Выдели ссылку ниже и скопируй её.';manualLink.hidden=false;manualLink.select();}});const manualLink=node('input');manualLink.value=link;manualLink.readOnly=true;manualLink.hidden=true;manualLink.setAttribute('aria-label','Приглашение для ручного копирования');const deploy=btn('Скопировать и создать сервер',()=>{let p;try{p=navigator.clipboard.writeText(link);}catch{}window.open(deployUrl,'_blank','noopener,noreferrer');if(p)p.then(()=>{copied.textContent='Приглашение скопировано. После Deploy открой свой сервер.';},()=>{copied.textContent='Скопируй приглашение вручную перед подключением.';manualLink.hidden=false;});else{copied.textContent='Скопируй приглашение вручную перед подключением.';manualLink.hidden=false;}},'primary');const deployFallback=node('a','Если окно не открылось, открыть Cloudflare','older');deployFallback.href=deployUrl;deployFallback.target='_blank';deployFallback.rel='noopener noreferrer';const step2=node('h2','2. Подключись в своём мессенджере');const steps=node('p','После Deploy открой адрес своего сервера прямо из Cloudflare. Введи личный ключ и имя. Нажми «Добавить контакт» → «Вставить из буфера» → «Подключить». Если сервер уже есть, просто открой его и выполни этот шаг.');const extra=node('details');const summary=node('summary','Другой способ: ввести адрес своего сервера');const field=node('input');field.type='url';field.inputMode='url';field.placeholder='https://твой-сервер.workers.dev';field.autocomplete='off';field.setAttribute('aria-label','Адрес твоего сервера');const feedback=node('p',undefined,'error');feedback.setAttribute('role','alert');const connect=btn('Открыть мой сервер и подключиться',()=>{const origin=workerOrigin(field.value);if(!origin){feedback.textContent='Введи адрес своего сервера, заканчивающийся на workers.dev.';return;}if(origin===location.origin){feedback.textContent='Это сервер отправителя. Нужен твой собственный адрес.';return;}location.assign(origin+'/#join='+encodeURIComponent(link));},'secondary');extra.append(summary,field,connect,feedback);panel.append(brand,heading,subtitle,step1,deploy,deployFallback,hints,note,copyOnly,copied,manualLink,step2,steps,extra);section.append(panel);document.body.append(section);}
+// Invitation landing is intentionally short. The deploy details appear only for first-time users.
+function showInvitation(link){
+ show('none');
+ const section=node('section',undefined,'invite-onboarding'),panel=node('div',undefined,'invite-onboard-panel');
+ section.append(panel);document.body.append(section);
+ const copyStatus=node('p',undefined,'onboard-feedback');copyStatus.setAttribute('role','status');
+ const manualLink=node('input');manualLink.value=link;manualLink.readOnly=true;manualLink.hidden=true;manualLink.setAttribute('aria-label','Ссылка приглашения для ручного копирования');
+ async function copyInvite(){
+  try{await navigator.clipboard.writeText(link);copyStatus.textContent='Приглашение скопировано.';manualLink.hidden=true;return true;}
+  catch{copyStatus.textContent='Скопируй ссылку из поля ниже.';manualLink.hidden=false;manualLink.select();return false;}
+ }
+ function choice(title,subtitle,icon,color,action){
+  const b=btn('',action,'onboard-choice'),tile=node('span',undefined,'settings-icon settings-icon-'+color);tile.append(settingsIcon(icon,22));
+  const desc=node('span',undefined,'onboard-choice-label');desc.append(node('strong',title),node('small',subtitle));const arrow=node('span',undefined,'settings-chevron');arrow.append(settingsIcon('chevron',18));b.append(tile,desc,arrow);return b;
+ }
+ function step(n,title,description,...extra){
+  const block=node('div',undefined,'onboard-step'),number=node('span',String(n),'onboard-number'),body=node('div',undefined,'onboard-step-content');body.append(node('h3',title),node('p',description),...extra);block.append(number,body);return block;
+ }
+ function stage(title,subtitle,children,back=null){
+  const head=node('div',undefined,'onboard-hero'),brand=brandCloudElement('logo invite-cloud');head.append(brand,node('h1',title),node('p',subtitle));
+  const top=node('div',undefined,'onboard-top');if(back){const b=btn('',back,'onboard-back');b.setAttribute('aria-label','Назад');b.append(settingsIcon('chevron',18));top.append(b);}else top.append(node('span','Связь','onboard-wordmark'));
+  const content=node('div',undefined,'onboard-content');content.append(...children);
+  panel.replaceChildren(top,head,content);section.scrollTop=0;window.scrollTo(0,0);
+ }
+ function landing(){
+  const choices=node('div',undefined,'onboard-options');
+  choices.append(choice('Я здесь впервые','Создам свой личный сервер','profile','sky',firstTime),choice('У меня уже есть сервер','Подключусь к собеседнику','link','green',()=>existing(landing)));
+  stage('Привет!','Тебя пригласили в «Связь». Здесь у каждого свой сервер и своя переписка.',[choices,node('small','Выбери подходящий вариант. Приглашение одноразовое.','onboard-caption'),btn('Скопировать приглашение',copyInvite,'onboard-text-action'),copyStatus,manualLink]);
+ }
+ function firstTime(){
+  const guide=node('details',undefined,'onboard-guide');guide.append(node('summary','Как настроить сервер'),node('p','Войди в Cloudflare, подключи GitHub и выбери новое имя проекта. Оставь создание базы D1. Задай личный ключ OWNER_KEY длиной от 24 символов. Нажми Deploy. Сохрани ключ только у себя.'));
+  const deploy=btn('Создать сервер',()=>{const copied=copyInvite();window.open(deployUrl,'_blank','noopener,noreferrer');void copied.then(ok=>{if(ok)copyStatus.textContent='Приглашение скопировано. Вернись после создания сервера.';});},'primary onboard-primary');
+  const fallback=node('a','Открыть Cloudflare вручную','onboard-text-action');fallback.href=deployUrl;fallback.target='_blank';fallback.rel='noopener noreferrer';
+  const steps=node('div',undefined,'onboard-steps');
+  steps.append(step(1,'Создай свой сервер','Нужны аккаунты Cloudflare и GitHub. Сервер будет твоим.',deploy,guide,fallback),step(2,'Открой свой сервер','После Deploy открой новый адрес и войди с личным ключом. Укажи имя.'),step(3,'Подключись','Вернись сюда и нажми кнопку ниже. Или вставь скопированное приглашение в своём приложении.'));
+  stage('Давай начнём','Три шага, чтобы открыть свой мессенджер и подключиться к другу.',[steps,btn('Сервер уже создан — подключиться',()=>existing(firstTime),'primary onboard-primary'),btn('Скопировать приглашение',copyInvite,'onboard-text-action'),copyStatus,manualLink],landing);
+ }
+ function existing(back=landing){
+  const steps=node('div',undefined,'onboard-steps');
+  steps.append(step(1,'Скопируй приглашение','Ссылка понадобится на твоём сервере.',btn('Скопировать приглашение',copyInvite,'primary onboard-primary'),copyStatus,manualLink),step(2,'Открой «Связь»','Открой приложение на своём телефоне. Контакты → Добавить контакт.'),step(3,'Подключись','Вставь ссылку и нажми «Подключить». Чат откроется автоматически.'));
+  const extra=node('details',undefined,'onboard-address'),field=node('input'),feedback=node('p',undefined,'onboard-feedback');field.type='url';field.inputMode='url';field.placeholder='https://твой-сервер.workers.dev';field.autocomplete='off';field.setAttribute('aria-label','Адрес твоего сервера');feedback.setAttribute('role','status');
+  const open=btn('Открыть свой сервер',()=>{const origin=workerOrigin(field.value);if(!origin){feedback.textContent='Введи адрес своего сервера, заканчивающийся на workers.dev.';return;}
+   if(origin===location.origin){feedback.textContent='Это сервер отправителя. Нужен твой собственный адрес.';return;}
+   location.assign(origin+'/#join='+encodeURIComponent(link));
+  },'primary onboard-primary');
+  extra.append(node('summary','Знаю адрес своего сервера'),node('small','Можно сразу открыть сервер с этим приглашением.'),field,open,feedback);
+  stage('Ты почти на связи','Уже есть свой сервер? Подключение займёт всего несколько действий.',[steps,extra],back);
+ }
+ landing();
+}
 async function acceptPending(){const link=sessionStorage.getItem(pendingKey);if(!link||!validInvite(link))return;try{const d=await api('connect',{link});sessionStorage.removeItem(pendingKey);await refresh();const c=contacts.find(c=>c.id===d.id);if(c)select(c);toast(d.alreadyConnected?'Этот контакт уже подключён — открыт прежний чат':'Контакт подключён');}catch(e){modal('Подключение к контакту',node('p',e.message),btn('Повторить',async()=>{await acceptPending();if(!sessionStorage.getItem(pendingKey))closeModal();},'primary'),btn('Отменить приглашение',()=>{sessionStorage.removeItem(pendingKey);closeModal();}));}}
 function showAbout(){modal('Как работает «Связь»',node('p','«Связь» — децентрализованный мессенджер. У каждого участника свой сервер, переписка хранится на серверах собеседников, без общей базы данных.'),node('p','Вход по личной ссылке или секретному ключу. Контакты добавляются по приглашению, без номера телефона.'),node('p','@gpt, @grok, @claude, @gemini и @deepseek вызывают твоего выбранного ИИ. При явном запросе он учитывает доступные фрагменты всех чатов. Ответ сначала видишь ты; после проверки можешь отправить его собеседнику.'),node('p','Профиль открывается по логотипу. Имя и фото обновляются у подключённых контактов на совместимой версии; данные профиля не зашифрованы сквозным шифрованием.'),node('small','Обычные сообщения и вложения передаются по HTTPS и хранятся на серверах открыто. Для новых текстов можно включить экспериментальное сквозное шифрование: оба собеседника сверяют код ключей. Замочек у сообщения означает успешную расшифровку проверенным ключом. В защищённых чатах вложения пока отключены.'),btn('Понятно',()=>modalBack(),'primary'));}
 $('login-form').after(btn('Как это работает',showAbout,'older'));

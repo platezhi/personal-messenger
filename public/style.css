@@ -337,7 +337,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-8-9;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-0;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 .bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid var(--nav-edge);border-radius:999px;background:var(--nav-glass);box-shadow:var(--nav-shadow);-webkit-backdrop-filter:blur(20px) saturate(155%);backdrop-filter:blur(20px) saturate(155%)}
@@ -427,3 +427,38 @@ dialog::backdrop{background:#0005}
  :root[data-theme="dark"]{--svyaz-head-top:max(68px,calc(env(safe-area-inset-top,0px) + 18px))}
  :root[data-theme="dark"] #modal.detail-sheet:not(.compact-sheet) .modal-head{padding-top:var(--svyaz-head-top)}
 }
+
+/* Friendly invitation onboarding. No server or account is created until the recipient chooses it. */
+.invite-onboarding{min-height:100dvh;background:#eff1f6;color:var(--text);display:flex;flex-direction:column;align-items:center;padding:0 16px max(28px,env(safe-area-inset-bottom,0px));overflow:auto}
+:root[data-theme="dark"] .invite-onboarding{background:#141416}
+.invite-onboard-panel{width:min(420px,100%);display:grid;gap:20px;padding-top:max(14px,env(safe-area-inset-top,0px))}
+.onboard-top{height:42px;display:flex;align-items:center;justify-content:center;position:relative}
+.onboard-wordmark{font-size:16px;font-weight:650;letter-spacing:-.25px;color:var(--muted)}
+.onboard-back{position:absolute;left:0;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--panel);border:1px solid var(--line);color:var(--text);padding:0}
+.onboard-back svg{transform:rotate(180deg)}
+.onboard-hero{display:grid;justify-items:center;text-align:center;gap:9px;padding:0 4px 5px}
+.logo.invite-cloud{width:118px;height:118px;margin-bottom:2px;filter:drop-shadow(0 8px 15px rgba(101,117,170,.17))}
+.onboard-hero h1{font-size:30px;font-weight:700;line-height:1.15;letter-spacing:-.9px;color:var(--text)}
+.onboard-hero p{font-size:15px;line-height:1.45;color:var(--muted);max-width:340px}
+.onboard-content{display:grid;gap:13px;min-width:0}
+.onboard-options{display:grid;gap:10px}
+.onboard-choice{display:flex;align-items:center;gap:12px;text-align:left;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:20px;padding:15px;min-width:0;min-height:86px}
+.onboard-choice .settings-icon{width:45px;height:45px;flex:0 0 45px;border-radius:13px}
+.onboard-choice-label{display:grid;flex:1;min-width:0;gap:4px}.onboard-choice-label strong{font-size:17px;line-height:1.28;font-weight:600}.onboard-choice-label small{font-size:13px;line-height:1.3;color:var(--muted)}
+.onboard-choice:active,.onboard-choice:hover{background:var(--surface)}
+.onboard-caption{text-align:center;color:var(--muted);line-height:1.45;font-size:13px;padding:1px 8px}
+.onboard-steps{display:grid;gap:11px}
+.onboard-step{display:flex;gap:13px;align-items:flex-start;background:var(--panel);border-radius:19px;padding:15px;min-width:0}
+.onboard-number{width:31px;height:31px;flex:0 0 31px;border-radius:50%;display:grid;place-items:center;background:var(--button-soft,var(--surface));color:var(--button-link,var(--link));font-weight:650;font-size:15px}
+.onboard-step-content{display:grid;gap:8px;min-width:0;flex:1}
+.onboard-step h3{font-size:17px;font-weight:600;margin:2px 0 0;letter-spacing:-.2px}
+.onboard-step p{font-size:14px;color:var(--muted);line-height:1.45;margin:0}
+.onboard-primary{border:0;border-radius:16px;min-height:46px;padding:11px 12px;font-size:15px;font-weight:600}
+.onboard-text-action{color:var(--button-link,var(--link));font-size:14px;font-weight:550;text-align:center;background:transparent;border:0;padding:6px;line-height:1.4;text-decoration:none}
+.onboard-feedback{font-size:13px;color:var(--link);line-height:1.4;overflow-wrap:anywhere}.onboard-feedback:empty{display:none}
+.onboard-guide summary,.onboard-address summary{color:var(--button-link,var(--link));font-size:14px;cursor:pointer}
+.onboard-guide p{margin:7px 0 2px;font-size:13px}
+.onboard-address{display:grid;gap:9px;background:var(--panel);padding:15px;border-radius:18px;min-width:0}
+.onboard-address[open]>*:not(summary){margin-top:9px}.onboard-address input{font-size:16px}.onboard-address .onboard-primary{width:100%}
+.invite-onboarding input{min-width:0;font-size:16px}
+@media(max-width:360px){.onboard-choice{padding:12px}.onboard-choice-label strong{font-size:16px}.onboard-step{padding:12px;gap:10px}.logo.invite-cloud{width:100px;height:100px}.invite-onboard-panel{gap:15px}}

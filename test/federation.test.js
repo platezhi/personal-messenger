@@ -210,12 +210,12 @@ test('grouped settings open even on style refresh failure and preserve every act
  const btn=(text,fn,cls)=>({...node('button',text,cls),onclick:fn});
  const modal=(title,...children)=>{screen={title,children};};
  const fn=new Function('document','node','btn','modal','getTheme','$','showProfile','showAgentList','showNotifications','showThemeSettings','showAbout','checkUpdates','linkBox','location','key','CLIENT_VERSION','ensureCurrentStyles',app.slice(start,end)+'\nreturn showSettings;');
- const show=fn(document,node,btn,modal,()=> 'dark',()=>({classList:{contains:()=>true}}),()=>action='profile',()=>action='ai',()=>action='notifications',()=>action='theme',()=>action='about',()=>action='update',()=>[node('p','private')],{origin:'https://example'},'test-secret','1.8.9',async()=>false);
+ const show=fn(document,node,btn,modal,()=> 'dark',()=>({classList:{contains:()=>true}}),()=>action='profile',()=>action='ai',()=>action='notifications',()=>action='theme',()=>action='about',()=>action='update',()=>[node('p','private')],{origin:'https://example'},'test-secret','1.9.0',async()=>false);
  await show();assert.equal(screen.title,'Настройки');assert.deepEqual(screen.children.slice(0,5).map(g=>g.children.length),[1,3,2,2,1]);
  const rows=screen.children.slice(0,5).flatMap(g=>g.children);
  assert.deepEqual(rows.map(r=>r.children[1].text),['Мой профиль','Мои ИИ','Моя личная ссылка','На главный экран','Уведомления','Оформление','Как это работает','Проверить обновления','Выйти']);
  assert.equal(rows[5].children[2].text,'Тёмная');assert.equal(rows[7].children[2].text,'Есть новое');
- assert.equal(screen.children[5].text,'Связь · 1.8.9');
+ assert.equal(screen.children[5].text,'Связь · 1.9.0');
  assert.ok(rows.every(r=>r.children[0].children[0].tag==='svg'));
  assert.ok(!JSON.stringify(screen).includes('test-secret'));
  for(const [index,name] of [[0,'profile'],[1,'ai'],[4,'notifications'],[5,'theme'],[6,'about'],[7,'update']]){await rows[index].onclick();assert.equal(action,name);}
@@ -225,15 +225,15 @@ test('grouped settings open even on style refresh failure and preserve every act
 test('stylesheet mismatch reloads a versioned asset, removes stale CSS only after version matches, and coalesces retries',async()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const start=app.indexOf('let matchingStyleLoad='),end=app.indexOf('void ensureCurrentStyles().catch',start);
- let version='svyaz-1-8-8',added=[],oldRemoved=0;
+ let version='svyaz-1-8-9',added=[],oldRemoved=0;
  const old={href:'https://own.test/style.css?v=1.8.5',remove(){oldRemoved++;}};
  const doc={documentElement:{},querySelectorAll:()=>[old],createElement:()=>({remove(){this.removed=true;}}),head:{append(link){added.push(link);}}};
  const getComputedStyle=()=>({getPropertyValue:()=>version});
- const client=new Function('document','getComputedStyle','location','CLIENT_VERSION','requestAnimationFrame',app.slice(start,end)+'\nreturn {hasMatchingStyles,ensureCurrentStyles};')(doc,getComputedStyle,{href:'https://own.test/'},'1.8.9',fn=>fn());
+ const client=new Function('document','getComputedStyle','location','CLIENT_VERSION','requestAnimationFrame',app.slice(start,end)+'\nreturn {hasMatchingStyles,ensureCurrentStyles};')(doc,getComputedStyle,{href:'https://own.test/'},'1.9.0',fn=>fn());
  assert.equal(client.hasMatchingStyles(),false);
  const a=client.ensureCurrentStyles(),b=client.ensureCurrentStyles();assert.equal(a,b);assert.equal(added.length,1);
- assert.match(added[0].href,/v=1\.8\.9&refresh=/);added[0].onload();assert.equal(await a,false);assert.equal(oldRemoved,0);assert.equal(added[0].removed,true);
- const c=client.ensureCurrentStyles();version='svyaz-1-8-9';added[1].onload();assert.equal(await c,true);assert.equal(oldRemoved,1);assert.equal(await client.ensureCurrentStyles(),true);assert.equal(added.length,2);
+ assert.match(added[0].href,/v=1\.9\.0&refresh=/);added[0].onload();assert.equal(await a,false);assert.equal(oldRemoved,0);assert.equal(added[0].removed,true);
+ const c=client.ensureCurrentStyles();version='svyaz-1-9-0';added[1].onload();assert.equal(await c,true);assert.equal(oldRemoved,1);assert.equal(await client.ensureCurrentStyles(),true);assert.equal(added.length,2);
 });
 
 test('unified menu returns through every parent, restores form and scroll, handles explicit back and clears on close',async()=>{
@@ -264,4 +264,24 @@ test('pending invitation rows show their waiting state and creation date, not se
  const show=new Function('contacts','node','btn','settingsIcon','sheetCard','modal','showInviteMenu','api','inviteOptions',app.slice(start,end)+'\nreturn showPendingInvitations;')(contacts,node,btn,()=>node('svg'),card,(title,...children)=>screen={title,children},()=>{},api,()=>[]);
  show();assert.equal(screen.title,'Ожидают подключения');assert.equal(screen.children[1].rows.length,1);
  const row=screen.children[1].rows[0];assert.equal(row.children[1].children[0].text,'Вася');assert.match(row.children[1].children[1].text,/Ожидает подключения/);assert.ok(!JSON.stringify(screen).includes('secret-value'));await row.onclick();assert.equal(opened,'1');assert.equal(screen.title,'Вася');
+});
+
+test('invitation opens two friendly paths; deploy and clipboard are explicit, existing server uses automatic join route',async()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=app.indexOf('function showInvitation('),end=app.indexOf('async function acceptPending()',start);
+ const el=(tag,text,cls)=>({tag,text,cls,children:[],attrs:{},value:'',hidden:false,append(...ch){this.children.push(...ch);},replaceChildren(...ch){this.children=ch;},setAttribute(k,v){this.attrs[k]=v;},select(){}});
+ const btn=(text,fn,cls)=>Object.assign(el('button',text,cls),{onclick:fn});
+ const doc={body:el('body')};let copied=[],opened=[],assigned=[],visible;
+ const invite='https://sender.test.workers.dev/#invite='+'a'.repeat(32)+'.'+'b'.repeat(64),deploy='https://deploy.example/';
+ const window={open:(...args)=>opened.push(args),scrollTo(){}},location={origin:'https://sender.test.workers.dev',assign:v=>assigned.push(v)};
+ const showInvitation=new Function('show','node','document','btn','settingsIcon','brandCloudElement','navigator','window','location','workerOrigin','deployUrl',app.slice(start,end)+'\nreturn showInvitation;')(v=>visible=v,el,doc,btn,()=>el('svg'),()=>el('div','cloud'),{clipboard:{writeText:async v=>copied.push(v)}},window,location,v=>v.startsWith('https://')?v:null,deploy);
+ const all=(n)=>[n,...n.children.flatMap(all)];
+ const find=(text)=>all(doc.body).find(n=>n.text===text);
+ const choice=(text)=>all(doc.body).find(n=>n.cls==='onboard-choice'&&all(n).some(x=>x.text===text));
+ showInvitation(invite);assert.equal(visible,'none');assert.ok(find('Привет!'));assert.equal(all(doc.body).filter(n=>n.cls==='onboard-choice').length,2);assert.equal(opened.length,0);assert.equal(copied.length,0);
+ choice('Я здесь впервые').onclick();assert.ok(find('Давай начнём'));assert.ok(find('Как настроить сервер'));assert.equal(opened.length,0);
+ find('Создать сервер').onclick();await Promise.resolve();assert.equal(opened[0][0],deploy);assert.equal(copied[0],invite);
+ find('Сервер уже создан — подключиться').onclick();assert.ok(find('Ты почти на связи'));const address=all(doc.body).find(n=>n.attrs['aria-label']==='Адрес твоего сервера');
+ address.value=location.origin;find('Открыть свой сервер').onclick();assert.equal(assigned.length,0);
+ address.value='https://recipient.test.workers.dev';find('Открыть свой сервер').onclick();assert.equal(assigned[0],address.value+'/#join='+encodeURIComponent(invite));
 });
