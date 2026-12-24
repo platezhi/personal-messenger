@@ -287,3 +287,17 @@ test('invitation opens two friendly paths; deploy and clipboard are explicit, ex
  address.value=location.origin;find('Открыть свой сервер').onclick();assert.equal(assigned.length,0);
  address.value='https://recipient.test.workers.dev';find('Открыть свой сервер').onclick();assert.equal(assigned[0],address.value+'/#join='+encodeURIComponent(invite));
 });
+
+test('app and invitation inherit an explicit Cyrillic-capable sans-serif without restricting zoom',()=>{
+ const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8'),html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const root=css.match(/html,body\{[^}]*font-family:([^;}]+)/);
+ assert.ok(root);
+ assert.deepEqual(root[1].split(',').map(x=>x.trim().replace(/^"|"$/g,'')),['Roboto','Noto Sans','Helvetica Neue','Arial','Segoe UI','Liberation Sans','sans-serif']);
+ assert.match(css,/button,input,textarea,select,optgroup,option\{font:inherit\}/);
+ assert.doesNotMatch(css,/font-family:\s*(?:system-ui|serif)\b/);
+ // Keep intentionally monospace key-verification codes; no external font or forced text scaling.
+ assert.match(css,/\.e2ee-code\{font:600 16px\/1\.5 monospace/);
+ assert.doesNotMatch(css,/@font-face|@import|text-size-adjust\s*:|\bzoom\s*:/);
+ const viewport=html.match(/name="viewport"[^>]+/)[0];
+ assert.doesNotMatch(viewport,/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:[,"]|$)/i);
+});
