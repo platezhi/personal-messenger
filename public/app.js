@@ -225,11 +225,14 @@ function showContactProfile(c){
  if(details.email)infoRow('Почта',details.email,'mailto:'+details.email.split('@').map(encodeURIComponent).join('@'));
  for(const link of details.links||[]){try{const u=new URL(link);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password)infoRow('Ссылка',u.href,u.href);}catch{}}
  const total=Object.values(callUsageByContact).reduce((a,b)=>a+b,0);
- infoRow('Трафик звонков за месяц',callBytes(callUsageByContact[c.id]||0));
+ infoRow('Трафик звонков за месяц',callBytes(contactCallBytes(contacts,c.peer,callUsageByContact)));
  infoRow('Всего по контактам',callBytes(total));
  const storage=btn('',()=>showChatStorage(c),'profile-storage-action');storage.append(node('span','Память и очистка'),node('strong',chatWeight(c.id)),uiIcon('pencil',16));
  const more=node('details',undefined,'contact-profile-more');more.append(node('summary','О подключении'),node('small',c.peer),node('small','Прямые звонки без платного ретранслятора. Для звонка у обоих должна быть открыта «Связь». Трафик — расход интернета, не квота Cloudflare.'),btn('Удалить контакт и историю',()=>confirmRemoveContact(c),'danger'));
- modal('Профиль контакта',hero,actions,info,storage,more);
+ const related=contactConnections(contacts,c.peer).filter(x=>x.id!==c.id);
+ const otherChats=node('details',undefined,'contact-profile-more');
+ if(related.length){otherChats.append(node('summary','Другие подключения ('+related.length+')'),node('small','Старые переписки и ключи шифрования сохранены.'));for(const x of related){const stamp=Number(x.last_message_at)||Number(x.created)||0,label=(x.name||'Контакт')+(stamp?' · '+new Date(stamp).toLocaleString('ru-RU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'')+(x.e2ee_secure?' · защищённый':'');otherChats.append(btn(label,()=>{$('modal').close();select(x,true);}));}}
+ modal('Профиль контакта',hero,actions,info,storage,...(related.length?[otherChats]:[]),more);
 }
 function confirmRemoveContact(c){modal('Удалить контакт?',node('p','Сообщения исчезнут только с твоего сервера. У собеседника история сохранится.'),btn('Удалить',async()=>{await api('remove',{id:c.id});recordDrafts.delete(c.id);chatCache.delete(c.id);for(const [k,p] of inlineRecordedPlayers){if(k.startsWith(c.id+'/')){p.media.pause();URL.revokeObjectURL(p.url);inlineRecordedPlayers.delete(k);}}if(active===c.id){active=null;messages=[];clearChatSearch();$('composer').hidden=true;$('chat-search-toggle').hidden=true;$('e2ee-toggle').hidden=true;$('chat-menu').hidden=true;$('peer-name').textContent='Переписка';$('app').classList.remove('chat-open');} $('modal').close();await refresh();renderMessages(true);},'danger'));}
 function callDialog(c){
@@ -314,20 +317,24 @@ function setHomeSection(section){
  clearHomeSearch();$('contacts').scrollTop=0;
 }
 $('nav-chats').onclick=()=>setHomeSection('chats');$('nav-contacts').onclick=()=>setHomeSection('contacts');
+// One address = one contact card. Distinct federation IDs remain independent conversations.
+function contactConnections(list,peer){return list.filter(c=>c.peer===peer).sort((a,b)=>(Number(b.last_message_at)||0)-(Number(a.last_message_at)||0)||Number(!!b.e2ee_secure)-Number(!!a.e2ee_secure)||(Number(b.profile_version)||0)-(Number(a.profile_version)||0)||(Number(b.created)||0)-(Number(a.created)||0)||String(a.id).localeCompare(String(b.id)));}
+function uniqueContactCards(list,q,matches){const peers=new Set(list.filter(c=>c.peer).map(c=>c.peer)),cards=[];for(const peer of peers){const links=contactConnections(list,peer);if(links.some(c=>matches(c,q)))cards.push(links[0]);}return cards;}
+function contactCallBytes(list,peer,usage){return contactConnections(list,peer).reduce((sum,c)=>sum+(Number(usage[c.id])||0),0);}
 function renderContacts(){
  const list=$('contacts'),q=$('home-search-input').value.trim(),isChats=homeSection==='chats';
  const last=c=>Number(c.last_message_at)||0;
  const hasHistory=c=>last(c)>0||c.unread>0||!!chatCache.get(c.id)?.items.length||!!(storageByChat[c.id]?.text.count||storageByChat[c.id]?.media.count);
- const visible=contacts.filter(c=>c.peer&&contactMatches(c,q)&&(!isChats||hasHistory(c)));
+ const visible=isChats?contacts.filter(c=>c.peer&&contactMatches(c,q)&&hasHistory(c)):uniqueContactCards(contacts,q,contactMatches);
  visible.sort(isChats?(a,b)=>last(b)-last(a): (a,b)=>(a.name||'').localeCompare(b.name||'','ru'));
- const sig=JSON.stringify([homeSection,active,q,visible.map(c=>[c.id,c.name,c.peer,c.unread,c.profile_version,c.avatar_present,last(c),chatWeight(c.id),callUsageByContact[c.id]||0])]);
+ const sig=JSON.stringify([homeSection,active,q,visible.map(c=>[c.id,c.name,c.peer,c.unread,c.profile_version,c.avatar_present,last(c),chatWeight(c.id),isChats?callUsageByContact[c.id]||0:contactCallBytes(contacts,c.peer,callUsageByContact)])]);
  if(contactRenderSig===sig)return;contactRenderSig=sig;const scroll=list.scrollTop;list.replaceChildren();
  if(!visible.length){list.append(node('p',q?(isChats?'Чаты не найдены':'Контакты не найдены'):(isChats?'Пока нет переписок':'Пока нет контактов'),'pending'));if(isChats&&!q)list.append(btn('Открыть контакты',()=>setHomeSection('contacts'),'home-empty-action'));return;}
  for(const c of visible){
   const row=node('div',undefined,'contact'+(isChats&&active===c.id?' selected':'')),b=node('button',undefined,'contact-main');b.type='button';
   const a=node('span',(c.name||'?').slice(0,1).toUpperCase(),'avatar');paintAvatar(a,(c.name||'?').slice(0,1).toUpperCase(),c.id,c.profile_version,!!c.avatar_present);
   const desc=node('span',undefined,'desc');
-  const sub=isChats?(last(c)?new Date(last(c)).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Переписка'):(contacts.filter(x=>x.peer===c.peer).length>1?'Повторный адрес · ':'')+'Звонки: '+callBytes(callUsageByContact[c.id]||0)+' / мес.';
+  const sub=isChats?(last(c)?new Date(last(c)).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Переписка'):'Звонки: '+callBytes(contactCallBytes(contacts,c.peer,callUsageByContact))+' / мес.';
   desc.append(node('strong',c.name||'Контакт'),node('small',sub));b.append(a,desc);
   if(isChats&&c.unread){const badge=node('span',c.unread>99?'99+':String(c.unread),'unread-badge');badge.setAttribute('aria-label','Непрочитанных: '+c.unread);b.append(badge);}
   b.onclick=()=>isChats?select(c,true):showContactProfile(c);row.append(b);
@@ -346,7 +353,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.8.3';
+const CLIENT_VERSION='1.8.4';
 let updateLastCheck=0,updateCheckRunning=false;
 const validVersion=v=>typeof v==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v);
 function renderUpdateButton(d){const b=$('update-button');if(!d||!validVersion(d.current))return;const stale=newerVersion(d.current,CLIENT_VERSION);if(!stale&&!validVersion(d.latest))return;const available=stale||(validVersion(d.latest)&&newerVersion(d.latest,d.current));b.classList.toggle('update-available',available);const label=stale?'Перезагрузить интерфейс до '+d.current:available?'Доступна версия '+d.latest:'Проверить обновления';b.title=label;b.setAttribute('aria-label',label);}

@@ -131,7 +131,7 @@ test('chat storage size and selective local cleanup preserve contacts and remote
 
 test('contact row exposes separate chat and storage buttons, with active contact independent of cleanup preview',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const from=app.indexOf('function renderContacts(){'),to=app.indexOf('\nfunction select(',from);
+ const from=app.indexOf('function contactConnections('),to=app.indexOf('\nfunction select(',from);
  const node=(tag,text,cls)=>({tag,text,cls,children:[],append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];},setAttribute(){}});
  const list=node('nav'),contact={id:'b',name:'Вова',peer:'https://peer',last_message_at:1000},empty={id:'c',name:'Яна',peer:'https://peer2'},pending={id:'d',name:'Приглашение'};
  let opened=0,storage=0,profiles=0;
@@ -184,4 +184,18 @@ test('optional profile details are owner controlled, sync only to connected peer
  await body(await call(x,'/api/profile',{name:'Renamed'}));assert.deepEqual((await body(await call(x,'/api/state'))).details,details);
  const empty={phone:'',email:'',links:[]};await body(await call(x,'/api/profile',{name:'Renamed',details:empty}));
  assert.deepEqual((await body(await call(y,'/api/state'))).contacts.find(c=>c.id===pair).details,empty);
+});
+
+test('contacts group legacy duplicate peer addresses without touching chat IDs, search aliases and aggregate usage',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const from=app.indexOf('function contactConnections('),to=app.indexOf('function renderContacts()',from);
+ const {uniqueContactCards,contactConnections,contactCallBytes}=new Function(app.slice(from,to)+'\nreturn {uniqueContactCards,contactConnections,contactCallBytes};')();
+ const old={id:'old',name:'Вася',peer:'https://same',last_message_at:10,e2ee_secure:1},recent={id:'recent',name:'Василий',peer:'https://same',last_message_at:20},other={id:'other',name:'Василий',peer:'https://different',last_message_at:5},pending={id:'pending',name:'Вася'};
+ const list=[old,other,recent,pending];
+ const matches=(c,q)=>c.name.toLowerCase().includes(q.toLowerCase());
+ assert.deepEqual(uniqueContactCards(list,'',matches).map(c=>c.id),['recent','other']);
+ assert.deepEqual(uniqueContactCards(list,'Вася',matches).map(c=>c.id),['recent']);
+ assert.deepEqual(contactConnections(list,'https://same').map(c=>c.id),['recent','old']);
+ assert.equal(contactCallBytes(list,'https://same',{old:10,recent:20,other:100}),30);
+ assert.equal(list.length,4);assert.equal(old.e2ee_secure,1);
 });
