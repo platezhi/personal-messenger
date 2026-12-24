@@ -1,0 +1,25 @@
+name: Validate pull requests
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run tests
+        run: npm test
+      - name: Check client JavaScript syntax
+        run: node --check public/app.js
+      - name: Check Worker JavaScript syntax
+        run: node --check src/worker.js
+      - name: Verify Worker bundle
+        run: npx wrangler deploy --dry-run --outdir /tmp/svyaz-build
