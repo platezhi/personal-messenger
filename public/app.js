@@ -302,7 +302,46 @@ async function pollCalls(){
 function resetCalls(){if(currentCall)void endCall(currentCall,true);callUsageByContact={};callUsageMonth='';callUsageChecked=0;seenCallEvents.clear();}
 setInterval(pollCalls,4000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pollCalls();});window.addEventListener('pagehide',()=>{if(currentCall)void endCall(currentCall,true);});
 
-async function login(value){if(key!==value){resetCalls();clearChatCache();clearAddressSession();}key=value;try{const d=await api('state');localStorage.setItem('svyaz-key',key);me=d.name||'';contacts=d.contacts;storageByChat={};storageCheckedAt=0;void refreshStorage(true);lastUnread=null;updateUnread();void initPush();if(!me){show('setup');return;}show('app');setHomeSection('chats');setMyProfile(d);renderContacts();status(true);void prefetchChats();if(!active&&contacts.filter(c=>c.peer).length===1)select(contacts.find(c=>c.peer),false);await refresh();void pollUpdate(true);if(sessionStorage.getItem(pendingKey))await acceptPending();}catch(e){key='';localStorage.removeItem('svyaz-key');show('login');$('login-error').textContent=e.message;}}
+
+// WebAuthn passkeys: OWNER_KEY is needed only for registration and recovery.
+const passkeyB64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+const passkeyEnc=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,'');
+async function passkeyRequest(path,data){
+ const res=await fetch('/api/passkey/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify(data),cache:'no-store'});
+ const json=await res.json();if(!res.ok)throw Error(json.error||'Ошибка Face ID');return json;
+}
+function passkeyResponse(c){
+ return {id:c.id,rawId:passkeyEnc(c.rawId),type:c.type,authenticatorAttachment:c.authenticatorAttachment||undefined,
+  response:c.response.attestationObject?{clientDataJSON:passkeyEnc(c.response.clientDataJSON),attestationObject:passkeyEnc(c.response.attestationObject),transports:c.response.getTransports?.()||[]}
+  :{clientDataJSON:passkeyEnc(c.response.clientDataJSON),authenticatorData:passkeyEnc(c.response.authenticatorData),signature:passkeyEnc(c.response.signature),userHandle:c.response.userHandle?passkeyEnc(c.response.userHandle):null},
+  clientExtensionResults:c.getClientExtensionResults()};
+}
+async function enablePasskey(){
+ if(!window.PublicKeyCredential)throw Error('На устройстве нет поддержки Passkeys');
+ const opts=await passkeyRequest('register-options',{});
+ const credential=await navigator.credentials.create({publicKey:{...opts,challenge:passkeyB64(opts.challenge),user:{...opts.user,id:passkeyB64(opts.user.id)},excludeCredentials:(opts.excludeCredentials||[]).map(x=>({...x,id:passkeyB64(x.id)}))}});
+ if(!credential)throw Error('Регистрация отменена');
+ await passkeyRequest('register-verify',{challenge:opts.challenge,response:passkeyResponse(credential)});
+ toast('Вход с Face ID подключён');
+}
+async function signInPasskey(){
+ if(!window.PublicKeyCredential)throw Error('На устройстве нет поддержки Passkeys');
+ const opts=await passkeyRequest('login-options',{});
+ const credential=await navigator.credentials.get({publicKey:{...opts,challenge:passkeyB64(opts.challenge),allowCredentials:(opts.allowCredentials||[]).map(x=>({...x,id:passkeyB64(x.id)}))}});
+ if(!credential)throw Error('Вход отменён');
+ const result=await passkeyRequest('login-verify',{challenge:opts.challenge,response:passkeyResponse(credential)});
+ sessionStorage.setItem('svyaz-passkey-session',result.token);
+ await login(result.token);
+}
+function mountPasskeyButton(){
+ const loginButton=document.createElement('button');loginButton.type='button';loginButton.className='secondary';loginButton.textContent='Войти с Face ID';loginButton.onclick=()=>signInPasskey().catch(e=>$('login-error').textContent=e.message);
+ $('login-form').append(loginButton);
+}
+mountPasskeyButton();
+
+
+
+async function login(value){if(key!==value){resetCalls();clearChatCache();clearAddressSession();}key=value;try{const d=await api('state');localStorage.removeItem('svyaz-key');me=d.name||'';contacts=d.contacts;storageByChat={};storageCheckedAt=0;void refreshStorage(true);lastUnread=null;updateUnread();void initPush();if(!me){show('setup');return;}show('app');setHomeSection('chats');setMyProfile(d);renderContacts();status(true);void prefetchChats();if(!active&&contacts.filter(c=>c.peer).length===1)select(contacts.find(c=>c.peer),false);await refresh();void pollUpdate(true);if(sessionStorage.getItem(pendingKey))await acceptPending();}catch(e){key='';localStorage.removeItem('svyaz-key');sessionStorage.removeItem('svyaz-passkey-session');show('login');$('login-error').textContent=e.message;}}
 $('login-form').onsubmit=e=>{e.preventDefault();$('login-error').textContent='';login($('key').value.trim());};$('setup-form').onsubmit=async e=>{e.preventDefault();try{await api('profile',{name:$('name').value});await login(key);}catch(e){$('setup-error').textContent=e.message;}};
 function setHomeSection(section){
  homeSection=section==='contacts'?'contacts':'chats';
@@ -374,7 +413,7 @@ async function checkUpdates(){
   modal('Обновления',node('h2','Доступна версия '+d.latest),current,node('p','Новая версия ещё не установлена на твоём сервере.'),btn('Проверить ещё раз',checkUpdates,'primary'),notes,manual);
  }catch(e){if(key===sessionKey)modal('Обновления',node('p',e.message),btn('Повторить',checkUpdates,'primary'));}
 }
-$('profile-button').onclick=showProfile;$('settings').onclick=()=>{modal('Настройки',btn('Мой профиль',showProfile),btn('Мои ИИ',showAgentList),btn('Оформление',showThemeSettings),btn('Моя личная ссылка',()=>{modal('Личная ссылка',node('p','Никому не передавай эту ссылку. В ней есть ключ доступа к твоей истории.'),...linkBox(location.origin+'/#key='+encodeURIComponent(key)));}),btn('На главный экран',()=>modal('Установить на телефон',node('p','iPhone: открой страницу в Safari → Поделиться → На экран «Домой». Android: открой в Chrome → меню → Добавить на главный экран.'))),btn('Уведомления',showNotifications),btn('Как это работает',showAbout),btn('Проверить обновления',checkUpdates),btn('Выйти',async()=>{resetCalls();cancelInlineRecording();cleanupMediaModal();await disablePush();clearChatSearch();clearHomeSearch();contacts=[];clearAddressSession();recordDrafts.clear();clearChatCache();clearInlineRecordedPlayers();avatarCache.clear();delete $('profile-logo').dataset.avatarMarker;delete $('peer-avatar').dataset.avatarMarker;lastUnread=null;updateUnread();localStorage.removeItem('svyaz-key');key='';me='';active=null;messages=[];$('key').value='';$('modal').close();show('login');}));};
+$('profile-button').onclick=showProfile;$('settings').onclick=()=>{modal('Настройки',btn('Мой профиль',showProfile),btn('Включить Face ID',()=>{if(key===sessionStorage.getItem('svyaz-passkey-session')){toast('Для подключения нового устройства войди резервным ключом');return;}void enablePasskey().catch(e=>toast(e.message));}),btn('Мои ИИ',showAgentList),btn('Оформление',showThemeSettings),btn('Моя личная ссылка',()=>{if(key===sessionStorage.getItem('svyaz-passkey-session')){toast('Для ссылки нужен резервный ключ владельца. Не делись сессионным токеном.');return;}modal('Личная ссылка',node('p','Никому не передавай эту ссылку. В ней есть ключ доступа к твоей истории.'),...linkBox(location.origin+'/#key='+encodeURIComponent(key)));}),btn('На главный экран',()=>modal('Установить на телефон',node('p','iPhone: открой страницу в Safari → Поделиться → На экран «Домой». Android: открой в Chrome → меню → Добавить на главный экран.'))),btn('Уведомления',showNotifications),btn('Как это работает',showAbout),btn('Проверить обновления',checkUpdates),btn('Выйти',async()=>{resetCalls();cancelInlineRecording();cleanupMediaModal();await disablePush();clearChatSearch();clearHomeSearch();contacts=[];clearAddressSession();recordDrafts.clear();clearChatCache();clearInlineRecordedPlayers();avatarCache.clear();delete $('profile-logo').dataset.avatarMarker;delete $('peer-avatar').dataset.avatarMarker;lastUnread=null;updateUnread();localStorage.removeItem('svyaz-key');if(sessionStorage.getItem('svyaz-passkey-session'))void passkeyRequest('logout',{}).catch(()=>{});sessionStorage.removeItem('svyaz-passkey-session');key='';me='';active=null;messages=[];$('key').value='';$('modal').close();show('login');}));};
 $('chat-menu').onclick=()=>{const c=contacts.find(c=>c.id===active);if(!c)return;if(!c.peer){const field=node('input');field.value=c.name||'';field.placeholder='Например, Вова';field.maxLength=50;field.setAttribute('aria-label','Название приглашения');modal('Приглашение',node('p','Подпись видна только тебе.'),field,btn('Сохранить название',async()=>{await api('invite-label',{id:c.id,name:field.value.trim()});await refresh();const updated=contacts.find(x=>x.id===c.id);if(updated)select(updated);$('modal').close();toast('Название сохранено');},'primary'),btn('Отозвать приглашение',()=>modal('Отозвать приглашение?',node('p','Ссылка станет недействительной.'),btn('Отозвать',async()=>{await api('revoke-invite',{id:c.id});active=null;messages=[];clearChatSearch();$('composer').hidden=true;$('chat-search-toggle').hidden=true;$('e2ee-toggle').hidden=true;$('chat-menu').hidden=true;$('peer-name').textContent='Переписка';$('peer-status').textContent='Выберите контакт';$('app').classList.remove('chat-open');$('modal').close();await refresh();renderMessages(true);toast('Приглашение отозвано');},'danger')),'danger'));return;}showContactProfile(c);};
 if($('peer-profile'))$('peer-profile').onclick=()=>{const c=contacts.find(x=>x.id===active);if(c?.peer)showContactProfile(c);};
 // Media controls: attachments stay on the participant servers. Never attach media to a protected chat.
@@ -452,4 +491,4 @@ function showAbout(){modal('Как работает «Связь»',node('p','«
 $('login-form').after(btn('Как это работает',showAbout,'older'));
 $('login-form').after(btn('У меня есть приглашение',()=>invitationEntry(true),'secondary'));
 const fragment=new URLSearchParams(location.hash.slice(1));if(fragment.has('invite')){const link=validInvite(location.origin+'/#invite='+fragment.get('invite'));if(link)showInvitation(link);else{$('login-error').textContent='Некорректное приглашение';show('login');}}
-else{if(fragment.has('join')){const link=validInvite(fragment.get('join'));if(link&&new URL(link).origin!==location.origin){sessionStorage.setItem(pendingKey,link);$('login-error').textContent='После входа контакт будет подключён автоматически.';}else{$('login-error').textContent='Некорректное приглашение.';}history.replaceState(null,'',location.pathname);}if(fragment.has('key')){const k=fragment.get('key');history.replaceState(null,'',location.pathname);login(k);}else{const stored=localStorage.getItem('svyaz-key');if(stored)login(stored);}}
+else{if(fragment.has('join')){const link=validInvite(fragment.get('join'));if(link&&new URL(link).origin!==location.origin){sessionStorage.setItem(pendingKey,link);$('login-error').textContent='После входа контакт будет подключён автоматически.';}else{$('login-error').textContent='Некорректное приглашение.';}history.replaceState(null,'',location.pathname);}if(fragment.has('key')){const k=fragment.get('key');history.replaceState(null,'',location.pathname);login(k);}else{const stored=sessionStorage.getItem('svyaz-passkey-session');localStorage.removeItem('svyaz-key');if(stored)login(stored);}}

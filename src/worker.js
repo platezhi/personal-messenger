@@ -1,3 +1,4 @@
+import {passkeyRoute,verifySession} from './passkey-auth.js';
 const encoder = new TextEncoder();
 const token = (size=32) => Array.from(crypto.getRandomValues(new Uint8Array(size)), n=>n.toString(16).padStart(2,'0')).join('');
 const validId = x => typeof x === 'string' && /^[a-f0-9]{32}$/.test(x);
@@ -191,7 +192,9 @@ export default {async scheduled(_event,env,ctx){const profile=await first(env.DB
  if(p==='/federation/media-part')return r.method==='POST'?await mediaFederatedPart(r,env,url):err('Метод не поддерживается',405);
  if(p.startsWith('/federation/'))return r.method==='POST'?await federation(r,env,url,ctx):err('Метод не поддерживается',405);
  if(typeof env.OWNER_KEY!=='string'||env.OWNER_KEY.length<24||env.OWNER_KEY==='REPLACE_WITH_YOUR_OWN_RANDOM_KEY')return err('Установите секрет OWNER_KEY в Cloudflare (минимум 24 символа)',503);
- if(!await same(bearer(r),env.OWNER_KEY))return err('Неверный личный ключ',401);
+ const ownerAuthenticated=await same(bearer(r),env.OWNER_KEY);
+ if(p.startsWith('/api/passkey/'))return await passkeyRoute(r,env,url,ownerAuthenticated);
+ if(!ownerAuthenticated&&!await verifySession(db,bearer(r)))return err('Неверный личный ключ',401);
  if(r.method==='POST'&&p==='/api/media-part')return await mediaOwnerPart(r,env,url);
  if(r.method==='GET'&&p==='/api/media')return await mediaOwnerGet(db,url.searchParams.get('contact'),url.searchParams.get('id'));
  if(r.method==='GET'&&p==='/api/update'){const local=await env.ASSETS.fetch(new Request(url.origin+'/release.json'));const current=(await local.json()).version;try{const upstream=await fetch('https://raw.githubusercontent.com/platezhi/personal-messenger/main/public/release.json',{redirect:'error',signal:AbortSignal.timeout(7000)});if(!upstream.ok)throw Error('upstream');const body=await upstream.text();if(body.length>4096)throw Error('large');const latest=JSON.parse(body);if(typeof latest.version!=='string'||!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(latest.version)||!Array.isArray(latest.notes))throw Error('bad');return json({current,latest:latest.version,notes:latest.notes.filter(n=>typeof n==='string').slice(0,8).map(n=>n.slice(0,180))});}catch{return json({current,latest:null,notes:[]});}}
