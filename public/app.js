@@ -353,7 +353,24 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.8.5';
+const CLIENT_VERSION='1.8.6';
+// The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
+let matchingStyleLoad=null;
+function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()===CLIENT_VERSION;}catch{return false;}}
+function ensureCurrentStyles(){
+ if(hasMatchingStyles())return Promise.resolve(true);
+ if(matchingStyleLoad)return matchingStyleLoad;
+ matchingStyleLoad=new Promise(resolve=>{
+  const fresh=document.createElement('link');fresh.rel='stylesheet';fresh.href='/style.css?v='+encodeURIComponent(CLIENT_VERSION)+'&refresh='+Date.now();
+  const old=[...document.querySelectorAll('link[rel="stylesheet"]')].filter(l=>{try{return new URL(l.href,location.href).pathname==='/style.css';}catch{return false;}});
+  let done=false;const finish=ok=>{if(done)return;done=true;clearTimeout(timer);fresh.onload=null;fresh.onerror=null;if(ok){for(const l of old)l.remove();}else fresh.remove();resolve(ok);};
+  const timer=setTimeout(()=>finish(false),8000);
+  fresh.onload=()=>requestAnimationFrame(()=>finish(hasMatchingStyles()));fresh.onerror=()=>finish(false);
+  document.head.append(fresh);
+ }).finally(()=>{matchingStyleLoad=null;});
+ return matchingStyleLoad;
+}
+void ensureCurrentStyles();
 let updateLastCheck=0,updateCheckRunning=false;
 const validVersion=v=>typeof v==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v);
 function renderUpdateButton(d){const b=$('update-button');if(!d||!validVersion(d.current))return;const stale=newerVersion(d.current,CLIENT_VERSION);if(!stale&&!validVersion(d.latest))return;const available=stale||(validVersion(d.latest)&&newerVersion(d.latest,d.current));b.classList.toggle('update-available',available);const label=stale?'Перезагрузить интерфейс до '+d.current:available?'Доступна версия '+d.latest:'Проверить обновления';b.title=label;b.setAttribute('aria-label',label);}
@@ -409,7 +426,8 @@ function settingsRow(label,icon,color,fn,value=''){
  return b;
 }
 function settingsGroup(...rows){const group=node('div',undefined,'settings-group');group.append(...rows);return group;}
-function showSettings(){
+async function showSettings(){
+ if(!await ensureCurrentStyles()){toast('Стили новой версии ещё загружаются. Повтори через несколько секунд.');return;}
  const themeLabel={light:'Светлая',dark:'Тёмная',system:'Системная'}[getTheme()]||'';
  const updateAvailable=$('update-button').classList.contains('update-available');
  modal('Настройки',
