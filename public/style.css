@@ -436,7 +436,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-8;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-9;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 .bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid var(--nav-edge);border-radius:999px;background:var(--nav-glass);box-shadow:var(--nav-shadow);-webkit-backdrop-filter:blur(20px) saturate(155%);backdrop-filter:blur(20px) saturate(155%)}
@@ -683,3 +683,32 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 .photo-inline-pending{min-height:44px;align-content:center}
 .photo-inline-pending>small{font-size:13px;color:var(--muted);text-align:center}
 .media-inline-placeholder>button[hidden]{display:none}
+
+/* Chat actions and owner-side storage. Call controls are distinct from composer recording. */
+.chat-call-actions{display:flex;align-items:center;flex:none;overflow:hidden;border:1px solid var(--button-border,var(--line));border-radius:999px;background:var(--button-soft,var(--surface));color:var(--button-link,var(--link))}
+.chat-call-actions button{display:grid;place-items:center;flex:none;width:40px;height:36px;padding:0;line-height:1;border:0;border-radius:0;background:transparent;color:inherit}
+.chat-call-actions button+button{border-left:1px solid var(--button-border,var(--line))}
+.chat-call-actions button:hover,.chat-call-actions button:active{background:var(--button-bg,var(--surface))}
+.chat-call-actions button:focus-visible{outline:2px solid var(--link);outline-offset:-3px;border-radius:999px}
+.storage-contact-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:6px 8px;padding:12px 14px;min-height:52px;width:100%;color:var(--text);background:transparent;text-align:left;border:0;border-radius:0}
+.storage-contact-row:not(:last-child){border-bottom:1px solid var(--line)}
+.storage-contact-row strong{overflow-wrap:anywhere;min-width:0;font-size:15px}
+.storage-contact-row span{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+.storage-contact-row small{grid-column:1/-1;color:var(--muted);font-size:12px;line-height:1.4}
+.storage-contact-button:hover,.storage-contact-button:focus-visible{background:var(--surface)}
+.storage-total{margin:0;font-variant-numeric:tabular-nums}
+@media(max-width:520px){
+ .chat-head{gap:5px;padding-inline:10px}
+ .chat-head #chat-search-toggle{display:none}
+ .chat-head .peer-profile{gap:6px}
+ .chat-head #peer-status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .chat-call-actions button{width:36px;height:38px}
+}
+@media(max-width:350px){
+ .chat-head{gap:4px}
+ .chat-head .peer-profile .avatar{width:32px;height:32px;flex-basis:32px}
+ .chat-head .peer-profile{gap:4px}
+ .chat-head #peer-name{font-size:14px}
+ .chat-head .round-action{width:34px;height:38px;flex-basis:34px}
+ .chat-call-actions button{width:35px}
+}

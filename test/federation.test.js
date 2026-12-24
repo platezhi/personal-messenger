@@ -131,17 +131,17 @@ test('address book is encrypted in local storage format and cannot be opened wit
 
 test('chat storage size and selective local cleanup preserve contacts and remote history', async()=>{const n=makeNode('https://storage.alpha.workers.dev','s'.repeat(32)),other=makeNode('https://storage2.beta.workers.dev','r'.repeat(32));nodes.set(n.origin,n);nodes.set(other.origin,other);await body(await call(n,'/api/profile',{name:'Storage'}));await body(await call(other,'/api/profile',{name:'Other'}));const invite=await body(await call(n,'/api/invite',{}));const pair=(await body(await call(other,'/api/connect',{link:invite.link}))).id;const mid='1'.repeat(32);await body(await call(n,'/api/send',{contact:pair,id:mid,text:'Привет'}));n.local.prepare('UPDATE messages SET created=1000 WHERE contact=?').run(pair);const media='2'.repeat(32);n.local.prepare('INSERT INTO media_items(contact,id,direction,name,mime,size,digest,created,complete) VALUES(?,?,?,?,?,?,?,?,1)').run(pair,media,'out','x.jpg','image/jpeg',3,'a'.repeat(64),2000);n.local.prepare('INSERT INTO media_parts(contact,id,part,digest,data) VALUES(?,?,?,?,?)').run(pair,media,0,'b'.repeat(64),new Uint8Array([1,2,3]));n.local.prepare('INSERT INTO messages(contact,id,direction,body,created,delivered) VALUES(?,?,?,?,?,1)').run(pair,media,'out','Фото',2000);let sizes=await body(await call(n,'/api/chat-storage'));assert.equal(sizes[pair].text.bytes,12);assert.equal(sizes[pair].media.bytes,3);assert.equal((await call(n,'/api/chat-cleanup',{contact:pair,kind:'all',confirm:true},'bad')).status,401);const preview=await body(await call(n,'/api/chat-cleanup',{contact:pair,kind:'media',from:1000,to:3000}));assert.equal(preview.media.count,1);assert.equal(n.local.prepare('SELECT count(*) n FROM messages').get().n,2);await body(await call(n,'/api/chat-cleanup',{contact:pair,kind:'media',from:2000,to:3000,confirm:true}));assert.equal(n.local.prepare('SELECT count(*) n FROM media_parts').get().n,0);assert.equal(n.local.prepare('SELECT count(*) n FROM messages').get().n,1);await body(await call(n,'/api/chat-cleanup',{contact:pair,kind:'text',from:0,to:1000,confirm:true}));assert.equal(n.local.prepare('SELECT count(*) n FROM messages').get().n,1);await body(await call(n,'/api/chat-cleanup',{contact:pair,kind:'text',from:1000,to:1001,confirm:true}));assert.equal(n.local.prepare('SELECT count(*) n FROM messages').get().n,0);assert.equal((await body(await call(n,'/api/state'))).contacts[0].id,pair);assert.equal((await body(await call(other,'/api/messages?contact='+pair))).messages.length,1);});
 
-test('contact row exposes separate chat and storage buttons, with active contact independent of cleanup preview',()=>{
+test('home rows avoid technical actions; cleanup remains separate from active chat',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const from=app.indexOf('function contactConnections('),to=app.indexOf('\nfunction select(',from);
  const node=(tag,text,cls)=>({tag,text,cls,children:[],append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];},setAttribute(){}});
  const list=node('nav'),contact={id:'b',name:'Вова',peer:'https://peer',last_message_at:1000},empty={id:'c',name:'Яна',peer:'https://peer2'},pending={id:'d',name:'Приглашение'};
  let opened=0,storage=0,profiles=0;
  const {render,setSection}=new Function('$','contacts','contactMatches','active','contactRenderSig','chatWeight','node','paintAvatar','select','showChatStorage','uiIcon','callUsageByContact','callBytes','callButton','homeSection','chatCache','storageByChat','showContactProfile','btn','setHomeSection',app.slice(from,to)+'\nreturn {render:renderContacts,setSection:v=>homeSection=v};')(id=>id==='contacts'?list:{value:''},[contact,empty,pending],()=>true,'a','',()=> '2 КБ',node,()=>{},()=>opened++,c=>{assert.equal(c.id,'b');storage++;},()=>node('svg'),{},()=> '0 Б',()=>node('button'),'chats',new Map(),{},()=>profiles++,()=>node('button'),()=>{});
- render();assert.equal(list.children.length,1);const [chat,weight]=list.children[0].children;
- assert.equal(chat.tag,'button');assert.equal(weight.tag,'button');assert.equal(weight.text,'2 КБ');weight.onclick();assert.equal(opened,0);assert.equal(storage,1);chat.onclick();assert.equal(opened,1);
- setSection('contacts');render();assert.equal(list.children.length,2);assert.equal(list.children[0].children.length,2);list.children[0].children[0].onclick();assert.equal(profiles,1);assert.equal(opened,1);
- const modalCode=app.slice(app.indexOf('function showChatStorage(c)'),app.indexOf('async function login('));
+ render();assert.equal(list.children.length,1);const [chat]=list.children[0].children;assert.equal(list.children[0].children.length,1);
+ assert.equal(chat.tag,'button');assert.equal(opened,0);assert.equal(storage,0);chat.onclick();assert.equal(opened,1);
+ setSection('contacts');render();assert.equal(list.children.length,2);assert.equal(list.children[0].children.length,1);list.children[0].children[0].onclick();assert.equal(profiles,1);assert.equal(opened,1);
+ const modalCode=app.slice(app.indexOf('function showChatStorage(c)'),app.indexOf('// Calls use direct WebRTC'));
  assert.ok(!modalCode.includes('if(active!==c.id'));assert.ok(modalCode.includes('!summary.isConnected'));
 });
 
@@ -211,17 +211,17 @@ test('grouped settings open even on style refresh failure and preserve every act
  let screen,action='';
  const btn=(text,fn,cls)=>({...node('button',text,cls),onclick:fn});
  const modal=(title,...children)=>{screen={title,children};};
- const fn=new Function('document','node','btn','modal','getTheme','$','showProfile','showAgentList','showNotifications','showThemeSettings','showAbout','checkUpdates','linkBox','location','key','CLIENT_VERSION','ensureCurrentStyles',app.slice(start,end)+'\nreturn showSettings;');
- const show=fn(document,node,btn,modal,()=> 'dark',()=>({classList:{contains:()=>true}}),()=>action='profile',()=>action='ai',()=>action='notifications',()=>action='theme',()=>action='about',()=>action='update',()=>[node('p','private')],{origin:'https://example'},'test-secret','1.9.0',async()=>false);
- await show();assert.equal(screen.title,'Настройки');assert.deepEqual(screen.children.slice(0,5).map(g=>g.children.length),[1,3,2,2,1]);
+ const fn=new Function('document','node','btn','modal','getTheme','$','showProfile','showAgentList','showNotifications','showThemeSettings','showAbout','checkUpdates','linkBox','location','key','CLIENT_VERSION','ensureCurrentStyles','showStorageSettings','fetch',app.slice(start,end)+'\nreturn showSettings;');
+ const show=fn(document,node,btn,modal,()=> 'dark',()=>({classList:{contains:()=>true}}),()=>action='profile',()=>action='ai',()=>action='notifications',()=>action='theme',()=>action='about',()=>action='update',()=>[node('p','private')],{origin:'https://example'},'test-secret','1.9.0',async()=>false,()=>action='storage',async()=>({ok:true,json:async()=>({version:'1.9.0',notes:['synthetic']})}));
+ await show();assert.equal(screen.title,'Настройки');assert.deepEqual(screen.children.slice(0,5).map(g=>g.children.length),[1,3,2,4,1]);
  const rows=screen.children.slice(0,5).flatMap(g=>g.children);
- assert.deepEqual(rows.map(r=>r.children[1].text),['Мой профиль','Мои ИИ','Моя личная ссылка','На главный экран','Уведомления','Оформление','Как это работает','Проверить обновления','Выйти']);
- assert.equal(rows[5].children[2].text,'Тёмная');assert.equal(rows[7].children[2].text,'Есть новое');
- assert.equal(screen.children[5].text,'Связь · 1.9.0');
+ assert.deepEqual(rows.map(r=>r.children[1].text),['Мой профиль','Мои ИИ','Моя личная ссылка','На главный экран','Уведомления','Оформление','Память и очистка','О версии','Как это работает','Проверить обновления','Выйти']);
+ assert.equal(rows[5].children[2].text,'Тёмная');assert.equal(rows[9].children[2].text,'Есть новое');
+ assert.equal(rows[7].children[2].text,'1.9.0');assert.equal(screen.children.length,5);
  assert.ok(rows.every(r=>r.children[0].children[0].tag==='svg'));
  assert.ok(!JSON.stringify(screen).includes('test-secret'));
- for(const [index,name] of [[0,'profile'],[1,'ai'],[4,'notifications'],[5,'theme'],[6,'about'],[7,'update']]){await rows[index].onclick();assert.equal(action,name);}
- rows[2].onclick();assert.equal(screen.title,'Личная ссылка');rows[3].onclick();assert.equal(screen.title,'Установить на телефон');
+ for(const [index,name] of [[0,'profile'],[1,'ai'],[4,'notifications'],[5,'theme'],[6,'storage'],[8,'about'],[9,'update']]){await rows[index].onclick();assert.equal(action,name);}
+ await rows[7].onclick();assert.equal(screen.title,'О версии');rows[2].onclick();assert.equal(screen.title,'Личная ссылка');rows[3].onclick();assert.equal(screen.title,'Установить на телефон');
 });
 
 test('stylesheet mismatch reloads a versioned asset, removes stale CSS only after version matches, and coalesces retries',async()=>{

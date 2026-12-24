@@ -256,6 +256,7 @@ function modalBack(){
  if(previous.title==='Настройки')showSettings();
  else if(previous.title==='Мои ИИ')void showAgentList().catch(e=>toast(e.message));
  else if(previous.title==='Ожидают подключения')showPendingInvitations();
+ else if(previous.title==='Память и очистка')void showStorageSettings();
 }
 function sheetCard(...children){const card=node('div',undefined,'sheet-card');card.append(...children);return card;}
 function sheetSwitch(label,checked,fn){const toggle=btn('',fn,'sheet-switch');toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',label);toggle.setAttribute('aria-checked',String(!!checked));const track=node('span',undefined,'switch-track');track.setAttribute('aria-hidden','true');track.append(node('span',undefined,'switch-thumb'));toggle.append(node('span',label,'switch-label'),track);return toggle;}
@@ -352,20 +353,46 @@ let storageByChat={},storageCheckedAt=0,storageLoading=false;
 function storageSize(n){n=Number(n)||0;return n>=1048576?(n/1048576).toLocaleString('ru-RU',{maximumFractionDigits:1})+' МБ':n>=1024?(n/1024).toLocaleString('ru-RU',{maximumFractionDigits:1})+' КБ':n+' Б';}
 function chatWeight(id){const v=storageByChat[id];return v?storageSize(v.text.bytes+v.media.bytes):storageCheckedAt?'0 Б':'…';}
 async function refreshStorage(force=false){if(!key||storageLoading||(!force&&Date.now()-storageCheckedAt<30000))return;storageLoading=true;const session=key;try{const result=await api('chat-storage');if(key!==session)return;storageByChat=result;storageCheckedAt=Date.now();renderContacts();}catch{}finally{storageLoading=false;}}
+function storageTotals(entries){
+ return entries.reduce((total,v)=>({text:{count:total.text.count+(Number(v?.text?.count)||0),bytes:total.text.bytes+(Number(v?.text?.bytes)||0)},media:{count:total.media.count+(Number(v?.media?.count)||0),bytes:total.media.bytes+(Number(v?.media?.bytes)||0)}}),{text:{count:0,bytes:0},media:{count:0,bytes:0}});
+}
+function storageSummary(v){return 'Текст: '+storageSize(v.text.bytes)+' · '+v.text.count+' сообщ. | Медиа: '+storageSize(v.media.bytes)+' · '+v.media.count+' файлов';}
+async function showStorageSettings(){
+ const title='Память и очистка',session=key,loading=node('p','Считаем объём…');
+ modal(title,loading);
+ try{
+  const result=await api('chat-storage');
+  if(key!==session||!loading.isConnected||!$('modal').open)return;
+  const total=storageTotals(Object.values(result)),linked=contacts.filter(c=>c.peer),known=new Set(linked.map(c=>c.id));
+  const bytes=c=>storageTotals([result[c.id]]).text.bytes+storageTotals([result[c.id]]).media.bytes;
+  const list=node('div',undefined,'settings-group storage-contact-list');
+  for(const c of [...linked].sort((a,b)=>bytes(b)-bytes(a)||(a.name||'').localeCompare(b.name||'','ru'))){
+   const amount=storageSize(bytes(c)),detail=storageSummary(storageTotals([result[c.id]])),label=(c.name||'Контакт')+(c.archived?' · архив':'');
+   if(c.archived){const row=node('div',undefined,'storage-contact-row');row.append(node('strong',label),node('span',amount),node('small',detail+' · только для чтения'));list.append(row);}
+   else{const row=btn('',()=>showChatStorage(c),'storage-contact-row storage-contact-button');row.append(node('strong',label),node('span',amount),node('small',detail));row.setAttribute('aria-label','Очистка чата: '+label+', '+amount);list.append(row);}
+  }
+  const other=Object.entries(result).filter(([id])=>!known.has(id));
+  if(other.length){const totals=storageTotals(other.map(([,v])=>v));const row=node('div',undefined,'storage-contact-row');row.append(node('strong','Другие данные'),node('span',storageSize(totals.text.bytes+totals.media.bytes)),node('small',storageSummary(totals)));list.append(row);}
+  modal(title,sheetCard(node('h2',storageSize(total.text.bytes+total.media.bytes),'storage-total'),node('small',storageSummary(total))),node('small','Объём содержимого без служебных данных базы. Незавершённые загрузки не учитываются.'),...(list.childNodes.length?[node('h3','По чатам'),list]:[node('p','Пока нет подключённых чатов')]));
+ }catch(e){if(key===session&&loading.isConnected&&$('modal').open)modal(title,node('p',e.message),btn('Повторить',showStorageSettings,'primary'));}
+}
 function showChatStorage(c){
- const title='Память и очистка',session=key,type=node('select'),from=node('input'),to=node('input'),summary=node('p','Считаем объём…'),hint=node('small','Даты включительно, по времени телефона. Пустые поля — без ограничения.');
+ c=contacts.find(x=>x.id===c.id);if(!c?.peer||c.archived){toast('Этот чат недоступен для очистки');return;}
+ const title='Очистка чата',session=key,type=node('select'),from=node('input'),to=node('input'),summary=node('p','Считаем объём…'),hint=node('small','Даты включительно, по времени телефона. Пустые поля — без ограничения.');
  for(const [value,label] of [['media','Медиа и файлы'],['text','Текстовые сообщения'],['all','Вся переписка']]){const option=node('option',label);option.value=value;type.append(option);}
  type.setAttribute('aria-label','Что удалить');from.type=to.type='date';from.setAttribute('aria-label','Начальная дата');to.setAttribute('aria-label','Конечная дата');
  const dates=node('div',undefined,'storage-dates');for(const [label,input] of [['С',from],['По',to]]){const box=node('label',label);box.append(input);dates.append(box);}
  const range=()=>{const start=from.value?new Date(from.value+'T00:00:00'):null,end=to.value?new Date(to.value+'T00:00:00'):null;if(end)end.setDate(end.getDate()+1);if(start&&end&&start>=end)throw Error('Дата «С» должна быть не позже даты «По»');return {contact:c.id,kind:type.value,from:start?start.getTime():null,to:end?end.getTime():null};};
- const updateSummary=v=>summary.textContent='Текст: '+storageSize(v.text.bytes)+' · '+v.text.count+' сообщ. | Медиа: '+storageSize(v.media.bytes)+' · '+v.media.count+' файлов';
+ const updateSummary=v=>summary.textContent=storageSummary(v);
  modal(title,node('p',c.name||'Контакт'),summary,node('small','Объём содержимого, без служебных данных базы. Незавершённые загрузки не учитываются.'),node('label','Что удалить'),type,dates,hint,btn('Проверить и очистить',async()=>{
   const params=range(),data=await api('chat-cleanup',params);if(key!==session||!summary.isConnected||!$('modal').open)return;
   const selected=params.kind==='all'?[data.text,data.media]:[data[params.kind]],count=selected.reduce((n,v)=>n+v.count,0),bytes=selected.reduce((n,v)=>n+v.bytes,0);
   if(!count){toast('За этот период ничего нет');return;}
-  modal('Подтвердить очистку',node('p','Будет удалено с твоего сервера: '+count+' сообщ. / файлов ('+storageSize(bytes)+').'),node('small','Контакт останется. У собеседника история сохранится. Новые сообщения могут поступать после очистки.'),btn('Удалить выбранное',async()=>{
-   const result=await api('chat-cleanup',{...params,confirm:true});chatCache.delete(c.id);chatFetches.delete(c.id);storageByChat[c.id]=result.storage;
-   if(active===c.id){clearChatSearch();clearInlineRecordedPlayers();messages=[];more=false;renderMessages(true);}contactRenderSig='';renderContacts();closeModal();await refresh();toast('История очищена');
+  const prompt=node('p','Будет удалено с твоего сервера: '+count+' сообщ. / файлов ('+storageSize(bytes)+').');
+  modal('Подтвердить очистку',prompt,node('small','Контакт останется. У собеседника история сохранится. Новые сообщения могут поступать после очистки.'),btn('Удалить выбранное',async()=>{
+   if(key!==session||!prompt.isConnected||!$('modal').open||!contacts.some(x=>x.id===c.id&&x.peer&&!x.archived))throw Error('Чат или сеанс изменился');
+   const result=await api('chat-cleanup',{...params,confirm:true});if(key!==session)return;chatCache.delete(c.id);chatFetches.delete(c.id);storageByChat[c.id]=result.storage;
+   if(active===c.id){clearChatSearch();clearInlineRecordedPlayers();messages=[];more=false;renderMessages(true);}contactRenderSig='';renderContacts();if(prompt.isConnected&&$('modal').open)void showStorageSettings();await refresh();toast('История очищена');
   },'danger'),btn('Назад',()=>showChatStorage(c)));
  },'primary'));
  api('chat-cleanup',{contact:c.id,kind:'all'}).then(v=>{if(summary.isConnected)updateSummary(v);}).catch(e=>{if(summary.isConnected)summary.textContent=e.message;});
@@ -376,8 +403,13 @@ let currentCall=null,callPolling=false,callUsageByContact={},callUsageMonth='',c
 const seenCallEvents=new Set();
 function callBytes(n){if(n>=1e9)return (n/1e9).toLocaleString('ru-RU',{maximumFractionDigits:1})+' ГБ';if(n>=1e6)return (n/1e6).toLocaleString('ru-RU',{maximumFractionDigits:1})+' МБ';if(n>=1000)return Math.round(n/1000)+' КБ';return (n||0)+' Б';}
 async function refreshCallUsage(force=false){if(!key||!me||(!force&&Date.now()-callUsageChecked<60000))return;callUsageChecked=Date.now();const session=key;try{const d=await api('call-usage');if(key!==session)return;callUsageMonth=d.month;callUsageByContact=Object.fromEntries(d.contacts.map(c=>[c.contact,c.bytes]));renderContacts();}catch{}}
-function callButton(c){const b=node('button',undefined,'contact-call');b.type='button';b.title='Профиль и звонки';b.setAttribute('aria-label','Профиль и звонки: '+(c.name||'Контакт'));b.append(uiIcon('phone',19));b.onclick=()=>showCallOptions(c);return b;}
-function showCallOptions(c){showContactProfile(c);}
+function updateChatCallActions(c){$('chat-call-actions').hidden=!c?.peer||!!c.archived;}
+function startChatHeaderCall(mode){
+ const c=contacts.find(x=>x.id===active);if(!c?.peer||c.archived)return;
+ if(currentCall){toast('Звонок уже идёт');return;}return startCall(c,mode);
+}
+$('chat-call-audio').onclick=()=>startChatHeaderCall('audio');
+$('chat-call-video').onclick=()=>startChatHeaderCall('video');
 function contactProfileAvatar(c){const avatar=node('div',undefined,'avatar contact-profile-avatar');paintAvatar(avatar,(c.name||'?').slice(0,1).toUpperCase(),c.id,c.profile_version,!!c.avatar_present);return avatar;}
 async function showRepairConnection(c,oldLink){
  const title='Восстановление связи';modal(title,node('p','Проверяем пару без изменения переписки…'));
@@ -407,14 +439,14 @@ function showContactProfile(c){
  const total=Object.values(callUsageByContact).reduce((a,b)=>a+b,0);
  infoRow('Трафик звонков за месяц',callBytes(contactCallBytes(contacts,c.peer,callUsageByContact)));
  infoRow('Всего по контактам',callBytes(total));
- const storage=btn('',()=>showChatStorage(c),'profile-storage-action');storage.append(node('span','Память и очистка'),node('strong',chatWeight(c.id)),uiIcon('pencil',16));
  const more=node('details',undefined,'contact-profile-more');more.append(node('summary','О подключении'),node('small',c.peer),node('small','Прямые звонки без платного ретранслятора. Для звонка у обоих должна быть открыта «Связь». Трафик — расход интернета, не квота Cloudflare.'),...(c.archived?[node('small','Архив защищён от изменения и удаления; старые ключи остаются в браузере.')]:[btn('Проверить и восстановить',()=>showRepairConnection(c)),btn('Удалить контакт и историю',()=>confirmRemoveContact(c),'danger')]));
  const related=contactConnections(contacts,c.peer).filter(x=>x.id!==c.id);
  const otherChats=node('details',undefined,'contact-profile-more');
  if(related.length){otherChats.append(node('summary','Другие подключения ('+related.length+')'),node('small','Старые переписки и ключи шифрования сохранены.'));for(const x of related){const stamp=Number(x.last_message_at)||Number(x.created)||0,label=(x.name||'Контакт')+(stamp?' · '+new Date(stamp).toLocaleString('ru-RU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'')+(x.e2ee_secure?' · защищённый':'')+(x.archived?' · архив':'');otherChats.append(btn(label,()=>{closeModal();select(x,true);}));}}
- modal('Профиль контакта',hero,actions,info,...(c.archived?[]:[storage]),...(related.length?[otherChats]:[]),more);
+ const search=c.id===active?btn('Поиск в переписке',()=>{if(active!==c.id)return;closeModal();clearChatSearch();toggleChatSearch();}):null;
+ modal('Профиль контакта',hero,actions,...(search?[search]:[]),info,...(related.length?[otherChats]:[]),more);
 }
-function confirmRemoveContact(c){modal('Удалить контакт?',node('p','Сообщения исчезнут только с твоего сервера. У собеседника история сохранится.'),btn('Удалить',async()=>{await api('remove',{id:c.id});removeRecordContact(c.id);discardMediaUploadDraft(c.id);renderMediaUploadDraft();chatCache.delete(c.id);chatFetches.delete(c.id);if(active===c.id){clearInlineRecordedPlayers();active=null;messages=[];clearChatSearch();$('composer').hidden=true;$('chat-search-toggle').hidden=true;$('e2ee-toggle').hidden=true;$('chat-menu').hidden=true;$('peer-name').textContent='Переписка';$('app').classList.remove('chat-open');} closeModal();await refresh();renderMessages(true);},'danger'));}
+function confirmRemoveContact(c){modal('Удалить контакт?',node('p','Сообщения исчезнут только с твоего сервера. У собеседника история сохранится.'),btn('Удалить',async()=>{await api('remove',{id:c.id});removeRecordContact(c.id);discardMediaUploadDraft(c.id);renderMediaUploadDraft();chatCache.delete(c.id);chatFetches.delete(c.id);if(active===c.id){clearInlineRecordedPlayers();active=null;messages=[];clearChatSearch();$('composer').hidden=true;updateChatCallActions(null);$('chat-search-toggle').hidden=true;$('e2ee-toggle').hidden=true;$('chat-menu').hidden=true;$('peer-name').textContent='Переписка';$('app').classList.remove('chat-open');} closeModal();await refresh();renderMessages(true);},'danger'));}
 function callDialog(c){
  const d=node('dialog',undefined,'call-dialog'),title=node('h2',c.name||'Контакт'),status=node('p','Подключение…','call-status'),remote=node(c.mode==='video'?'video':'audio',undefined,'call-remote'),local=node('video',undefined,'call-local'),controls=node('div',undefined,'call-controls');
  remote.autoplay=true;remote.playsInline=true;local.autoplay=true;local.playsInline=true;local.muted=true;
@@ -519,12 +551,11 @@ function renderContacts(){
   desc.append(node('strong',c.name||'Контакт'),node('small',c.archived?'Архив · '+sub:sub));b.append(a,desc);
   if(isChats&&c.unread){const badge=node('span',c.unread>99?'99+':String(c.unread),'unread-badge');badge.setAttribute('aria-label','Непрочитанных: '+c.unread);b.append(badge);}
   b.onclick=()=>isChats?select(c,true):showContactProfile(c);row.append(b);
-  if(isChats&&!c.archived){const weight=node('button',chatWeight(c.id),'chat-weight');weight.type='button';weight.title='Память и очистка';weight.setAttribute('aria-label','Память и очистка: '+(c.name||'Контакт')+', '+chatWeight(c.id));weight.append(uiIcon('pencil',15));weight.onclick=()=>showChatStorage(c);row.append(weight);}
-  if(!c.archived)row.append(callButton(c));list.append(row);
+  list.append(row);
  }
  list.scrollTop=scroll;
 }
-function select(c,open=true){if(active!==c.id){mediaChosenContact=null;cancelInlineRecording();closeMediaViewIfOpen();clearInlineRecordedPlayers();}clearChatSearch();const previousActive=active,previous=chatCache.get(previousActive);if(previousActive&&previousActive!==c.id&&previous?.items.length>400)saveChatCache(previousActive,{...previous,items:previous.items.slice(-400),more:true});active=c.id;renderRecordDraft();renderMediaUploadDraft();$('e2ee-toggle').classList.remove('verified');drawLock($('e2ee-toggle'),false);$('e2ee-toggle').title='Проверяем ключи';const cached=chatCache.get(c.id);if(cached&&cached.tag!==chatTag(c))chatCache.delete(c.id);messages=chatCache.get(c.id)?.items||[];more=chatCache.get(c.id)?.more||false;lastSignature='';setPeerProfile(c);$('peer-status').textContent=c.archived?'Архив · только для чтения':c.peer?'Прямая связь между серверами':'Ожидает принятия';$('composer').hidden=!c.peer||!!c.archived;$('chat-search-toggle').hidden=!c.peer;$('chat-menu').hidden=false;void updateE2eeHeader(c);if(open)$('app').classList.add('chat-open');renderContacts();renderMessages(true);if(c.peer){scheduleVisibleRead();void loadMessages().catch(()=>status(false));}}
+function select(c,open=true){if(active!==c.id){mediaChosenContact=null;cancelInlineRecording();closeMediaViewIfOpen();clearInlineRecordedPlayers();}clearChatSearch();const previousActive=active,previous=chatCache.get(previousActive);if(previousActive&&previousActive!==c.id&&previous?.items.length>400)saveChatCache(previousActive,{...previous,items:previous.items.slice(-400),more:true});active=c.id;renderRecordDraft();renderMediaUploadDraft();$('e2ee-toggle').classList.remove('verified');drawLock($('e2ee-toggle'),false);$('e2ee-toggle').title='Проверяем ключи';const cached=chatCache.get(c.id);if(cached&&cached.tag!==chatTag(c))chatCache.delete(c.id);messages=chatCache.get(c.id)?.items||[];more=chatCache.get(c.id)?.more||false;lastSignature='';setPeerProfile(c);$('peer-status').textContent=c.archived?'Архив · только для чтения':c.peer?'Прямая связь между серверами':'Ожидает принятия';$('composer').hidden=!c.peer||!!c.archived;updateChatCallActions(c);$('chat-search-toggle').hidden=!c.peer;$('chat-menu').hidden=false;void updateE2eeHeader(c);if(open)$('app').classList.add('chat-open');renderContacts();renderMessages(true);if(c.peer){scheduleVisibleRead();void loadMessages().catch(()=>status(false));}}
 function renderMessages(force=false){const c=contacts.find(c=>c.id===active);const sig=JSON.stringify([active,messages,more,c?.peer,chatCache.has(active),ownAvatarVersion,c?.profile_version,me,c?.name]);if(!force&&sig===lastSignature)return;lastSignature=sig;const area=$('messages'), near=area.scrollHeight-area.scrollTop-area.clientHeight<120;resetInlinePreviewObserver(true);area.replaceChildren();if(!c||!c.peer){const empty=node('div',undefined,'empty');empty.append(brandCloudElement(),node('h2',c?'Приглашение создано':'Начните общение'),node('p',c?'Передайте ссылку владельцу другого сервера.':'Добавьте контакт по приглашению или отправьте своё.'));if(c)empty.append(btn('Приглашение и QR-код',async()=>{const d=await api('invitation',{id:c.id});modal('Приглашение',node('p','Отправьте эту ссылку контакту. На ней есть установка сервера и подключение к тебе.'),...inviteOptions(d.link));},'primary'));area.append(empty);return;}if(more)area.append(btn('Загрузить предыдущие',async()=>{const contact=active,scrollHeight=area.scrollHeight,scrollTop=area.scrollTop,d=await fetchOlderChat(contact);if(!d||active!==contact||chatCache.get(contact)!==d||currentChatTag(contact)!==d.tag)return;messages=d.items;more=d.more;renderMessages();area.scrollTop=scrollTop+Math.max(0,area.scrollHeight-scrollHeight);},'older'));if(!messages.length){const empty=node('div',undefined,'empty');empty.append(brandCloudElement(),node('h2',chatCache.has(c.id)?'Напишите первое сообщение':'Загружаем переписку…'));area.append(empty);}let day='';for(const m of messages){const d=new Date(m.created),label=d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});if(label!==day){day=label;area.append(node('div',day,'day'));}const raw=m.displayBody??m.body,agent=!m.media?parseAgentLabel(raw):null;const row=node('div',undefined,'message-row '+m.direction+(agent?' agent-row':''));row.dataset.messageId=m.id;const avatar=agent?aiAvatar(agent.provider):node('span',undefined,'avatar message-avatar');if(!agent){const mine=m.direction==='out',name=mine?me:(c.name||'?');paintAvatar(avatar,(name||'?').slice(0,1).toUpperCase(),mine?null:c.id,mine?ownAvatarVersion:c.profile_version,mine?ownAvatarPresent:!!c.avatar_present);avatar.title=name;}const item=node('div',m.media||agent?undefined:raw,'bubble '+m.direction);if(agent){const label=node('span',agentInfo[agent.provider].name+' · '+(m.direction==='out'?me:(c.name||agent.owner)),'agent-message-name');label.title='Пометка ответа ИИ от владельца сервера';item.append(label,node('span',agent.body,'agent-message-body'));}if(m.media)renderMediaBubble(item,c.id,m);const stamp=node('small',d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+(m.direction==='out'&&!m.delivered?' · ожидание':''));if(m.direction==='out'&&m.delivered){const tick=node('span',undefined,'delivery-check'+(m.peer_read_at?' read-check':''));if(m.peer_read_at){const when=readReceiptLabel(m.created,m.peer_read_at);tick.title='Прочитано '+new Date(m.peer_read_at).toLocaleString('ru-RU');tick.setAttribute('aria-label',tick.title);const checks=node('span',undefined,'double-check');checks.append(uiIcon('check',13),uiIcon('check',13));tick.append(checks,node('span',when,'read-time'));}else{tick.title='Доставлено, прочтение не подтверждено';tick.setAttribute('aria-label',tick.title);tick.append(uiIcon('check',13));}stamp.append(' · ',tick);}if(!m.media&&m.e2eeDisplay==='verified'){const lock=node('span',undefined,'message-lock');lock.append(uiIcon('lock',13));lock.title='Сообщение расшифровано проверенным ключом';lock.setAttribute('aria-label',lock.title);stamp.prepend(lock);}else if(!m.media&&c?.e2ee_secure&&!m.e2eeDisplay)stamp.prepend(node('span','Открытый текст · ','message-plain'));item.append(stamp);row.append(avatar,item);area.append(row);}if(near||force)area.scrollTop=area.scrollHeight;}
 async function loadMessages(){const current=active;if(!contacts.find(c=>c.id===current)?.peer)return true;const d=await fetchCachedChat(current);if(!d||active!==current||chatCache.get(current)!==d||currentChatTag(current)!==d.tag)return false;messages=d.items;more=d.more;renderMessages();void markRead();return true;}
 
@@ -554,7 +585,7 @@ function discardSyncCache(){
 }
 function removeMissingActive(){
  if(!active)return;removeRecordContact(active);discardMediaUploadDraft(active);mediaChosenContact=null;cancelInlineRecording();clearChatSearch();closeMediaViewIfOpen();clearInlineRecordedPlayers();if(currentCall?.contact===active)void endCall(currentCall,false);
- active=null;messages=[];more=false;$('composer').hidden=true;$('chat-search-toggle').hidden=true;$('e2ee-toggle').hidden=true;$('chat-menu').hidden=true;$('peer-name').textContent='Переписка';$('app').classList.remove('chat-open');renderMessages(true);
+ active=null;messages=[];more=false;$('composer').hidden=true;updateChatCallActions(null);$('chat-search-toggle').hidden=true;$('e2ee-toggle').hidden=true;$('chat-menu').hidden=true;$('peer-name').textContent='Переписка';$('app').classList.remove('chat-open');renderMessages(true);
 }
 async function refresh(force=true){
  if(!key||!me||syncTransition||document.hidden)return;
@@ -584,7 +615,7 @@ async function refresh(force=true){
    else{
     if(prior&&(chatTag(prior)!==chatTag(c)||!!prior.archived!==!!c.archived)){if(inlineRecord?.contact===active)cancelInlineRecording();closeMediaViewIfOpen();clearInlineRecordedPlayers();}
     if(chatCache.has(c.id)&&chatCache.get(c.id).tag!==chatTag(c)){chatCache.delete(c.id);chatFetches.delete(c.id);messages=[];more=false;renderMessages(true);}
-    setPeerProfile(c);
+    setPeerProfile(c);updateChatCallActions(c);
     if(c.peer&&(!before||!!c.archived!==!!prior?.archived)){if(c.archived){cancelInlineRecording();if(currentCall?.contact===c.id)void endCall(currentCall,false);}select(c,false);}
     if(c.peer){void updateE2eeHeader(c);loaded=await loadMessages();}else void updateE2eeHeader(null);
    }
@@ -610,7 +641,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.8';
+const CLIENT_VERSION='1.9.9';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -664,6 +695,7 @@ function settingsIcon(name,size=19){
   link:'M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 11a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
   install:'M8 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3M12 3v12m-4-8 4-4 4 4',
   bell:'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',
+  storage:'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM3 13h18M7 16v1M10 16v1',
   info:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18ZM12 10v6m0-9v.1',
   update:'M20 11a8 8 0 1 1-2.3-5.7L21 9M21 3v6h-6',
   logout:'M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M9 12h13m-5-5 5 5-5 5',
@@ -683,6 +715,18 @@ function settingsRow(label,icon,color,fn,value=''){
  return b;
 }
 function settingsGroup(...rows){const group=node('div',undefined,'settings-group');group.append(...rows);return group;}
+async function showVersionInfo(){
+ const title='О версии',version=node('p','Интерфейс «Связи» · '+CLIENT_VERSION),details=node('div'),session=key;
+ details.append(node('small','Загружаем изменения…'));modal(title,version,details,btn('Проверить обновления',checkUpdates));
+ try{
+  const response=await fetch('/release.json',{cache:'no-store'});if(!response.ok)throw Error('Версия недоступна');
+  const data=await response.json();
+  if(key!==session||!details.isConnected||!$('modal').open)return;
+  if(data.version!==CLIENT_VERSION){details.textContent='Версия сервера отличается. Проверь обновления.';return;}
+  const notes=Array.isArray(data.notes)?data.notes.filter(n=>typeof n==='string'):[];
+  if(notes.length){details.replaceChildren(node('h3','Что нового'));for(const note of notes)details.append(node('p',note));}else details.textContent='Список изменений недоступен.';
+ }catch{if(key===session&&details.isConnected)details.textContent='Список изменений недоступен.';}
+}
 function showSettings(){
  // A slow network or Safari CSS serialization must never prevent entry to settings.
  void ensureCurrentStyles().catch(()=>{});
@@ -700,15 +744,16 @@ function showSettings(){
    settingsRow('Оформление','theme','sky',showThemeSettings,themeLabel)
   ),
   settingsGroup(
+   settingsRow('Память и очистка','storage','sky',showStorageSettings),
+   settingsRow('О версии','info','blue',showVersionInfo,CLIENT_VERSION),
    settingsRow('Как это работает','info','blue',showAbout),
    settingsRow('Проверить обновления','update','blue',checkUpdates,updateAvailable?'Есть новое':'')
   ),
-  settingsGroup(settingsRow('Выйти','logout','gray',async()=>{resetSyncSession();resetCalls();resetRecordingOwnerSession();cleanupMediaModal();await disablePush();clearChatSearch();clearHomeSearch();contacts=[];clearAddressSession();clearMediaUploadDrafts();clearChatCache();clearInlineRecordedPlayers();avatarCache.clear();delete $('profile-logo').dataset.avatarMarker;delete $('peer-avatar').dataset.avatarMarker;lastUnread=null;updateUnread();localStorage.removeItem('svyaz-key');key='';me='';active=null;messages=[];$('key').value='';closeModal();show('login');})),
-  node('small','Связь · '+CLIENT_VERSION,'settings-version')
+  settingsGroup(settingsRow('Выйти','logout','gray',async()=>{resetSyncSession();resetCalls();resetRecordingOwnerSession();cleanupMediaModal();await disablePush();clearChatSearch();clearHomeSearch();contacts=[];clearAddressSession();clearMediaUploadDrafts();clearChatCache();clearInlineRecordedPlayers();avatarCache.clear();delete $('profile-logo').dataset.avatarMarker;delete $('peer-avatar').dataset.avatarMarker;lastUnread=null;updateUnread();localStorage.removeItem('svyaz-key');key='';me='';active=null;messages=[];updateChatCallActions(null);$('key').value='';closeModal();show('login');}))
  );
 }
 $('profile-button').onclick=showProfile;$('settings').onclick=showSettings;
-$('chat-menu').onclick=()=>{const c=contacts.find(c=>c.id===active);if(!c)return;if(!c.peer){const field=node('input');field.value=c.name||'';field.placeholder='Например, Вова';field.maxLength=50;field.setAttribute('aria-label','Название приглашения');modal('Приглашение',node('p','Подпись видна только тебе.'),field,btn('Сохранить название',async()=>{await api('invite-label',{id:c.id,name:field.value.trim()});await refresh();const updated=contacts.find(x=>x.id===c.id);if(updated)select(updated);closeModal();toast('Название сохранено');},'primary'),btn('Отозвать приглашение',()=>modal('Отозвать приглашение?',node('p','Ссылка станет недействительной.'),btn('Отозвать',async()=>{await api('revoke-invite',{id:c.id});active=null;messages=[];clearChatSearch();$('composer').hidden=true;$('chat-search-toggle').hidden=true;$('e2ee-toggle').hidden=true;$('chat-menu').hidden=true;$('peer-name').textContent='Переписка';$('peer-status').textContent='Выберите контакт';$('app').classList.remove('chat-open');closeModal();await refresh();renderMessages(true);toast('Приглашение отозвано');},'danger')),'danger'));return;}showContactProfile(c);};
+$('chat-menu').onclick=()=>{const c=contacts.find(c=>c.id===active);if(!c)return;if(!c.peer){const field=node('input');field.value=c.name||'';field.placeholder='Например, Вова';field.maxLength=50;field.setAttribute('aria-label','Название приглашения');modal('Приглашение',node('p','Подпись видна только тебе.'),field,btn('Сохранить название',async()=>{await api('invite-label',{id:c.id,name:field.value.trim()});await refresh();const updated=contacts.find(x=>x.id===c.id);if(updated)select(updated);closeModal();toast('Название сохранено');},'primary'),btn('Отозвать приглашение',()=>modal('Отозвать приглашение?',node('p','Ссылка станет недействительной.'),btn('Отозвать',async()=>{await api('revoke-invite',{id:c.id});active=null;messages=[];clearChatSearch();$('composer').hidden=true;updateChatCallActions(null);$('chat-search-toggle').hidden=true;$('e2ee-toggle').hidden=true;$('chat-menu').hidden=true;$('peer-name').textContent='Переписка';$('peer-status').textContent='Выберите контакт';$('app').classList.remove('chat-open');closeModal();await refresh();renderMessages(true);toast('Приглашение отозвано');},'danger')),'danger'));return;}showContactProfile(c);};
 if($('peer-profile'))$('peer-profile').onclick=()=>{const c=contacts.find(x=>x.id===active);if(c?.peer)showContactProfile(c);};
 // Media controls: authenticated local server fetch, checked bytes, no public URL or persisted media cache.
 const mediaMax=4*1024*1024,mediaPart=512*1024,mediaFetchTimeout=20000,photoSourceMax=20*1024*1024;
