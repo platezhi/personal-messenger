@@ -1,5 +1,5 @@
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
-import {newChallenge,sha256} from './passkeys.js';
+import {newChallenge,sha256,base64url,decodeBase64url} from './passkeys.js';
 
 const now=()=>Date.now();
 const row=(db,sql,...args)=>db.prepare(sql).bind(...args).first();
@@ -7,8 +7,8 @@ const run=(db,sql,...args)=>db.prepare(sql).bind(...args).run();
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const bad=(error,status=400)=>json({error},status);
 const rp=(url)=>{if(url.protocol!=='https:')throw Error('HTTPS required');return {rpID:url.hostname,origin:url.origin};};
-const b64=(bytes)=>Buffer.from(bytes).toString('base64url');
-const from64=(str)=>new Uint8Array(Buffer.from(str,'base64url'));
+const b64=base64url;
+const from64=decodeBase64url;
 const clean=async(db)=>{await run(db,'DELETE FROM webauthn_challenges WHERE expires_at<?',now());await run(db,'DELETE FROM auth_sessions WHERE expires_at<?',now());};
 const createChallenge=async(db,ceremony,challenge,binding=null)=>{
  await clean(db);
