@@ -131,7 +131,7 @@ test('chat storage size and selective local cleanup preserve contacts and remote
 
 test('contact row exposes separate chat and storage buttons, with active contact independent of cleanup preview',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const from=app.indexOf('function renderContacts(){'),to=app.indexOf('\nfunction select(',from);
+ const from=app.indexOf('function contactGroups('),to=app.indexOf('\nfunction select(',from);
  const node=(tag,text,cls)=>({tag,text,cls,children:[],append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];},setAttribute(){}});
  const list=node('nav'),contact={id:'b',name:'Вова',peer:'https://peer',last_message_at:1000},empty={id:'c',name:'Яна',peer:'https://peer2'},pending={id:'d',name:'Приглашение'};
  let opened=0,storage=0,profiles=0;
@@ -184,4 +184,32 @@ test('optional profile details are owner controlled, sync only to connected peer
  await body(await call(x,'/api/profile',{name:'Renamed'}));assert.deepEqual((await body(await call(x,'/api/state'))).details,details);
  const empty={phone:'',email:'',links:[]};await body(await call(x,'/api/profile',{name:'Renamed',details:empty}));
  assert.deepEqual((await body(await call(y,'/api/state'))).contacts.find(c=>c.id===pair).details,empty);
+});
+
+test('duplicate peer addresses render once, retain independent chats and aggregate unread counts',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const from=app.indexOf('function contactGroups('),to=app.indexOf('\nfunction select(',from);
+ const node=(tag,text,cls)=>({tag,text,cls,children:[],append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];},setAttribute(){}});
+ const list=node('nav'),search={value:''};
+ const entries=[
+ {id:'recent',name:'ink5054',peer:'https://one.workers.dev',last_message_at:3000,unread:3},
+ {id:'old',name:'ink-old',peer:'https://one.workers.dev',last_message_at:2000,unread:2},
+ {id:'other',name:'ink5054',peer:'https://other.workers.dev',last_message_at:1000,unread:0},
+ {id:'empty',name:'Новый',peer:'https://another.workers.dev'},
+ {id:'pending',name:'Приглашение',peer:null}];
+ const original=JSON.stringify(entries);let opened=[],storage=[],dialog;
+ const btn=(text,fn,cl)=>Object.assign(node('button',text,cl),{onclick:fn});
+ const api=new Function('$','contacts','contactMatches','active','contactRenderSig','chatWeight','node','paintAvatar','select','showChatStorage','uiIcon','callButton','homeSection','chatCache','storageByChat','showContactProfile','btn','setHomeSection','modal',app.slice(from,to)+'\nreturn {render:renderContacts,setSection:v=>homeSection=v,groups:contactGroups};')(
+ id=>id==='contacts'?list:id==='modal'?{close(){}}:search,entries,(c,q)=>c.name.toLowerCase().includes(q.toLowerCase()),'old','',()=> '2 КБ',node,()=>{},c=>opened.push(c.id),c=>storage.push(c.id),()=>node('svg'),()=>node('button'),'chats',new Map(),{},()=>{},btn,()=>{},(...v)=>{dialog=v;});
+ const groups=api.groups(entries,'ink-old',true,c=>!!c.last_message_at);
+ assert.equal(groups.length,1);assert.equal(groups[0].main.id,'recent');assert.equal(groups[0].unread,5);assert.deepEqual(groups[0].histories.map(c=>c.id),['recent','old']);
+ api.render();assert.equal(list.children.length,2);
+ const duplicate=list.children[0],chat=duplicate.children[0],weight=duplicate.children[1];
+ assert.ok(duplicate.cls.includes('selected'));assert.equal(chat.children[2].text,'5');
+ chat.onclick();assert.equal(dialog[2].children.length,2);
+ dialog[2].children[1].children[0].onclick();assert.deepEqual(opened,['old']);
+ weight.onclick();dialog[2].children[0].children[0].onclick();assert.deepEqual(storage,['recent']);
+ api.setSection('contacts');api.render();assert.equal(list.children.length,3);
+ search.value='ink-old';api.render();assert.equal(list.children.length,1);
+ assert.equal(JSON.stringify(entries),original);
 });

@@ -97,7 +97,7 @@ $('message').addEventListener('blur',()=>{syncViewport();setTimeout(()=>syncView
 
 function show(name){for(const i of ['login','setup','app'])$(i).hidden=i!==name;document.body.classList.toggle('svyaz-app-open',name==='app');if(name==='app'){viewportHeight=0;viewportTop=0;syncViewport();}else{syncViewport();}}
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3200);}
-function status(ok){$('dot').classList.toggle('ok',ok);$('status').textContent=ok?'Твой сервер на связи':'Нет связи с твоим сервером';}
+function status(ok){$('dot').classList.toggle('ok',ok);$('status').textContent=ok?'Сервер на связи':'Нет связи с сервером';}
 function node(tag,text,cl){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cl)e.className=cl;return e;}
 function modal(title,...children){cleanupMediaModal();$('modal-title').textContent=title;$('modal-body').replaceChildren(...children);if(!$('modal').open)$('modal').showModal();$('modal').scrollTop=0;$('modal-body').scrollTop=0;}
 function btn(text,fn,cl='secondary'){const b=node('button',text,cl);b.type='button';b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){toast(e.message);}finally{b.disabled=false;}};return b;}
@@ -217,7 +217,7 @@ function showContactProfile(c){
  const actions=node('div',undefined,'contact-profile-actions');
  const action=(icon,label,fn)=>{const b=btn('',fn,'profile-action');const glyph=node('span',undefined,'profile-action-icon');glyph.append(uiIcon(icon,23));b.append(glyph,node('span',label,'profile-action-label'));return b;};
  const call=mode=>{if(currentCall){toast('Звонок уже идёт');return;}return startCall(c,mode);};
- actions.append(action('chat','Чат',()=>{$('modal').close();select(c,true);}),action('phone','Звонок',()=>call('audio')),action('video','Видео',()=>call('video')));
+ actions.append(action('chat','Чат',()=>chooseContactHistory(c)),action('phone','Звонок',()=>call('audio')),action('video','Видео',()=>call('video')));
  const info=node('div',undefined,'contact-profile-info');
  function infoRow(label,value,href){const row=node('div',undefined,'contact-profile-row'),v=node(href?'a':'span',value);if(href){v.href=href;if(/^https?:/.test(href)){v.target='_blank';v.rel='noopener noreferrer';}}row.append(node('small',label),v);info.append(row);}
  const details=c.details||{};
@@ -225,10 +225,11 @@ function showContactProfile(c){
  if(details.email)infoRow('Почта',details.email,'mailto:'+details.email.split('@').map(encodeURIComponent).join('@'));
  for(const link of details.links||[]){try{const u=new URL(link);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password)infoRow('Ссылка',u.href,u.href);}catch{}}
  const total=Object.values(callUsageByContact).reduce((a,b)=>a+b,0);
- infoRow('Трафик звонков за месяц',callBytes(callUsageByContact[c.id]||0));
+ const histories=peerHistories(c);
+ infoRow('Трафик звонков за месяц',callBytes(histories.reduce((n,h)=>n+(Number(callUsageByContact[h.id])||0),0)));
  infoRow('Всего по контактам',callBytes(total));
- const storage=btn('',()=>showChatStorage(c),'profile-storage-action');storage.append(node('span','Память и очистка'),node('strong',chatWeight(c.id)),uiIcon('pencil',16));
- const more=node('details',undefined,'contact-profile-more');more.append(node('summary','О подключении'),node('small',c.peer),node('small','Прямые звонки без платного ретранслятора. Для звонка у обоих должна быть открыта «Связь». Трафик — расход интернета, не квота Cloudflare.'),btn('Удалить контакт и историю',()=>confirmRemoveContact(c),'danger'));
+ const storage=btn('',()=>chooseContactHistory(c,true),'profile-storage-action');storage.append(node('span','Память и очистка'),node('strong',histories.length>1?'':chatWeight(c.id)),uiIcon('pencil',16));
+ const more=node('details',undefined,'contact-profile-more');more.append(node('summary','О подключении'),node('small',c.peer),node('small','Прямые звонки без платного ретранслятора. Для звонка у обоих должна быть открыта «Связь». Трафик — расход интернета, не квота Cloudflare.'),btn(histories.length>1?'Удалить это подключение и его историю':'Удалить контакт и историю',()=>confirmRemoveContact(c),'danger'));
  modal('Профиль контакта',hero,actions,info,storage,more);
 }
 function confirmRemoveContact(c){modal('Удалить контакт?',node('p','Сообщения исчезнут только с твоего сервера. У собеседника история сохранится.'),btn('Удалить',async()=>{await api('remove',{id:c.id});recordDrafts.delete(c.id);chatCache.delete(c.id);for(const [k,p] of inlineRecordedPlayers){if(k.startsWith(c.id+'/')){p.media.pause();URL.revokeObjectURL(p.url);inlineRecordedPlayers.delete(k);}}if(active===c.id){active=null;messages=[];clearChatSearch();$('composer').hidden=true;$('chat-search-toggle').hidden=true;$('e2ee-toggle').hidden=true;$('chat-menu').hidden=true;$('peer-name').textContent='Переписка';$('app').classList.remove('chat-open');} $('modal').close();await refresh();renderMessages(true);},'danger'));}
@@ -314,24 +315,55 @@ function setHomeSection(section){
  clearHomeSearch();$('contacts').scrollTop=0;
 }
 $('nav-chats').onclick=()=>setHomeSection('chats');$('nav-contacts').onclick=()=>setHomeSection('contacts');
+// Group by the exact, already validated peer URL; IDs and keys are never merged.
+function contactGroups(source,query,isChats,hasHistory){
+ const groups=new Map();
+ for(const c of source){if(!c.peer)continue;if(!groups.has(c.peer))groups.set(c.peer,[]);groups.get(c.peer).push(c);}
+ const last=c=>Number(c.last_message_at)||0;
+ const ordered=(a,b)=>last(b)-last(a)||Number(b.unread||0)-Number(a.unread||0)||Number(b.created||0)-Number(a.created||0)||String(a.id).localeCompare(String(b.id));
+ const result=[];
+ for(const members of groups.values()){
+  const histories=members.slice().sort(ordered),eligible=isChats?histories.filter(hasHistory):histories;
+  if(!eligible.length||!histories.some(c=>contactMatches(c,query)))continue;
+  result.push({main:eligible[0],histories:histories,last:Math.max(...eligible.map(last)),unread:histories.reduce((n,c)=>n+(Number(c.unread)||0),0)});
+ }
+ return result.sort(isChats?(a,b)=>b.last-a.last||ordered(a.main,b.main):(a,b)=>(a.main.name||'').localeCompare(b.main.name||'','ru')||ordered(a.main,b.main));
+}
+function peerHistories(c){return contactGroups(contacts,'',false,()=>true).find(g=>g.main.peer===c.peer)?.histories||[c];}
+function historyLabel(c){const when=Number(c.last_message_at)||0;return when?new Date(when).toLocaleString('ru-RU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Нет сообщений';}
+function chooseContactHistory(c,storage=false){
+ const histories=peerHistories(c);
+ if(histories.length===1){$('modal').close();return storage?showChatStorage(c):select(c,true);}
+ const list=node('div',undefined,'history-list');
+ for(const [i,h] of histories.entries()){
+  const row=node('div',undefined,'history-choice');
+  const action=btn('',()=>{$('modal').close();return storage?showChatStorage(h):select(h,true);},'history-open');
+  const title=node('strong',(i===0?'Недавняя переписка':'Другая переписка')+(h.name!==c.name?' · '+h.name:''));
+  const details=node('span',historyLabel(h)+(h.unread?' · '+h.unread+' непрочит.':''),'history-meta');
+  action.append(title,details);
+  if(storage)action.append(node('span',chatWeight(h.id),'history-meta'));
+  row.append(action);list.append(row);
+ }
+ modal(storage?'Память переписок':(c.name||'Контакт'),node('p','У контакта несколько подключений. Каждая история сохранена отдельно.'),list);
+}
 function renderContacts(){
  const list=$('contacts'),q=$('home-search-input').value.trim(),isChats=homeSection==='chats';
  const last=c=>Number(c.last_message_at)||0;
  const hasHistory=c=>last(c)>0||c.unread>0||!!chatCache.get(c.id)?.items.length||!!(storageByChat[c.id]?.text.count||storageByChat[c.id]?.media.count);
- const visible=contacts.filter(c=>c.peer&&contactMatches(c,q)&&(!isChats||hasHistory(c)));
- visible.sort(isChats?(a,b)=>last(b)-last(a): (a,b)=>(a.name||'').localeCompare(b.name||'','ru'));
- const sig=JSON.stringify([homeSection,active,q,visible.map(c=>[c.id,c.name,c.peer,c.unread,c.profile_version,c.avatar_present,last(c),chatWeight(c.id),callUsageByContact[c.id]||0])]);
+ const visible=contactGroups(contacts,q,isChats,hasHistory);
+ const sig=JSON.stringify([homeSection,active,q,visible.map(g=>[g.main.id,g.histories.map(c=>[c.id,c.name,c.peer,c.unread,c.profile_version,c.avatar_present,last(c),chatWeight(c.id)])])]);
  if(contactRenderSig===sig)return;contactRenderSig=sig;const scroll=list.scrollTop;list.replaceChildren();
  if(!visible.length){list.append(node('p',q?(isChats?'Чаты не найдены':'Контакты не найдены'):(isChats?'Пока нет переписок':'Пока нет контактов'),'pending'));if(isChats&&!q)list.append(btn('Открыть контакты',()=>setHomeSection('contacts'),'home-empty-action'));return;}
- for(const c of visible){
-  const row=node('div',undefined,'contact'+(isChats&&active===c.id?' selected':'')),b=node('button',undefined,'contact-main');b.type='button';
+ for(const g of visible){
+  const c=g.main,multiple=g.histories.length>1;
+  const row=node('div',undefined,'contact'+(isChats&&g.histories.some(h=>h.id===active)?' selected':'')),b=node('button',undefined,'contact-main');b.type='button';
   const a=node('span',(c.name||'?').slice(0,1).toUpperCase(),'avatar');paintAvatar(a,(c.name||'?').slice(0,1).toUpperCase(),c.id,c.profile_version,!!c.avatar_present);
   const desc=node('span',undefined,'desc');
-  const sub=isChats?(last(c)?new Date(last(c)).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Переписка'):(contacts.filter(x=>x.peer===c.peer).length>1?'Повторный адрес · ':'')+'Звонки: '+callBytes(callUsageByContact[c.id]||0)+' / мес.';
-  desc.append(node('strong',c.name||'Контакт'),node('small',sub));b.append(a,desc);
-  if(isChats&&c.unread){const badge=node('span',c.unread>99?'99+':String(c.unread),'unread-badge');badge.setAttribute('aria-label','Непрочитанных: '+c.unread);b.append(badge);}
-  b.onclick=()=>isChats?select(c,true):showContactProfile(c);row.append(b);
-  if(isChats){const weight=node('button',chatWeight(c.id),'chat-weight');weight.type='button';weight.title='Память и очистка';weight.setAttribute('aria-label','Память и очистка: '+(c.name||'Контакт')+', '+chatWeight(c.id));weight.append(uiIcon('pencil',15));weight.onclick=()=>showChatStorage(c);row.append(weight);}
+  const sub=isChats?(multiple?'Несколько переписок · ': '')+(last(c)?new Date(last(c)).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Переписка'):(multiple?'Переписок: '+g.histories.length:'');
+  desc.append(node('strong',c.name||'Контакт'));if(sub)desc.append(node('small',sub));b.append(a,desc);
+  if(isChats&&g.unread){const badge=node('span',g.unread>99?'99+':String(g.unread),'unread-badge');badge.setAttribute('aria-label','Непрочитанных: '+g.unread);b.append(badge);}
+  b.onclick=()=>isChats?(multiple?chooseContactHistory(c):select(c,true)):showContactProfile(c);row.append(b);
+  if(isChats){const weight=node('button',multiple?'':chatWeight(c.id),'chat-weight');weight.type='button';weight.title='Память и очистка';weight.setAttribute('aria-label','Память и очистка: '+(c.name||'Контакт')+(multiple?'':', '+chatWeight(c.id)));weight.append(uiIcon('pencil',15));weight.onclick=()=>multiple?chooseContactHistory(c,true):showChatStorage(c);row.append(weight);}
   row.append(callButton(c));list.append(row);
  }
  list.scrollTop=scroll;
