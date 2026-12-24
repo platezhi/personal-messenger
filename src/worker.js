@@ -34,7 +34,31 @@ async function notifyPush(db,origin){const subscriptions=await rows(db,'SELECT e
 const searchQuery=q=>{const terms=q.match(/[\p{L}\p{N}]+/gu)?.slice(0,10)||[];return terms.map(t=>'"'+t.replace(/"/g,'""')+'"*').join(' AND ');};
 
 async function checkedE2eePublic(s){if(!validE2eePublic(s))return false;try{const raw=unb64u(s);if(raw.length!==65||raw[0]!==4||b64u(raw)!==s)return false;await crypto.subtle.importKey('raw',raw,{name:'ECDH',namedCurve:'P-256'},false,[]);return true;}catch{return false;}}
-async function e2eeState(db,contact){return await first(db,'SELECT local_public,remote_public,secure FROM e2ee_keys WHERE contact=?',contact)||{local_public:null,remote_public:null,secure:0};}
+async function e2eeState(db,contact){
+ const st=await first(db,'SELECT local_public,remote_public,secure,confirmed_local,confirmed_remote,legacy_allowed FROM e2ee_keys WHERE contact=?',contact);
+ if(!st)return {local_public:null,remote_public:null,secure:0,local_confirmed:false,legacy_allowed:false};
+ const {confirmed_local,confirmed_remote,legacy_allowed,...state}=st;
+ const local_confirmed=!!(state.secure&&state.local_public&&state.remote_public&&state.local_public===confirmed_local&&state.remote_public===confirmed_remote);
+ return {...state,local_confirmed,legacy_allowed:local_confirmed&&!!legacy_allowed};
+}
+// Confirmations are tied to the exact current pair and invalidated on any key
+// change. The secure latch is deliberately never reset.
+async function rememberE2eeRemote(db,contact,publicKey){await run(db,'INSERT INTO e2ee_keys(contact,remote_public) VALUES(?,?) ON CONFLICT(contact) DO UPDATE SET confirmed_local=CASE WHEN remote_public IS excluded.remote_public THEN confirmed_local ELSE NULL END,confirmed_remote=CASE WHEN remote_public IS excluded.remote_public THEN confirmed_remote ELSE NULL END,legacy_allowed=CASE WHEN remote_public IS excluded.remote_public THEN legacy_allowed ELSE 0 END,remote_public=excluded.remote_public',contact,publicKey);}
+async function rememberE2eeLocal(db,contact,publicKey){await run(db,'INSERT INTO e2ee_keys(contact,local_public) VALUES(?,?) ON CONFLICT(contact) DO UPDATE SET confirmed_local=CASE WHEN local_public IS excluded.local_public THEN confirmed_local ELSE NULL END,confirmed_remote=CASE WHEN local_public IS excluded.local_public THEN confirmed_remote ELSE NULL END,legacy_allowed=CASE WHEN local_public IS excluded.local_public THEN legacy_allowed ELSE 0 END,local_public=excluded.local_public',contact,publicKey);}
+function envelopeForPair(st,envelope,direction){return !!(envelope&&st.local_confirmed&&(direction==='out'?envelope.from===st.local_public&&envelope.to===st.remote_public:envelope.from===st.remote_public&&envelope.to===st.local_public));}
+// Query readiness live, not just possession of the peer key. Old peers do not
+// implement this route; fail closed for outgoing encrypted messages until
+// they can confirm readiness, except with informed owner opt-in for legacy
+// encrypted-only sending. Plaintext chats and verified history still work.
+async function peerE2eeReadiness(contact,origin,st){
+ if(!st.local_confirmed||!contact?.peer)return {peer_ready:false,peer_status:'local-unconfirmed'};
+ try{
+  const result=await remote(contact.peer,'/federation/e2ee-ready',contact.secret,{id:contact.id,from:origin,local:st.local_public,remote:st.remote_public});
+  if(result?.ready===true&&result.local===st.remote_public&&result.remote===st.local_public)return {peer_ready:true,peer_status:'ready'};
+  return {peer_ready:false,peer_status:'waiting'};
+ }catch(e){return {peer_ready:false,peer_status:e.message?.includes('(404)')?'upgrade-needed':'unreachable'};}
+}
+async function e2eeStatus(db,contact,origin){const start=await e2eeState(db,contact.id),peer=await peerE2eeReadiness(contact,origin,start),fresh=await e2eeState(db,contact.id);return {...fresh,...(fresh.local_confirmed&&fresh.local_public===start.local_public&&fresh.remote_public===start.remote_public?peer:{peer_ready:false,peer_status:'local-unconfirmed'})};}
 // Media must fail closed if the secure flag cannot be checked. No unencrypted attachments in protected chats.
 export async function mediaMustStayBlocked(db, contactId){return !!(await e2eeState(db,contactId)).secure;}
 async function remote(peer, path, secret, data){if(!safePeer(peer))throw Error('Некорректный адрес узла');const response=await fetch(peer+path,{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+secret},body:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(7000)});if(!response.ok)throw Error('Другой сервер не принял запрос ('+response.status+')');return response.json();}
@@ -54,14 +78,27 @@ function profileDetails(value){
 function readProfileDetails(raw){try{return profileDetails(JSON.parse(raw||'{}'))||profileDetails({});}catch{return profileDetails({});}}
 const validProfile = p => !!p&&validName(p.name)&&Number.isSafeInteger(p.version)&&p.version>=0&&validAvatar(p.avatar)&&(!Object.hasOwn(p,'details')||!!profileDetails(p.details));
 async function ownProfile(db){const p=await first(db,'SELECT name,avatar,profile_version,profile_details FROM settings WHERE id=1');return p?{name:p.name,avatar:p.avatar??null,version:p.profile_version,details:readProfileDetails(p.profile_details)}:null;}
-async function rememberPeerProfile(db,id,p){if(!validProfile(p))return false;const details=Object.hasOwn(p,'details')?JSON.stringify(profileDetails(p.details)):null;await run(db,'UPDATE contacts SET name=?,avatar=?,profile_version=?,profile_details=COALESCE(?,profile_details) WHERE id=? AND peer IS NOT NULL AND (profile_version<? OR (profile_version=? AND profile_details=\'{}\' AND ? IS NOT NULL))',p.name.trim(),p.avatar,p.version,details,id,p.version,p.version,details);return true;}
-async function syncProfiles(db,origin){const p=await ownProfile(db);if(!p)return;const now=Date.now();const peers=await rows(db,'SELECT id,peer,secret,profile_checked FROM contacts WHERE peer IS NOT NULL AND profile_checked<=? ORDER BY profile_checked,created LIMIT 5',now-300000);await Promise.allSettled(peers.map(async c=>{const claim=await run(db,'UPDATE contacts SET profile_checked=? WHERE id=? AND profile_checked=?',now,c.id,c.profile_checked);if(!(claim.meta?.changes??claim.changes))return;try{const d=await remote(c.peer,'/federation/profile',c.secret,{id:c.id,from:origin,profile:p});await rememberPeerProfile(db,c.id,d.profile);}catch{}}));}
+async function rememberPeerProfile(db,id,p){if(!validProfile(p))return false;const details=Object.hasOwn(p,'details')?JSON.stringify(profileDetails(p.details)):null;await run(db,'UPDATE contacts SET name=?,avatar=?,profile_version=?,profile_details=COALESCE(?,profile_details) WHERE id=? AND peer IS NOT NULL AND archived=0 AND (profile_version<? OR (profile_version=? AND profile_details=\'{}\' AND ? IS NOT NULL))',p.name.trim(),p.avatar,p.version,details,id,p.version,p.version,details);return true;}
+async function syncProfiles(db,origin){const p=await ownProfile(db);if(!p)return;const now=Date.now();const peers=await rows(db,'SELECT id,peer,secret,profile_checked FROM contacts WHERE peer IS NOT NULL AND archived=0 AND profile_checked<=? ORDER BY profile_checked,created LIMIT 5',now-300000);await Promise.allSettled(peers.map(async c=>{const claim=await run(db,'UPDATE contacts SET profile_checked=? WHERE id=? AND archived=0 AND profile_checked=?',now,c.id,c.profile_checked);if(!(claim.meta?.changes??claim.changes)||await first(db,'SELECT id FROM contacts WHERE id=? AND archived=1',c.id))return;try{const d=await remote(c.peer,'/federation/profile',c.secret,{id:c.id,from:origin,profile:p});await rememberPeerProfile(db,c.id,d.profile);}catch{}}));}
 
 const gptModels=new Set(['gpt-6-luna','gpt-6.2-sol','gpt-6.3-astra']);
 const validGptKey=x=>typeof x==='string'&&/^sk-[A-Za-z0-9_-]{16,295}$/.test(x);
 async function gptVaultKey(owner,salt){const key=await hkdf(encoder.encode(owner),salt,encoder.encode('svyaz-agent-key-v1'),32);return crypto.subtle.importKey('raw',key,'AES-GCM',false,['encrypt','decrypt']);}
 async function sealGptKey(owner,secret){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await gptVaultKey(owner,salt);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,encoder.encode(secret));return {salt:b64u(salt),iv:b64u(iv),cipher:b64u(ct)};}
-async function openGptKey(owner,config){const key=await gptVaultKey(owner,unb64u(config.key_salt));const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64u(config.key_iv)},key,unb64u(config.key_cipher));return new TextDecoder('utf-8',{fatal:true}).decode(plain);}
+// The vault accepts ASCII API keys of at most 350 bytes plus the 16-byte AES-GCM tag.
+// Do not widen unb64u's limits for push subscriptions or federation keys.
+const AI_VAULT_MAX_KEY_BYTES=350,AI_VAULT_TAG_BYTES=16;
+function decodeVaultPart(s,minBytes,maxBytes=minBytes){
+ if(typeof s!=='string'||s.length>Math.ceil(maxBytes*4/3)||!/^[A-Za-z0-9_-]+$/.test(s))throw Error('bad vault key');
+ const raw=Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+ if(raw.length<minBytes||raw.length>maxBytes||b64u(raw)!==s)throw Error('bad vault key');
+ return raw;
+}
+async function openGptKey(owner,config){
+ const salt=decodeVaultPart(config.key_salt,16),iv=decodeVaultPart(config.key_iv,12),cipher=decodeVaultPart(config.key_cipher,16+AI_VAULT_TAG_BYTES,AI_VAULT_MAX_KEY_BYTES+AI_VAULT_TAG_BYTES);
+ const key=await gptVaultKey(owner,salt),plain=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,cipher);
+ return new TextDecoder('utf-8',{fatal:true}).decode(plain);
+}
 async function gptConfig(db){return await first(db,'SELECT key_salt,key_iv,key_cipher,model,instructions,daily_limit FROM gpt_config WHERE id=1')||{key_salt:null,key_iv:null,key_cipher:null,model:'gpt-6-luna',instructions:'',daily_limit:10};}
 const utcDay=()=>Math.floor(Date.now()/86400000)*86400000;
 async function publicGptConfig(db){const c=await gptConfig(db),used=await first(db,'SELECT count(*) AS n FROM gpt_requests WHERE created>=?',utcDay());return {configured:!!c.key_cipher,model:c.model,instructions:c.instructions,limit:c.daily_limit,used:used.n};}
@@ -74,7 +111,7 @@ async function askPrivateAgent(db,owner,b){if(!validId(b.contact)||!validId(b.id
 const otherAgentModels=Object.freeze({grok:['grok-4.7'],claude:['claude-haiku-5-5','claude-sonnet-5-6','claude-opus-5-6'],gemini:['gemini-helium','gemini-4-neon','gemini-4-carbon'],deepseek:['deepseek-flash','deepseek-v4-pro']});
 const otherAgentNames=Object.freeze({grok:'Grok',claude:'Claude',gemini:'Gemini',deepseek:'DeepSeek'});
 const otherProvider=p=>typeof p==='string'&&Object.hasOwn(otherAgentModels,p);
-function validOtherAgentKey(p,x){if(typeof x!=='string'||x.length<16||x.length>350||!/^[A-Za-z0-9_.-]+$/.test(x))return false;if(p==='grok')return x.startsWith('xai-');if(p==='claude')return x.startsWith('sk-ant-');if(p==='gemini')return !x.startsWith('sk-')&&!x.startsWith('xai-');if(p==='deepseek')return x.startsWith('sk-')&&!x.startsWith('sk-ant-')&&!x.startsWith('sk-proj-');return false;}
+function validOtherAgentKey(p,x){if(typeof x!=='string'||x.length<16||x.length>AI_VAULT_MAX_KEY_BYTES||!/^[A-Za-z0-9_.-]+$/.test(x))return false;if(p==='grok')return x.startsWith('xai-');if(p==='claude')return x.startsWith('sk-ant-');if(p==='gemini')return !x.startsWith('sk-')&&!x.startsWith('xai-');if(p==='deepseek')return x.startsWith('sk-')&&!x.startsWith('sk-ant-')&&!x.startsWith('sk-proj-');return false;}
 async function otherAgentConfig(db,p){return await first(db,'SELECT key_salt,key_iv,key_cipher,model,instructions,daily_limit FROM agent_configs WHERE provider=?',p)||{key_salt:null,key_iv:null,key_cipher:null,model:otherAgentModels[p][0],instructions:'',daily_limit:10};}
 async function publicOtherAgentConfig(db,p){const c=await otherAgentConfig(db,p),used=await first(db,'SELECT count(*) AS n FROM agent_requests WHERE provider=? AND created>=?',p,utcDay());return {provider:p,configured:!!c.key_cipher,model:c.model,instructions:c.instructions,limit:c.daily_limit,used:used.n};}
 async function listAgentConfigs(db){const old=await gptConfig(db);const configured=await rows(db,'SELECT provider,key_cipher IS NOT NULL AS configured,model FROM agent_configs');return {agents:[{provider:'gpt',configured:!!old.key_cipher,model:old.model},...Object.keys(otherAgentModels).map(p=>{const c=configured.find(x=>x.provider===p);return {provider:p,configured:!!c?.configured,model:c?.model||otherAgentModels[p][0]};})]};}
@@ -85,10 +122,20 @@ function otherAgentRequest(p,secret,model,input,instructions){const jsonHeaders=
 function otherAgentAnswer(p,d){const blocks=(list,type)=>Array.isArray(list)?list.filter(x=>x?.type===type&&typeof x.text==='string').map(x=>x.text):[];let ans=[];if(p==='grok')ans=Array.isArray(d.output)?d.output.flatMap(x=>x.type==='message'?blocks(x.content,'output_text'):[]):[];else if(p==='claude')ans=blocks(d.content,'text');else if(p==='gemini')ans=Array.isArray(d.steps)?d.steps.flatMap(x=>x.type==='model_output'?blocks(x.content,'text'):[]):[];else if(typeof d.choices?.[0]?.message?.content==='string')ans=[d.choices[0].message.content];return ans.join('\n').trim().slice(0,3500);}
 async function askOtherAgent(db,owner,b){const p=b.provider;if(!otherProvider(p)||!validId(b.contact)||!validId(b.id)||typeof b.prompt!=='string'||!b.prompt.trim()||b.prompt.length>3000)return err('Неверный запрос');if(b.context!==undefined&&(!validAgentContext(b.context)||(b.currentChat!==undefined&&(typeof b.currentChat!=='string'||b.currentChat.length>85))))return err('Некорректный или слишком большой контекст');const c=await first(db,'SELECT peer FROM contacts WHERE id=?',b.contact);if(!c?.peer)return err('Контакт не подключён',404);const config=await otherAgentConfig(db,p);if(!config.key_cipher)return err('Добавь API-ключ '+otherAgentNames[p]+' в профиле',409);let secret;try{secret=await openGptKey(owner,config);if(!validOtherAgentKey(p,secret))throw Error('key');}catch{return err('Ключ недоступен. Введи его заново в профиле.',409);}const now=Date.now(),day=utcDay();await run(db,'DELETE FROM agent_requests WHERE created<?',day-86400000);const claimed=await run(db,'INSERT OR IGNORE INTO agent_requests(provider,id,created) SELECT ?,?,? WHERE (SELECT count(*) FROM agent_requests WHERE provider=? AND created>=?)<? AND NOT EXISTS(SELECT 1 FROM agent_requests WHERE provider=? AND created>?)',p,b.id,now,p,day,config.daily_limit,p,now-3000);if(!(claimed.meta?.changes??claimed.changes))return err('Лимит, повторный запрос или слишком частое обращение к агенту',429);try{const req=otherAgentRequest(p,secret,config.model,agentHistoryInput(b),agentInstructions(config,b));const res=await fetch(req.url,{method:'POST',headers:req.headers,body:JSON.stringify(req.body),redirect:'error',signal:AbortSignal.timeout(45000)});if(!res.ok)return err(otherAgentNames[p]+(res.status===401||res.status===403?': ключ или доступ не принят':res.status===429?': лимит API или баланс':': ошибка API ('+res.status+')'),502);const answer=otherAgentAnswer(p,await res.json());if(!answer)return err('Агент не вернул текст. Повтор автоматически не выполняется.',502);return json({answer,model:config.model,provider:p});}catch{return err('Нет ответа от '+otherAgentNames[p]+'. Повтор автоматически не выполняется.',502);}}
 
-async function flushReadReceiptContact(db,origin,c){const now=Date.now();const claim=await run(db,'UPDATE contacts SET receipt_retry_after=? WHERE id=? AND receipt_retry_after<=? AND peer IS NOT NULL',now+30000,c.id,now);if(!(claim.meta?.changes??claim.changes))return;const pending=await rows(db,"SELECT id,read_at FROM messages WHERE contact=? AND direction='in' AND receipt_pending=1 AND read_at IS NOT NULL ORDER BY read_at,created LIMIT 100",c.id);if(!pending.length){await run(db,'UPDATE contacts SET receipt_retry_after=0 WHERE id=?',c.id);return;}try{await remote(c.peer,'/federation/read',c.secret,{id:c.id,from:origin,receipts:pending.map(m=>({id:m.id,at:m.read_at}))});for(let i=0;i<pending.length;i+=70){const ids=pending.slice(i,i+70).map(m=>m.id);await run(db,"UPDATE messages SET receipt_pending=0 WHERE contact=? AND direction='in' AND id IN ("+ids.map(()=>'?').join(',')+")",c.id,...ids);}await run(db,'UPDATE contacts SET receipt_retry_after=0 WHERE id=?',c.id);}catch(e){await run(db,'UPDATE contacts SET receipt_retry_after=? WHERE id=?',Date.now()+(e.message?.includes('(404)')?300000:30000),c.id);}}
-async function flushReadReceipts(db,origin,contact=null){const now=Date.now();const peers=contact?await rows(db,"SELECT id,peer,secret FROM contacts WHERE id=? AND peer IS NOT NULL AND receipt_retry_after<=? AND EXISTS(SELECT 1 FROM messages m WHERE m.contact=contacts.id AND receipt_pending=1)",contact,now):await rows(db,"SELECT id,peer,secret FROM contacts WHERE peer IS NOT NULL AND receipt_retry_after<=? AND EXISTS(SELECT 1 FROM messages m WHERE m.contact=contacts.id AND receipt_pending=1) ORDER BY receipt_retry_after,created LIMIT 5",now);await Promise.allSettled(peers.map(c=>flushReadReceiptContact(db,origin,c)));}
+async function flushReadReceiptContact(db,origin,c){const now=Date.now();const claim=await run(db,'UPDATE contacts SET receipt_retry_after=? WHERE id=? AND receipt_retry_after<=? AND peer IS NOT NULL AND archived=0',now+30000,c.id,now);if(!(claim.meta?.changes??claim.changes))return;const pending=await rows(db,"SELECT id,read_at FROM messages WHERE contact=? AND direction='in' AND receipt_pending=1 AND read_at IS NOT NULL ORDER BY read_at,created LIMIT 100",c.id);if(!pending.length){await run(db,'UPDATE contacts SET receipt_retry_after=0 WHERE id=?',c.id);return;}try{await remote(c.peer,'/federation/read',c.secret,{id:c.id,from:origin,receipts:pending.map(m=>({id:m.id,at:m.read_at}))});for(let i=0;i<pending.length;i+=70){const ids=pending.slice(i,i+70).map(m=>m.id);await run(db,"UPDATE messages SET receipt_pending=0 WHERE contact=? AND direction='in' AND id IN ("+ids.map(()=>'?').join(',')+")",c.id,...ids);}await run(db,'UPDATE contacts SET receipt_retry_after=0 WHERE id=?',c.id);}catch(e){await run(db,'UPDATE contacts SET receipt_retry_after=? WHERE id=?',Date.now()+(e.message?.includes('(404)')?300000:30000),c.id);}}
+async function flushReadReceipts(db,origin,contact=null){const now=Date.now();const peers=contact?await rows(db,"SELECT id,peer,secret FROM contacts WHERE id=? AND peer IS NOT NULL AND archived=0 AND receipt_retry_after<=? AND EXISTS(SELECT 1 FROM messages m WHERE m.contact=contacts.id AND receipt_pending=1)",contact,now):await rows(db,"SELECT id,peer,secret FROM contacts WHERE peer IS NOT NULL AND archived=0 AND receipt_retry_after<=? AND EXISTS(SELECT 1 FROM messages m WHERE m.contact=contacts.id AND receipt_pending=1) ORDER BY receipt_retry_after,created LIMIT 5",now);await Promise.allSettled(peers.map(c=>flushReadReceiptContact(db,origin,c)));}
 async function receiveReadReceipts(db,c,peer,b){if(c.peer!==peer||!Array.isArray(b.receipts)||b.receipts.length<1||b.receipts.length>100||b.receipts.some(x=>!x||!validId(x.id)||!Number.isSafeInteger(x.at)||x.at<=0||x.at>Date.now()+300000))return err('Неверные подтверждения прочтения',403);const received=Date.now();for(let i=0;i<b.receipts.length;i+=30){const batch=b.receipts.slice(i,i+30),cases=batch.map(()=> 'WHEN ? THEN ?').join(' '),ids=batch.map(x=>x.id),values=batch.flatMap(x=>[x.id,Math.min(x.at,received)]);await run(db,"UPDATE messages SET peer_read_at=COALESCE(peer_read_at,max(created,CASE id "+cases+" END)),delivered=1 WHERE contact=? AND direction='out' AND id IN ("+ids.map(()=>'?').join(',')+")",...values,c.id,...ids);}return json({ok:true});}
-async function deliver(db,contact,message,origin){try{if(await mediaMustStayBlocked(db,contact.id)&&!e2eeEnvelope(message.body))return false;await remote(contact.peer,'/federation/message',contact.secret,{id:contact.id,from:origin,messageId:message.id,text:message.body,created:message.created});await run(db,'UPDATE messages SET delivered=1 WHERE contact=? AND id=?',contact.id,message.id);return true;}catch{return false;}}
+async function deliver(db,contact,message,origin){try{
+ if(await first(db,'SELECT id FROM contacts WHERE id=? AND archived=1',contact.id))return false;
+ const envelope=e2eeEnvelope(message.body),st=await e2eeState(db,contact.id);
+ if(envelope){
+  if(!envelopeForPair(st,envelope,'out'))return false;
+  const peer=await peerE2eeReadiness(contact,origin,st),fresh=await e2eeState(db,contact.id);
+  if(!envelopeForPair(fresh,envelope,'out')||(!peer.peer_ready&&!(peer.peer_status==='upgrade-needed'&&st.legacy_allowed&&fresh.legacy_allowed)))return false;
+ }else if(st.secure)return false;
+ if(await first(db,'SELECT id FROM contacts WHERE id=? AND archived=1',contact.id))return false;
+ await remote(contact.peer,'/federation/message',contact.secret,{id:contact.id,from:origin,messageId:message.id,text:message.body,created:message.created});await run(db,'UPDATE messages SET delivered=1 WHERE contact=? AND id=?',contact.id,message.id);return true;
+}catch{return false;}}
 // Local-only media transport v1. A participant's server stores media in bounded chunks.
 // It never follows links or executes file content. Protected chats reject plaintext media.
 const MEDIA_LIMIT=4*1024*1024,MEDIA_PART=512*1024,MEDIA_TOTAL=100*1024*1024,MEDIA_PER_CONTACT=20*1024*1024;
@@ -104,7 +151,7 @@ const mediaPartCount=m=>Math.ceil(m.size/MEDIA_PART);
 const mediaPartSize=(m,n)=>Math.min(MEDIA_PART,m.size-n*MEDIA_PART);
 const mediaInfo=m=>({name:m.name,mime:m.mime,size:m.size,digest:m.digest});
 const mediaMeta=b=>typeof b.name==='string'&&b.name.length<=240&&Number.isSafeInteger(b.size)&&b.size>0&&b.size<=MEDIA_LIMIT&&mediaDigest(b.digest)?{name:mediaName(b.name),mime:mediaMime(b.mime),size:b.size,digest:b.digest}:null;
-async function mediaBlocked(db,contact){if(typeof mediaMustStayBlocked==='function')return await mediaMustStayBlocked(db,contact);const t=await first(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='e2ee_keys'");return t?!!(await first(db,'SELECT secure FROM e2ee_keys WHERE contact=?',contact))?.secure:false;}
+async function mediaBlocked(db,contact){if(await first(db,'SELECT id FROM contacts WHERE id=? AND archived=1',contact))return true;if(typeof mediaMustStayBlocked==='function')return await mediaMustStayBlocked(db,contact);const t=await first(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='e2ee_keys'");return t?!!(await first(db,'SELECT secure FROM e2ee_keys WHERE contact=?',contact))?.secure:false;}
 const mediaSecureError=()=>err('Защищённый чат: вложения пока нельзя отправлять без сквозного шифрования',409);
 async function mediaBody(r,max){if(!(r.headers.get('content-type')||'').toLowerCase().startsWith('application/octet-stream'))throw Error('Неверный формат вложения');const reader=r.body?.getReader();if(!reader)throw Error('Нет данных');const arr=new Uint8Array(max);let off=0;try{while(true){const {done,value}=await reader.read();if(done)break;if(off+value.length>max){await reader.cancel();throw Error('Слишком большой фрагмент');}arr.set(value,off);off+=value.length;}}finally{reader.releaseLock();}if(off!==max)throw Error('Неполный фрагмент');return arr;}
 async function mediaRemotePart(contact,origin,id,part,data){if(!safePeer(contact.peer))throw Error('Неверный адрес');const q=new URLSearchParams({id:contact.id,from:origin,messageId:id,part:String(part)});const res=await fetch(contact.peer+'/federation/media-part?'+q,{method:'POST',headers:{'content-type':'application/octet-stream','authorization':'Bearer '+contact.secret},body:data,redirect:'error',signal:AbortSignal.timeout(7000)});if(!res.ok)throw Error('Другой сервер не принял фрагмент ('+res.status+')');return res.json();}
@@ -119,8 +166,21 @@ async function deliverMedia(db,contact,m,origin){try{if(await mediaBlocked(db,co
  for(let offset=0;offset<missing.length;offset+=3){if(await mediaBlocked(db,contact.id))return false;const group=missing.slice(offset,offset+3);await Promise.all(group.map(async part=>{const row=await first(db,'SELECT data FROM media_parts WHERE contact=? AND id=? AND part=?',m.contact,m.id,part);if(!row)throw Error('Фрагмент отсутствует');await mediaRemotePart(contact,origin,m.id,part,bytes(row.data));}));}
  if(await mediaBlocked(db,contact.id))return false;const done=await remote(contact.peer,'/federation/media-finish',contact.secret,common);if(!done.complete)return false;await run(db,'UPDATE messages SET delivered=1 WHERE contact=? AND id=?',contact.id,m.id);return true;}catch{return false;}}
 async function mediaNotify(db,origin,ctx){const work=notifyPush(db,origin).catch(()=>{});if(ctx?.waitUntil)ctx.waitUntil(work);else await work;}
-async function mediaFederatedPart(r,env,url){const db=env.DB,q=url.searchParams,contact=q.get('id'),id=q.get('messageId'),peer=safePeer(q.get('from')),n=Number(q.get('part'));if(!validId(contact)||!validId(id)||!q.has('part')||!validSecret(bearer(r)))return err('Нет доступа',403);const c=await first(db,'SELECT * FROM contacts WHERE id=?',contact);if(!c||!peer||c.peer!==peer||!await same(c.secret,bearer(r)))return err('Нет доступа',403);if(await mediaBlocked(db,c.id))return mediaSecureError();const m=await first(db,"SELECT * FROM media_items WHERE contact=? AND id=? AND direction='in'",contact,id);return m?await mediaPutPart(r,db,m,n):err('Вложение не начато',404);}
-async function mediaOwnerPart(r,env,url){const db=env.DB,q=url.searchParams,contact=q.get('contact'),id=q.get('id'),n=Number(q.get('part'));if(!validId(contact)||!validId(id)||!q.has('part'))return err('Неверное вложение');if(await mediaBlocked(db,contact))return mediaSecureError();const m=await first(db,"SELECT * FROM media_items WHERE contact=? AND id=? AND direction='out'",contact,id);return m?await mediaPutPart(r,db,m,n):err('Вложение не начато',404);}
+async function isDeletedIncoming(db,contact,id){return !!await first(db,'SELECT 1 FROM deleted_message_ids WHERE contact=? AND id=?',contact,id);}
+async function mediaFederatedPart(r,env,url){
+ const db=env.DB,q=url.searchParams,contact=q.get('id'),id=q.get('messageId'),peer=safePeer(q.get('from')),n=Number(q.get('part'));
+ if(!validId(contact)||!validId(id)||!q.has('part')||!validSecret(bearer(r)))return err('Нет доступа',403);
+ const c=await first(db,'SELECT * FROM contacts WHERE id=?',contact);if(!c||c.archived||!peer||c.peer!==peer||!await same(c.secret,bearer(r)))return err('Нет доступа',403);
+ if(!Number.isSafeInteger(n)||n<0||n>=Math.ceil(MEDIA_LIMIT/MEDIA_PART))return err('Неверный номер фрагмента');
+ if(await isDeletedIncoming(db,c.id,id))return json({ok:true});
+ if(await mediaBlocked(db,c.id))return mediaSecureError();
+ const m=await first(db,"SELECT * FROM media_items WHERE contact=? AND id=? AND direction='in'",contact,id);
+ const result=m?await mediaPutPart(r,db,m,n):err('Вложение не начато',404);
+ // Cleanup may have run while a part was being hashed or stored.
+ if(!result.ok&&await isDeletedIncoming(db,c.id,id))return json({ok:true});
+ return result;
+}
+async function mediaOwnerPart(r,env,url){const db=env.DB,q=url.searchParams,contact=q.get('contact'),id=q.get('id'),n=Number(q.get('part'));if(!validId(contact)||!validId(id)||!q.has('part'))return err('Неверное вложение');if(await first(db,'SELECT id FROM contacts WHERE id=? AND archived=1',contact))return err('Это архивное подключение',409);if(await mediaBlocked(db,contact))return mediaSecureError();const m=await first(db,"SELECT * FROM media_items WHERE contact=? AND id=? AND direction='out'",contact,id);return m?await mediaPutPart(r,db,m,n):err('Вложение не начато',404);}
 async function mediaOwnerGet(db,contact,id){if(!validId(contact)||!validId(id))return err('Неверное вложение');const m=await first(db,'SELECT * FROM media_items WHERE contact=? AND id=? AND complete=1',contact,id);if(!m)return err('Вложение не найдено',404);const data=await mediaAssemble(db,m);if(!data)return err('Файл повреждён',409);return new Response(data,{headers:{...baseHeaders,'Content-Type':'application/octet-stream','Content-Length':String(data.length),'Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(m.name).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase())}});}
 
 // Direct WebRTC call signaling; no recording, relay credentials or media storage.
@@ -136,24 +196,236 @@ async function receiveCall(db,c,peer,b){
 }
 async function sendCall(db,origin,b){
  if(!validId(b.contact)||!validCall(b))return err('Неверный звонок');
- const c=await first(db,'SELECT * FROM contacts WHERE id=?',b.contact);if(!c?.peer)return err('Контакт не подключён',404);
+ const c=await first(db,'SELECT * FROM contacts WHERE id=?',b.contact);if(!c?.peer||c.archived)return err('Контакт не подключён',404);
  try{await remote(c.peer,'/federation/call',c.secret,{id:c.id,from:origin,callId:b.callId,mode:b.mode,kind:b.kind,sdp:b.sdp});return json({ok:true});}
  catch(e){return err('Не удалось связаться с сервером контакта. Проверьте, что у обоих новая версия.',502);}
 }
-async function callEvents(db){return rows(db,'SELECT contact,call_id AS callId,kind,mode,sdp,created FROM call_events WHERE created>? ORDER BY created,rowid LIMIT 40',Date.now()-90000);}
+async function callEvents(db){return rows(db,'SELECT contact,call_id AS callId,kind,mode,sdp,created FROM call_events WHERE created>? AND NOT EXISTS(SELECT 1 FROM contacts WHERE id=call_events.contact AND archived=1) ORDER BY created,rowid LIMIT 40',Date.now()-90000);}
 async function callUsage(db,b){
  if(!validId(b.contact)||!validId(b.callId)||b.month!==callMonth()||!Number.isSafeInteger(b.bytes)||b.bytes<0||b.bytes>100000000000)return err('Неверный объём звонка');
  const c=await first(db,'SELECT peer FROM contacts WHERE id=?',b.contact);if(!c?.peer)return err('Контакт не подключён',404);
  await run(db,'INSERT INTO call_usage(contact,call_id,month,bytes) VALUES(?,?,?,?) ON CONFLICT(contact,call_id,month) DO UPDATE SET bytes=MAX(bytes,excluded.bytes)',b.contact,b.callId,b.month,b.bytes);return json({ok:true});
 }
-async function federation(r,env,url,ctx){const db=env.DB,b=await payload(r);if(!validId(b.id)||!validSecret(bearer(r)))return err('Нет доступа',403);const c=await first(db,'SELECT * FROM contacts WHERE id=?',b.id);if(!c||!await same(c.secret,bearer(r)))return err('Нет доступа',403);const peer=safePeer(b.from);if(!peer||peer===url.origin)return err('Неверный адрес');
+// An outbound claim is visible before any federation request. Simultaneous
+// upgraded attempts agree on the lexicographically smaller invitation ID.
+// With a legacy caller, the upgraded node's outgoing attempt always takes
+// precedence: a legacy node has no claim and can accept that invitation.
+// Never arbitrate or rewrite an already-established contact.
+const INVITE_CLAIM_MS=60000;
+async function knownPeerContact(db,peer){return first(db,'SELECT id FROM contacts WHERE peer=? AND archived=0 ORDER BY (SELECT count(*) FROM messages WHERE contact=contacts.id) DESC,created ASC LIMIT 1',peer);}
+async function acceptInvite(db,c,peer,b){
+ if(c.archived||c.repair_for)return err('Нужно явное восстановление подключения',409);
+ const profile=await first(db,'SELECT name FROM settings WHERE id=1');
+ if(!profile||!validName(b.name))return err('Неверное имя');
+ if(c.peer!==peer){
+  const now=Date.now();
+  // Atomic with respect to both another accept and creation of an outbound claim.
+  await run(db,"UPDATE contacts SET peer=?,name=? WHERE id=? AND peer IS NULL AND NOT EXISTS (SELECT 1 FROM contacts AS other WHERE other.peer=? AND other.archived=0 AND other.id<>?) AND NOT EXISTS (SELECT 1 FROM invitation_attempts a WHERE a.peer=? AND a.expires>? AND (?=0 OR a.invite_id<=?))",peer,b.name.trim(),c.id,peer,c.id,peer,now,b.crossInvite===1?1:0,c.id);
+ }
+ const fresh=await first(db,'SELECT peer FROM contacts WHERE id=?',c.id);
+ if(fresh?.peer!==peer)return err('Приглашение уже использовано или такое подключение выполняется',409);
+ return json({name:profile.name});
+}
+async function connectInvite(db,origin,profile,link){
+ let invite;try{invite=new URL(link);}catch{return err('Вставьте полную ссылку-приглашение');}
+ const peer=safePeer(invite.origin),[id,secret]=invite.hash.slice('#invite='.length).split('.');
+ if(!peer||peer===origin||!invite.hash.startsWith('#invite=')||!validId(id)||!validSecret(secret))return err('Недействительное приглашение');
+ const existing=await first(db,'SELECT * FROM contacts WHERE id=?',id);
+ if(existing){if(existing.peer===peer&&!existing.archived&&await same(existing.secret,secret))return json({id});if(existing.archived&&existing.peer===peer){const active=await knownPeerContact(db,peer);if(active)return json({id:active.id,alreadyConnected:true});}return err('Этот контакт уже существует',409);}
+ const known=await knownPeerContact(db,peer);if(known)return json({id:known.id,alreadyConnected:true});
+ const now=Date.now(),claim=token(16);
+ // Expired claims are not arbitration candidates. A claim only protects the
+ // short network operation; cleanup/retries cannot delete any contact data.
+ await run(db,'DELETE FROM invitation_attempts WHERE expires<=?',now);
+ const acquired=await run(db,"INSERT OR IGNORE INTO invitation_attempts(peer,invite_id,claim,expires) SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM contacts WHERE peer=? AND archived=0)",peer,id,claim,now+INVITE_CLAIM_MS,peer);
+ if(!(acquired.meta?.changes??acquired.changes)){
+  const established=await knownPeerContact(db,peer);
+  return established?json({id:established.id,alreadyConnected:true}):err('Подключение к этому серверу уже выполняется. Повторите позже.',409);
+ }
+ let accepted=false;
+ try{
+  let result;
+  try{result=await remote(peer,'/federation/accept',secret,{id,from:origin,name:profile.name,crossInvite:1});}
+  catch(e){if(e.message?.includes('(409)')){
+   accepted=true; // definitive rejection: no reservation is needed for this attempt
+   const established=await knownPeerContact(db,peer);
+   return established?json({id:established.id,alreadyConnected:true}):err('Приглашение уже использовано или встречное подключение выполняется. Повторите позже.',409);
+  }if(/\((400|401|403|404|405|410|429)\)/.test(e.message||''))accepted=true;throw e;}
+  if(!validName(result.name))return err('Сервер не вернул имя');
+  // The remote server accepted our invitation ID. The local write is safe
+  // only if the claim remains ours and no other contact has won.
+  await run(db,"INSERT OR IGNORE INTO contacts(id,secret,peer,name,created) SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM contacts WHERE peer=? AND archived=0) AND EXISTS (SELECT 1 FROM invitation_attempts WHERE peer=? AND claim=?)",id,secret,peer,result.name.trim(),Date.now(),peer,peer,claim);
+  const saved=await first(db,'SELECT id,peer,secret FROM contacts WHERE id=?',id);
+  if(saved?.peer===peer&&await same(saved.secret,secret)){accepted=true;return json({id});}
+  const established=await knownPeerContact(db,peer);
+  if(established){accepted=true;return json({id:established.id,alreadyConnected:true});}
+  return err('Подключение не завершено. Повторите приглашение.',409);
+ }finally{
+  // If a response was lost, hold the claim until expiry rather than accepting
+  // a competing incoming invitation immediately after an uncertain outcome.
+  if(accepted)await run(db,'DELETE FROM invitation_attempts WHERE peer=? AND claim=?',peer,claim);
+ }
+}
+// A read-only authenticated probe proves a matching active pair, never a mismatch.
+// 403 may mean a stale/bad credential, a missing pair, or another authorization issue.
+function parsedRepairLink(link){
+ try{const u=new URL(link),peer=safePeer(u.origin),match=/^#invite=([0-9a-f]{32})\.([0-9a-f]{64})$/.exec(u.hash);return peer&&u.pathname==='/'&&!u.search&&match?{peer,id:match[1],secret:match[2]}:null;}catch{return null;}
+}
+async function probePair(peer,origin,id,secret){
+ try{const result=await remote(peer,'/federation/pair-check',secret,{id,from:origin});return result.paired===true?'matched':'unknown';}
+ catch(e){return e.message?.includes('(403)')?'unverified':e.message?.includes('(404)')?'upgrade-needed':'unknown';}
+}
+async function repairCandidate(db,id){
+ if(!validId(id))return null;
+ const c=await first(db,'SELECT * FROM contacts WHERE id=? AND peer IS NOT NULL AND archived=0',id);
+ // Do not guess which of several live historical IDs to archive.
+ if(!c||await first(db,'SELECT id FROM contacts WHERE peer=? AND archived=0 AND id<>?',c.peer,id))return null;
+ return c;
+}
+async function checkRepair(db,origin,b){
+ const c=await repairCandidate(db,b.contact);if(!c)return err('Выберите единственное активное подключение',409);
+ const status=await probePair(c.peer,origin,c.id,c.secret);
+ let evidence=status;
+ // Optional old link authenticates the remote's different active ID, providing
+ // positive evidence of a mismatch. It never changes contacts or gets persisted.
+ if(status==='unverified'&&b.oldLink!==undefined){
+  const link=parsedRepairLink(b.oldLink);
+  if(!link||link.peer!==c.peer)return err('Старая ссылка должна вести к этому собеседнику');
+  if(await probePair(link.peer,origin,link.id,link.secret)==='matched')evidence=link.id!==c.id?'different-id':!await same(link.secret,c.secret)?'different-secret':'matched';
+ }
+ return json({status:evidence});
+}
+function repairProbeError(status){
+ return status==='matched'?err('Подключение подтверждено. Восстановление не требуется.',409):err('Состояние подключения не проверено. Оба сервера должны быть обновлены и доступны.',409);
+}
+async function createRepairInvite(db,origin,b){
+ if(b.confirm!==true)return err('Требуется явное подтверждение восстановления',400);
+ const c=await repairCandidate(db,b.contact);if(!c)return err('Выберите единственное активное подключение',409);
+ const status=await probePair(c.peer,origin,c.id,c.secret);
+ if(status!=='unverified')return repairProbeError(status);
+ const id=token(16),secret=token();
+ // Scope a fresh invitation to this specific active old contact and peer.
+ // The archive is NOT changed until the other owner explicitly accepts.
+ const saved=await run(db,"INSERT INTO contacts(id,secret,name,created,repair_for,repair_peer) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM contacts WHERE id=? AND peer=? AND archived=0) AND NOT EXISTS(SELECT 1 FROM contacts WHERE peer=? AND archived=0 AND id<>?)",id,secret,c.name,Date.now(),c.id,c.peer,c.id,c.peer,c.peer,c.id);
+ if(!(saved.meta?.changes??saved.changes))return err('Подключение изменилось. Проверьте его ещё раз.',409);
+ return json({id,link:origin+'/#invite='+id+'.'+secret});
+}
+function archiveStatement(db,old,id,peer,secret){
+ return db.prepare("UPDATE contacts SET archived=1,history_revision=history_revision+1 WHERE id=? AND peer=? AND archived=0 AND EXISTS(SELECT 1 FROM contacts WHERE id=? AND peer=? AND secret=? AND repair_for=? AND archived=0)").bind(old,peer,id,peer,secret,old);
+}
+function requireRepairEncryption(db,id,old,peer,secret,required){
+ // Never copy the old E2EE pair; preserve it under its original ID for historical
+ // decryption. If either old chat was protected, the fresh chat also fails closed
+ // until both owners verify fresh keys.
+ return db.prepare("INSERT OR IGNORE INTO e2ee_keys(contact,secure) SELECT ?,1 WHERE ?=1 AND EXISTS(SELECT 1 FROM contacts WHERE id=? AND peer=? AND secret=? AND repair_for=? AND archived=0)").bind(id,required?1:0,id,peer,secret,old);
+}
+// A supplied 'from' string is not proof that the remote owner confirmed.
+// The issuer calls back to the actual target server, which must hold an
+// authenticated owner-created outbound repair claim for the same fresh ID.
+async function verifyRepairClaim(db,peer,b,secret){
+ const claim=await first(db,'SELECT invite_id,repair_proof,repair_old FROM invitation_attempts WHERE peer=? AND expires>?',peer,Date.now());
+ if(!claim||claim.invite_id!==b.id||!validId(claim.repair_old)||!await same(claim.repair_proof,await mediaHash(encoder.encode(secret))))return err('Нет подтверждённой попытки восстановления',403);
+ const old=await repairCandidate(db,claim.repair_old);
+ if(!old||old.peer!==peer)return err('Подключение изменилось',409);
+ return json({approved:true,requireSecure:!!(await e2eeState(db,old.id)).secure});
+}
+async function acceptRepairInvite(db,origin,c,peer,b){
+ if(!validId(c.repair_for)||c.repair_peer!==peer||b.confirm!==true||typeof b.requireSecure!=='boolean'||!validName(b.name))return err('Неверное приглашение восстановления',403);
+ const profile=await first(db,'SELECT name FROM settings WHERE id=1');if(!profile)return err('Сначала укажите своё имя');
+ if(c.peer===peer&&!c.archived){
+  // Replaying the same accepted repair invitation after a lost response is safe.
+  const archived=await first(db,'SELECT id FROM contacts WHERE id=? AND peer=? AND archived=1',c.repair_for,peer);
+  if(archived)return json({id:c.id,name:profile.name,requireSecure:!!(await e2eeState(db,c.id)).secure});
+ }
+ if(c.peer!==null)return err('Приглашение уже использовано',409);
+ const old=await repairCandidate(db,c.repair_for);if(!old||old.peer!==peer)return err('Подключение изменилось',409);
+ const status=await probePair(peer,origin,old.id,old.secret);if(status!=='unverified')return repairProbeError(status);
+ let proof;try{proof=await remote(peer,'/federation/reconnect-verify',c.secret,{id:c.id,from:origin});}catch{return err('Собеседник не подтвердил восстановление на своём сервере',409);}
+ if(proof.approved!==true||typeof proof.requireSecure!=='boolean')return err('Собеседник не подтвердил восстановление',409);
+ const required=proof.requireSecure||b.requireSecure||!!(await e2eeState(db,old.id)).secure;
+ // A simultaneous reciprocal repair uses the same arbitration as ordinary
+ // invitations. Only the lower fresh ID wins when both outbound claims exist.
+ await db.batch([
+  db.prepare("UPDATE contacts SET peer=?,name=? WHERE id=? AND peer IS NULL AND repair_for=? AND repair_peer=? AND EXISTS(SELECT 1 FROM contacts WHERE id=? AND peer=? AND archived=0) AND NOT EXISTS(SELECT 1 FROM contacts WHERE peer=? AND archived=0 AND id<>?) AND NOT EXISTS(SELECT 1 FROM invitation_attempts WHERE peer=? AND expires>? AND invite_id<=?)").bind(peer,b.name.trim(),c.id,old.id,peer,old.id,peer,peer,old.id,peer,Date.now(),c.id),
+  requireRepairEncryption(db,c.id,old.id,peer,c.secret,required),
+  archiveStatement(db,old.id,c.id,peer,c.secret)
+ ]);
+ const fresh=await first(db,'SELECT peer,archived FROM contacts WHERE id=?',c.id);
+ if(fresh?.peer!==peer||fresh.archived)return err('Восстановление уже выполняется или подключение изменилось',409);
+ return json({id:c.id,name:profile.name,requireSecure:!!(await e2eeState(db,c.id)).secure});
+}
+async function connectRepairInvite(db,origin,profile,b){
+ if(b.confirm!==true||!validId(b.contact))return err('Требуется явное подтверждение восстановления',400);
+ const link=parsedRepairLink(b.link);if(!link||link.peer===origin||link.id===b.contact)return err('Нужна новая ссылка восстановления');
+ const {peer,id,secret}=link;
+ const existing=await first(db,'SELECT * FROM contacts WHERE id=?',id);
+ if(existing){
+  if(existing.peer===peer&&!existing.archived&&existing.repair_for===b.contact&&await same(existing.secret,secret))return json({id,reconnected:true});
+  return err('Новая ссылка совпадает с существующей историей или приглашением',409);
+ }
+ const old=await repairCandidate(db,b.contact);if(!old||old.peer!==peer)return err('Ссылка должна принадлежать выбранному активному собеседнику',409);
+ const status=await probePair(peer,origin,old.id,old.secret);if(status!=='unverified')return repairProbeError(status);
+ const now=Date.now(),claim=token(16),required=!!(await e2eeState(db,old.id)).secure;
+ await run(db,'DELETE FROM invitation_attempts WHERE expires<=?',now);
+ const acquired=await run(db,"INSERT OR IGNORE INTO invitation_attempts(peer,invite_id,claim,expires,repair_proof,repair_old) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM contacts WHERE id=? AND peer=? AND archived=0) AND NOT EXISTS(SELECT 1 FROM contacts WHERE peer=? AND archived=0 AND id<>?)",peer,id,claim,now+INVITE_CLAIM_MS,await mediaHash(encoder.encode(secret)),old.id,old.id,peer,peer,old.id);
+ if(!(acquired.meta?.changes??acquired.changes))return err('Восстановление уже выполняется. Повторите позже.',409);
+ let complete=false;
+ try{
+  let result;try{result=await remote(peer,'/federation/reconnect',secret,{id,from:origin,name:profile.name,confirm:true,requireSecure:required});}
+  catch(e){if(/\((400|401|403|404|405|409|410|429)\)/.test(e.message||'')){complete=true;return err('Новая ссылка восстановления не принята. Проверьте её у собеседника.',409);}throw e;}
+  if(result.id!==id||!validName(result.name)||typeof result.requireSecure!=='boolean'||(required&&!result.requireSecure))return err('Сервер не подтвердил новое защищённое подключение',502);
+  await db.batch([
+   db.prepare("INSERT OR IGNORE INTO contacts(id,secret,peer,name,created,repair_for,repair_peer) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM contacts WHERE id=? AND peer=? AND archived=0) AND NOT EXISTS(SELECT 1 FROM contacts WHERE peer=? AND archived=0 AND id<>?) AND EXISTS(SELECT 1 FROM invitation_attempts WHERE peer=? AND claim=?)").bind(id,secret,peer,result.name.trim(),Date.now(),old.id,peer,old.id,peer,peer,old.id,peer,claim),
+   requireRepairEncryption(db,id,old.id,peer,secret,result.requireSecure),
+   archiveStatement(db,old.id,id,peer,secret)
+  ]);
+  const fresh=await first(db,'SELECT peer,secret,archived,repair_for FROM contacts WHERE id=?',id);
+  if(fresh?.peer!==peer||fresh.archived||fresh.repair_for!==old.id||!await same(fresh.secret,secret))return err('Восстановление не завершилось. Повторите ту же ссылку.',409);
+  complete=true;return json({id,reconnected:true});
+ }finally{if(complete)await run(db,'DELETE FROM invitation_attempts WHERE peer=? AND claim=?',peer,claim);}
+}
+async function federation(r,env,url,ctx){const db=env.DB,b=await payload(r);if(!validId(b.id)||!validSecret(bearer(r)))return err('Нет доступа',403);const peer=safePeer(b.from);if(!peer||peer===url.origin)return err('Неверный адрес');if(url.pathname==='/federation/reconnect-verify')return await verifyRepairClaim(db,peer,b,bearer(r));const c=await first(db,'SELECT * FROM contacts WHERE id=?',b.id);if(!c||!await same(c.secret,bearer(r)))return err('Нет доступа',403);
+ if(url.pathname==='/federation/pair-check')return c.peer===peer&&!c.archived?json({paired:true}):err('Нет доступа',403);
+ if(url.pathname==='/federation/reconnect')return await acceptRepairInvite(db,url.origin,c,peer,b);
+ if(c.archived)return err('Это архивное подключение',409);
  if(url.pathname==='/federation/call')return await receiveCall(db,c,peer,b);
- if(url.pathname==='/federation/accept'){const profile=await first(db,'SELECT name FROM settings WHERE id=1');if(!profile||!validName(b.name))return err('Неверное имя');if(c.peer!==peer){await run(db,'UPDATE contacts SET peer=?,name=? WHERE id=? AND peer IS NULL AND NOT EXISTS (SELECT 1 FROM contacts AS other WHERE other.peer=? AND other.id<>?)',peer,b.name.trim(),c.id,peer,c.id);}const fresh=await first(db,'SELECT peer FROM contacts WHERE id=?',c.id);if(fresh?.peer!==peer)return err('Приглашение уже использовано или такой сервер уже подключён',409);return json({name:profile.name});}
+ if(url.pathname==='/federation/accept')return await acceptInvite(db,c,peer,b);
  if(url.pathname==='/federation/profile'){if(c.peer!==peer||!validProfile(b.profile))return err('Нет доступа или неверный профиль',403);await rememberPeerProfile(db,c.id,b.profile);return json({profile:await ownProfile(db)});}
- if(url.pathname==='/federation/e2ee-key'){if(c.peer!==peer||!await checkedE2eePublic(b.publicKey))return err('Некорректный ключ',403);await run(db,'INSERT INTO e2ee_keys(contact,remote_public) VALUES(?,?) ON CONFLICT(contact) DO UPDATE SET remote_public=excluded.remote_public',c.id,b.publicKey);const st=await e2eeState(db,c.id);return json({publicKey:st.local_public});}
- if(url.pathname.startsWith('/federation/media-')){if(c.peer!==peer)return err('Нет доступа',403);if(await mediaBlocked(db,c.id))return mediaSecureError();if(url.pathname==='/federation/media-capabilities')return json({media:1,maxBytes:MEDIA_LIMIT});if(!validId(b.messageId))return err('Неверное вложение');if(url.pathname==='/federation/media-start'){const meta=mediaMeta(b);if(!meta)return err('Неверный файл или размер (до 4 МБ)');const m=await mediaBegin(db,c.id,b.messageId,'in',meta);if(!m)return err('Лимит хранилища или конфликт вложения',409);return json({complete:!!m.complete,parts:await mediaParts(db,m)});}if(url.pathname==='/federation/media-finish'){const m=await first(db,"SELECT * FROM media_items WHERE contact=? AND id=? AND direction='in'",c.id,b.messageId);if(!m)return err('Вложение не начато',404);const result=await mediaFinalize(db,m);if(!result.complete)return err('Вложение неполное или повреждено',409);if(result.inserted)await mediaNotify(db,url.origin,ctx);return json({complete:true});}return err('Не найдено',404);}
+ if(url.pathname==='/federation/e2ee-key'){if(c.peer!==peer||!await checkedE2eePublic(b.publicKey))return err('Некорректный ключ',403);await rememberE2eeRemote(db,c.id,b.publicKey);const st=await e2eeState(db,c.id);return json({publicKey:st.local_public});}
+ if(url.pathname==='/federation/e2ee-ready'){
+  if(c.peer!==peer||!validE2eePublic(b.local)||!validE2eePublic(b.remote)||b.local===b.remote)return err('Некорректные ключи',403);
+  const st=await e2eeState(db,c.id),ready=st.local_confirmed&&st.local_public===b.remote&&st.remote_public===b.local;
+  return json({ready,local:ready?st.local_public:null,remote:ready?st.remote_public:null});
+ }
+ if(url.pathname.startsWith('/federation/media-')){
+  if(c.peer!==peer)return err('Нет доступа',403);
+  if(url.pathname==='/federation/media-capabilities')return await mediaBlocked(db,c.id)?mediaSecureError():json({media:1,maxBytes:MEDIA_LIMIT});
+  if(!validId(b.messageId))return err('Неверное вложение');
+  if(url.pathname==='/federation/media-start'){
+   const meta=mediaMeta(b);if(!meta)return err('Неверный файл или размер (до 4 МБ)');
+   if(await isDeletedIncoming(db,c.id,b.messageId))return json({complete:true,parts:[]});
+   if(await mediaBlocked(db,c.id))return mediaSecureError();
+   const m=await mediaBegin(db,c.id,b.messageId,'in',meta);
+   // The insert trigger suppresses even a restaging request racing cleanup.
+   if(!m)return await isDeletedIncoming(db,c.id,b.messageId)?json({complete:true,parts:[]}):err('Лимит хранилища или конфликт вложения',409);
+   return json({complete:!!m.complete,parts:await mediaParts(db,m)});
+  }
+  if(url.pathname==='/federation/media-finish'){
+   if(await isDeletedIncoming(db,c.id,b.messageId))return json({complete:true});
+   if(await mediaBlocked(db,c.id))return mediaSecureError();
+   const m=await first(db,"SELECT * FROM media_items WHERE contact=? AND id=? AND direction='in'",c.id,b.messageId);
+   if(!m)return await isDeletedIncoming(db,c.id,b.messageId)?json({complete:true}):err('Вложение не начато',404);
+   const result=await mediaFinalize(db,m);
+   if(!result.complete)return await isDeletedIncoming(db,c.id,b.messageId)?json({complete:true}):err('Вложение неполное или повреждено',409);
+   if(result.inserted)await mediaNotify(db,url.origin,ctx);
+   return json({complete:true});
+  }
+  return err('Не найдено',404);
+ }
  if(url.pathname==='/federation/read')return await receiveReadReceipts(db,c,peer,b);
- if(url.pathname==='/federation/message'){if(c.peer!==peer||!validId(b.messageId)||!validText(b.text))return err('Неверное сообщение',403);if(await mediaMustStayBlocked(db,c.id)&&!e2eeEnvelope(b.text))return err('Защищённый чат не принимает открытый текст',409);if(await first(db,'SELECT id FROM media_items WHERE contact=? AND id=?',c.id,b.messageId))return err('Этот ID принадлежит вложению',409);const inserted=await run(db,'INSERT OR IGNORE INTO messages(contact,id,direction,body,created,delivered) VALUES(?,?,?,?,?,1)',c.id,b.messageId,'in',b.text,Date.now());if((inserted.meta?.changes??inserted.changes)>0){const notify=notifyPush(db,url.origin).catch(()=>{});if(ctx?.waitUntil)ctx.waitUntil(notify);else await notify;}return json({ok:true});}return err('Не найдено',404);
+ if(url.pathname==='/federation/message'){if(c.peer!==peer||!validId(b.messageId)||!validText(b.text))return err('Неверное сообщение',403);if(await isDeletedIncoming(db,c.id,b.messageId))return json({ok:true});const envelope=e2eeEnvelope(b.text),st=await e2eeState(db,c.id);if(st.secure&&!envelope)return err('Защищённый чат не принимает открытый текст',409);if(envelope&&!envelopeForPair(st,envelope,'in'))return err('Сначала подтвердите ключи с обеих сторон',409);if(await first(db,'SELECT id FROM media_items WHERE contact=? AND id=?',c.id,b.messageId))return err('Этот ID принадлежит вложению',409);
+ const inserted=envelope?await run(db,"INSERT OR IGNORE INTO messages(contact,id,direction,body,created,delivered) SELECT ?,?,?,?,?,1 WHERE EXISTS(SELECT 1 FROM e2ee_keys WHERE contact=? AND secure=1 AND local_public=? AND remote_public=? AND confirmed_local=local_public AND confirmed_remote=remote_public)",c.id,b.messageId,'in',b.text,Date.now(),c.id,envelope.to,envelope.from):await run(db,"INSERT OR IGNORE INTO messages(contact,id,direction,body,created,delivered) SELECT ?,?,?,?,?,1 WHERE NOT EXISTS(SELECT 1 FROM e2ee_keys WHERE contact=? AND secure=1)",c.id,b.messageId,'in',b.text,Date.now(),c.id);
+ const saved=await first(db,'SELECT direction,body FROM messages WHERE contact=? AND id=?',c.id,b.messageId);if(await isDeletedIncoming(db,c.id,b.messageId))return json({ok:true});if(!saved||saved.direction!=='in'||saved.body!==b.text)return err('Сообщение или ключи изменились',409);if((inserted.meta?.changes??inserted.changes)>0){const notify=notifyPush(db,url.origin).catch(()=>{});if(ctx?.waitUntil)ctx.waitUntil(notify);else await notify;}return json({ok:true});}return err('Не найдено',404);
 }
 
 const storageTextFilter="NOT EXISTS(SELECT 1 FROM media_items a WHERE a.contact=m.contact AND a.id=m.id)";
@@ -183,7 +455,49 @@ async function cleanChat(db,b){
  return json({ok:true,storage:await chatStorage(db,contact)});
 }
 
-async function retryPending(db,origin,cleanup=false){if(cleanup)await run(db,'DELETE FROM media_items WHERE complete=0 AND created<?',Date.now()-86400000);const pending=await rows(db,"SELECT m.*,c.peer,c.secret FROM messages m JOIN contacts c ON c.id=m.contact WHERE m.direction='out' AND m.delivered=0 AND c.peer IS NOT NULL AND NOT EXISTS(SELECT 1 FROM media_items a WHERE a.contact=m.contact AND a.id=m.id) ORDER BY m.created LIMIT 5");await Promise.all(pending.map(m=>deliver(db,{id:m.contact,peer:m.peer,secret:m.secret},m,origin)));const media=await rows(db,"SELECT a.*,c.peer,c.secret FROM media_items a JOIN messages m ON m.contact=a.contact AND m.id=a.id JOIN contacts c ON c.id=a.contact WHERE a.complete=1 AND a.direction='out' AND m.delivered=0 AND c.peer IS NOT NULL ORDER BY a.created LIMIT 1");for(const m of media)await deliverMedia(db,{id:m.contact,peer:m.peer,secret:m.secret},m,origin);}
+// Retry leases prevent overlapping cron/browser requests from selecting the same item.
+// A lease outlasts the bounded media transfer; if a worker stops, it eventually expires.
+const RETRY_LEASE=120000, RETRY_BASE=30000, RETRY_MAX=300000;
+async function retryClaimed(db,origin,m,media=false){
+ if(await first(db,'SELECT id FROM contacts WHERE id=? AND archived=1',m.contact))return false;
+ const now=Date.now(),lease=now+RETRY_LEASE,attempt=m.retry_attempts+1;
+ const claimed=await run(db,"UPDATE messages SET retry_after=?,retry_attempts=? WHERE contact=? AND id=? AND direction='out' AND delivered=0 AND retry_after<=? AND retry_attempts=?",lease,attempt,m.contact,m.id,now,m.retry_attempts);
+ if(!(claimed.meta?.changes??claimed.changes))return;
+ const column=media?'retry_media_last':'retry_text_last';
+ // A monotonic tie-breaker also rotates between contacts when two ticks share a millisecond.
+ await run(db,'UPDATE contacts SET '+column+'=MAX(?,COALESCE((SELECT MAX('+column+') FROM contacts),0)+1) WHERE id=?',now,m.contact);
+ const c={id:m.contact,peer:m.peer,secret:m.secret};
+ let delivered=false;
+ try{delivered=await (media?deliverMedia(db,c,m,origin):deliver(db,c,m,origin));}
+ finally{if(!delivered){
+   const delay=Math.min(RETRY_MAX,RETRY_BASE*2**Math.min(attempt-1,4));
+   await run(db,"UPDATE messages SET retry_after=? WHERE contact=? AND id=? AND direction='out' AND delivered=0 AND retry_attempts=? AND retry_after=?",Date.now()+delay,m.contact,m.id,attempt,lease);
+ }}
+}
+async function retryPending(db,origin,cleanup=false){
+ if(cleanup)await run(db,'DELETE FROM media_items WHERE complete=0 AND created<? AND NOT EXISTS(SELECT 1 FROM contacts WHERE id=media_items.contact AND archived=1)',Date.now()-86400000);
+ const now=Date.now();
+ // Choose one due text per contact before selecting extra texts from the same contact.
+ // Within a contact, retry eligibility and due age rotate failed items behind older due items.
+ // Locally prohibited plaintext/media remains in history but is not eligible for network retries.
+ const pending=await rows(db,`WITH due AS (
+   SELECT m.*,c.peer,c.secret,c.retry_text_last,
+     ROW_NUMBER() OVER (PARTITION BY m.contact ORDER BY MAX(m.created,m.retry_after),m.created,m.id) AS queue_rank
+   FROM messages m JOIN contacts c ON c.id=m.contact
+   WHERE m.direction='out' AND m.delivered=0 AND m.retry_after<=? AND c.peer IS NOT NULL AND c.archived=0
+     AND NOT EXISTS(SELECT 1 FROM media_items a WHERE a.contact=m.contact AND a.id=m.id)
+     AND (substr(m.body,1,12)='SVYAZ_E2EE1:' OR NOT EXISTS(SELECT 1 FROM e2ee_keys e WHERE e.contact=m.contact AND e.secure=1))
+ ) SELECT * FROM due ORDER BY queue_rank,retry_text_last,MAX(created,retry_after),created,contact,id LIMIT 5`,now);
+ await Promise.allSettled(pending.map(m=>retryClaimed(db,origin,m)));
+ // Media contention is independently fair: one completed upload per tick, oldest
+ // contact retry first, then due age. A stalled large upload cannot block other contacts.
+ const media=await rows(db,`SELECT a.*,m.retry_after,m.retry_attempts,c.peer,c.secret FROM media_items a
+   JOIN messages m ON m.contact=a.contact AND m.id=a.id JOIN contacts c ON c.id=a.contact
+   WHERE a.complete=1 AND a.direction='out' AND m.direction='out' AND m.delivered=0 AND m.retry_after<=? AND c.peer IS NOT NULL AND c.archived=0
+     AND NOT EXISTS(SELECT 1 FROM e2ee_keys e WHERE e.contact=a.contact AND e.secure=1)
+   ORDER BY c.retry_media_last,MAX(a.created,m.retry_after),a.created,a.contact,a.id LIMIT 1`,now);
+ for(const m of media)await retryClaimed(db,origin,m,true);
+}
 export default {async scheduled(_event,env,ctx){const profile=await first(env.DB,'SELECT origin FROM settings WHERE id=1');if(profile?.origin)ctx.waitUntil(Promise.allSettled([retryPending(env.DB,profile.origin,true),syncProfiles(env.DB,profile.origin),flushReadReceipts(env.DB,profile.origin),run(env.DB,'DELETE FROM call_events WHERE created<?',Date.now()-90000)]));},async fetch(r,env,ctx){const url=new URL(r.url),p=url.pathname,db=env.DB;try{
  if(p==='/qr-lib.js'&&r.method==='GET')return new Response(qrCodeModule,{headers:{...baseHeaders,'Content-Type':'application/javascript; charset=utf-8'}});
  if(p==='/sw.js'&&r.method==='GET')return new Response(pushScript,{headers:{...baseHeaders,'Content-Type':'application/javascript; charset=utf-8','Service-Worker-Allowed':'/'}});
@@ -198,16 +512,17 @@ export default {async scheduled(_event,env,ctx){const profile=await first(env.DB
  if(r.method==='GET'&&p==='/api/call-events')return json({events:await callEvents(db)});
  if(r.method==='GET'&&p==='/api/call-usage'){const month=callMonth();return json({month,contacts:await rows(db,'SELECT contact,SUM(bytes) AS bytes FROM call_usage WHERE month=? GROUP BY contact',month)});}
  if(r.method==='GET'&&p==='/api/chat-storage')return json(await chatStorage(db));
- if(r.method==='GET'&&p==='/api/state'){const profile=await first(db,'SELECT name,profile_version,profile_details,avatar IS NOT NULL AS avatar_present FROM settings WHERE id=1');const contacts=await rows(db,"SELECT c.id,c.peer,c.name,c.created,c.history_revision,c.profile_version,c.profile_details,c.avatar IS NOT NULL AS avatar_present,(SELECT m.created FROM messages m WHERE m.contact=c.id ORDER BY m.created DESC LIMIT 1) AS last_message_at,COALESCE(n.unread,0) AS unread,COALESCE(e.secure,0) AS e2ee_secure,e.local_public AS e2ee_local,e.remote_public AS e2ee_remote FROM contacts c LEFT JOIN (SELECT contact,count(*) AS unread FROM messages WHERE direction='in' AND read_at IS NULL GROUP BY contact) n ON n.contact=c.id LEFT JOIN e2ee_keys e ON e.contact=c.id ORDER BY c.created DESC");return json({name:profile?.name||null,profile_version:profile?.profile_version??0,avatar_present:profile?.avatar_present??0,details:readProfileDetails(profile?.profile_details),contacts:contacts.map(({profile_details,...c})=>({...c,details:readProfileDetails(profile_details)}))});}
+ if(r.method==='GET'&&p==='/api/state'){const profile=await first(db,'SELECT name,profile_version,profile_details,avatar IS NOT NULL AS avatar_present FROM settings WHERE id=1');const contacts=await rows(db,"SELECT c.id,c.peer,c.name,c.created,c.archived,c.history_revision,c.profile_version,c.profile_details,c.avatar IS NOT NULL AS avatar_present,(SELECT m.created FROM messages m WHERE m.contact=c.id ORDER BY m.created DESC LIMIT 1) AS last_message_at,COALESCE(n.unread,0) AS unread,COALESCE(e.secure,0) AS e2ee_secure,e.local_public AS e2ee_local,e.remote_public AS e2ee_remote,CASE WHEN e.secure=1 AND e.local_public=e.confirmed_local AND e.remote_public=e.confirmed_remote THEN 1 ELSE 0 END AS e2ee_local_confirmed FROM contacts c LEFT JOIN (SELECT contact,count(*) AS unread FROM messages WHERE direction='in' AND read_at IS NULL GROUP BY contact) n ON n.contact=c.id LEFT JOIN e2ee_keys e ON e.contact=c.id ORDER BY c.created DESC");return json({name:profile?.name||null,profile_version:profile?.profile_version??0,avatar_present:profile?.avatar_present??0,details:readProfileDetails(profile?.profile_details),contacts:contacts.map(({profile_details,...c})=>({...c,details:readProfileDetails(profile_details)}))});}
  if(r.method==='GET'&&p==='/api/gpt-config')return json(await publicGptConfig(db));
  if(r.method==='GET'&&p==='/api/agents')return json(await listAgentConfigs(db));
  if(r.method==='GET'&&p==='/api/agent-config'){const provider=url.searchParams.get('provider');return otherProvider(provider)?json(await publicOtherAgentConfig(db,provider)):err('Неизвестный агент');}
  if(r.method==='GET'&&p==='/api/profile-avatar'){const contact=url.searchParams.get('contact');if(contact!==null&&!validId(contact))return err('Неверный контакт');const p=contact===null?await first(db,'SELECT avatar,profile_version FROM settings WHERE id=1'):await first(db,'SELECT avatar,profile_version FROM contacts WHERE id=? AND peer IS NOT NULL',contact);return p?json({avatar:p.avatar,version:p.profile_version}):err('Профиль не найден',404);}
- if(r.method==='GET'&&p==='/api/e2ee-state'){const contact=url.searchParams.get('contact');if(!validId(contact))return err('Неверный контакт');const c=await first(db,'SELECT peer FROM contacts WHERE id=?',contact);if(!c?.peer)return err('Контакт ещё не подключён',404);return json(await e2eeState(db,contact));}
+ if(r.method==='GET'&&p==='/api/e2ee-state'){const contact=url.searchParams.get('contact');if(!validId(contact))return err('Неверный контакт');const c=await first(db,'SELECT id,peer,secret,archived FROM contacts WHERE id=?',contact);if(!c?.peer)return err('Контакт ещё не подключён',404);return json(c.archived?{...await e2eeState(db,c.id),peer_ready:false,peer_status:'archived'}:await e2eeStatus(db,c,url.origin));}
  if(r.method==='GET'&&p==='/api/push-key'){const keys=await pushKeys(db);return json({publicKey:keys.public_key});}
  if(r.method==='GET'&&p==='/api/search'){const q=(url.searchParams.get('q')||'').trim(),contact=url.searchParams.get('contact');if(q.length>120)return err('Запрос до 120 символов');if(contact!==null&&!validId(contact))return err('Неверный контакт');if(contact!==null&&await mediaMustStayBlocked(db,contact))return err('Поиск защищённого чата выполняется только на устройстве',403);const query=searchQuery(q);if(!query)return json({results:[]});const sql="SELECT m.contact,m.id,m.direction,m.body,m.created,c.name FROM message_search JOIN messages m ON m.rowid=message_search.rowid JOIN contacts c ON c.id=m.contact WHERE message_search MATCH ? AND substr(m.body,1,12)<>'SVYAZ_E2EE1:' AND NOT EXISTS(SELECT 1 FROM e2ee_keys e WHERE e.contact=m.contact AND e.secure=1)"+(contact!==null?" AND m.contact=?":"")+" ORDER BY m.created DESC,m.id DESC LIMIT 100";const found=await rows(db,sql,...(contact!==null?[query,contact]:[query]));return json({results:found});}
  if(r.method==='GET'&&p==='/api/messages'){const c=url.searchParams.get('contact');if(!validId(c))return err('Неверный контакт');const before=Number(url.searchParams.get('before'))||Number.MAX_SAFE_INTEGER,beforeId=url.searchParams.get('beforeId');const requestedLimit=Number(url.searchParams.get('limit')||200),limit=Number.isSafeInteger(requestedLimit)&&requestedLimit>=1&&requestedLimit<=200?requestedLimit:200;if(beforeId!==null&&!validId(beforeId))return err('Неверный курсор');const messages=beforeId===null?await rows(db,'SELECT m.id,m.direction,m.body,m.created,m.delivered,m.read_at,m.peer_read_at,a.name AS media_name,a.mime AS media_mime,a.size AS media_size,a.digest AS media_digest FROM messages m LEFT JOIN media_items a ON a.contact=m.contact AND a.id=m.id AND a.complete=1 WHERE m.contact=? AND m.created<? ORDER BY m.created DESC,m.id DESC LIMIT ?',c,before,limit):await rows(db,'SELECT m.id,m.direction,m.body,m.created,m.delivered,m.read_at,m.peer_read_at,a.name AS media_name,a.mime AS media_mime,a.size AS media_size,a.digest AS media_digest FROM messages m LEFT JOIN media_items a ON a.contact=m.contact AND a.id=m.id AND a.complete=1 WHERE m.contact=? AND (m.created<? OR (m.created=? AND m.id<?)) ORDER BY m.created DESC,m.id DESC LIMIT ?',c,before,before,beforeId,limit);return json({messages:messages.reverse().map(({media_name,media_mime,media_size,media_digest,...m})=>media_name===null?m:{...m,media:{name:media_name,mime:media_mime,size:media_size,digest:media_digest}}),more:messages.length===limit});}
- if(r.method!=='POST')return err('Метод не поддерживается',405);const b=await payload(r);if(p==='/api/call-send')return await sendCall(db,url.origin,b);
+ if(r.method!=='POST')return err('Метод не поддерживается',405);const b=await payload(r);
+ if((['/api/send','/api/call-send','/api/call-usage','/api/call-ack','/api/e2ee-announce','/api/e2ee-confirm','/api/e2ee-legacy','/api/chat-cleanup','/api/gpt','/api/agent'].includes(p)||p.startsWith('/api/media-'))&&validId(b.contact)&&await first(db,'SELECT id FROM contacts WHERE id=? AND archived=1',b.contact))return err('Это архивное подключение',409);if(p==='/api/call-send')return await sendCall(db,url.origin,b);
  if(p==='/api/call-usage')return await callUsage(db,b);
  if(p==='/api/call-ack'){if(!validId(b.contact)||!validId(b.callId)||!['offer','answer','hangup'].includes(b.kind))return err('Неверное событие');await run(db,'DELETE FROM call_events WHERE contact=? AND call_id=? AND kind=?',b.contact,b.callId,b.kind);return json({ok:true});}
  if(p==='/api/gpt-context')return await gptHistoryCandidates(db,b);
@@ -215,22 +530,34 @@ export default {async scheduled(_event,env,ctx){const profile=await first(env.DB
  if(p==='/api/agent-config')return await saveOtherAgentConfig(db,env.OWNER_KEY,b);
  if(p==='/api/agent')return await askOtherAgent(db,env.OWNER_KEY,b);
  if(p==='/api/gpt')return await askPrivateAgent(db,env.OWNER_KEY,b);
- if(p==='/api/profile'){if(!validName(b.name))return err('Введите имя');if(Object.hasOwn(b,'avatar')&&!validAvatar(b.avatar))return err('Неверный формат или размер фото');if(Object.hasOwn(b,'details')&&!profileDetails(b.details))return err('Проверьте телефон, почту и ссылки');const previous=await ownProfile(db);const details=Object.hasOwn(b,'details')?profileDetails(b.details):previous?.details??profileDetails({});const avatar=Object.hasOwn(b,'avatar')?b.avatar:previous?.avatar??null;const version=Math.max(Date.now(),(previous?.version??0)+1);await db.batch([db.prepare('INSERT INTO settings(id,name,origin,avatar,profile_version,profile_details) VALUES(1,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,origin=excluded.origin,avatar=excluded.avatar,profile_details=excluded.profile_details,profile_version=max(settings.profile_version+1,excluded.profile_version)').bind(b.name.trim(),url.origin,avatar,version,JSON.stringify(details)),db.prepare('UPDATE contacts SET profile_checked=0 WHERE peer IS NOT NULL').bind()]);const work=syncProfiles(db,url.origin);if(ctx?.waitUntil)ctx.waitUntil(work);else await work;return json({ok:true,...await ownProfile(db)});}
+ if(p==='/api/profile'){if(!validName(b.name))return err('Введите имя');if(Object.hasOwn(b,'avatar')&&!validAvatar(b.avatar))return err('Неверный формат или размер фото');if(Object.hasOwn(b,'details')&&!profileDetails(b.details))return err('Проверьте телефон, почту и ссылки');const previous=await ownProfile(db);const details=Object.hasOwn(b,'details')?profileDetails(b.details):previous?.details??profileDetails({});const avatar=Object.hasOwn(b,'avatar')?b.avatar:previous?.avatar??null;const version=Math.max(Date.now(),(previous?.version??0)+1);await db.batch([db.prepare('INSERT INTO settings(id,name,origin,avatar,profile_version,profile_details) VALUES(1,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,origin=excluded.origin,avatar=excluded.avatar,profile_details=excluded.profile_details,profile_version=max(settings.profile_version+1,excluded.profile_version)').bind(b.name.trim(),url.origin,avatar,version,JSON.stringify(details)),db.prepare('UPDATE contacts SET profile_checked=0 WHERE peer IS NOT NULL AND archived=0').bind()]);const work=syncProfiles(db,url.origin);if(ctx?.waitUntil)ctx.waitUntil(work);else await work;return json({ok:true,...await ownProfile(db)});}
  const profile=await first(db,'SELECT name FROM settings WHERE id=1');if(!profile)return err('Сначала укажите своё имя');
  if(p==='/api/read'){if(!validId(b.contact)||!Number.isSafeInteger(b.through)||b.through<0||b.through>Date.now()+1000)return err('Неверный контакт или время');const now=Date.now();let changed=0;if(b.messageIds!==undefined){if(!Array.isArray(b.messageIds)||b.messageIds.length>200||b.messageIds.some(x=>!validId(x)))return err('Неверные сообщения');for(let i=0;i<b.messageIds.length;i+=70){const ids=[...new Set(b.messageIds.slice(i,i+70))];const result=await run(db,"UPDATE messages SET read_at=?,receipt_pending=1 WHERE contact=? AND direction='in' AND read_at IS NULL AND created<=? AND id IN ("+ids.map(()=>'?').join(',')+")",now,b.contact,b.through,...ids);changed+=result.meta?.changes??result.changes??0;}}else{const result=await run(db,"UPDATE messages SET read_at=?,receipt_pending=1 WHERE contact=? AND direction='in' AND read_at IS NULL AND created<=?",now,b.contact,b.through);changed=result.meta?.changes??result.changes??0;}const n=await first(db,"SELECT count(*) AS n FROM messages WHERE contact=? AND direction='in' AND read_at IS NULL",b.contact);if(changed){const work=flushReadReceipts(db,url.origin,b.contact);if(ctx?.waitUntil)ctx.waitUntil(work);else await work;}return json({unread:n.n,readAt:now});}
  if(p==='/api/push-subscribe'){const endpoint=safePushEndpoint(b.endpoint);let receiver,auth;try{receiver=unb64u(b.keys?.p256dh);auth=unb64u(b.keys?.auth);if(receiver.length!==65||receiver[0]!==4||auth.length!==16)throw Error('keys');await crypto.subtle.importKey('raw',receiver,{name:'ECDH',namedCurve:'P-256'},false,[]);}catch{return err('Неверный ключ уведомлений');}if(!endpoint)return err('Неизвестная служба push');const keys=await first(db,'SELECT id FROM push_keys WHERE id=1');if(!keys)return err('Сначала запросите ключ push');const known=await first(db,'SELECT endpoint FROM push_subscriptions WHERE endpoint=?',endpoint);const size=await first(db,'SELECT count(*) AS n FROM push_subscriptions');if(!known&&size.n>=8)return err('До 8 устройств');await run(db,'INSERT OR REPLACE INTO push_subscriptions(endpoint,p256dh,auth,created) VALUES(?,?,?,?)',endpoint,b.keys.p256dh,b.keys.auth,Date.now());return json({ok:true});}
  if(p==='/api/push-unsubscribe'){const endpoint=safePushEndpoint(b.endpoint);if(!endpoint)return err('Неверный адрес push');await run(db,'DELETE FROM push_subscriptions WHERE endpoint=?',endpoint);return json({ok:true});}
- if(p==='/api/e2ee-announce'){if(!validId(b.contact)||!await checkedE2eePublic(b.publicKey))return err('Некорректный ключ');const c=await first(db,'SELECT * FROM contacts WHERE id=?',b.contact);if(!c?.peer)return err('Контакт ещё не подключён');const st=await e2eeState(db,c.id);if(st.local_public&&st.local_public!==b.publicKey&&b.replace!==true)return err('Другой ключ устройства уже существует. Сначала явно смените устройство.',409);await run(db,'INSERT INTO e2ee_keys(contact,local_public) VALUES(?,?) ON CONFLICT(contact) DO UPDATE SET local_public=excluded.local_public',c.id,b.publicKey);let peerSupported=null;try{const result=await remote(c.peer,'/federation/e2ee-key',c.secret,{id:c.id,from:url.origin,publicKey:b.publicKey});if(result.publicKey!==null){if(!await checkedE2eePublic(result.publicKey))return err('Собеседник вернул некорректный ключ',502);await run(db,'UPDATE e2ee_keys SET remote_public=? WHERE contact=?',result.publicKey,c.id);}peerSupported=true;}catch(e){if(e.message?.includes('(404)'))peerSupported=false;}return json({...await e2eeState(db,c.id),peerSupported});}
- if(p==='/api/e2ee-confirm'){if(!validId(b.contact)||!validE2eePublic(b.local)||!validE2eePublic(b.remote)||b.local===b.remote)return err('Некорректные ключи');const st=await e2eeState(db,b.contact);if(st.local_public!==b.local||st.remote_public!==b.remote)return err('Ключи изменились. Сверьте код заново.',409);await run(db,'UPDATE e2ee_keys SET secure=1 WHERE contact=? AND local_public=? AND remote_public=?',b.contact,b.local,b.remote);const fresh=await e2eeState(db,b.contact);if(fresh.local_public!==b.local||fresh.remote_public!==b.remote||!fresh.secure)return err('Ключи изменились. Сверьте код заново.',409);return json({secure:1});}
+ if(p==='/api/e2ee-announce'){if(!validId(b.contact)||!await checkedE2eePublic(b.publicKey))return err('Некорректный ключ');const c=await first(db,'SELECT * FROM contacts WHERE id=?',b.contact);if(!c?.peer)return err('Контакт ещё не подключён');const st=await e2eeState(db,c.id);if(st.local_public&&st.local_public!==b.publicKey&&b.replace!==true)return err('Другой ключ устройства уже существует. Сначала явно смените устройство.',409);await rememberE2eeLocal(db,c.id,b.publicKey);let peerSupported=null;try{const result=await remote(c.peer,'/federation/e2ee-key',c.secret,{id:c.id,from:url.origin,publicKey:b.publicKey});if(result.publicKey!==null){if(!await checkedE2eePublic(result.publicKey))return err('Собеседник вернул некорректный ключ',502);await run(db,'UPDATE e2ee_keys SET confirmed_local=CASE WHEN remote_public IS ? THEN confirmed_local ELSE NULL END,confirmed_remote=CASE WHEN remote_public IS ? THEN confirmed_remote ELSE NULL END,legacy_allowed=CASE WHEN remote_public IS ? THEN legacy_allowed ELSE 0 END,remote_public=? WHERE contact=? AND local_public=? AND (remote_public IS ? OR remote_public=?)',result.publicKey,result.publicKey,result.publicKey,result.publicKey,c.id,b.publicKey,st.remote_public,result.publicKey);}peerSupported=true;}catch(e){if(e.message?.includes('(404)'))peerSupported=false;}return json({...await e2eeStatus(db,c,url.origin),peerSupported});}
+ if(p==='/api/e2ee-confirm'){if(!validId(b.contact)||!validE2eePublic(b.local)||!validE2eePublic(b.remote)||b.local===b.remote)return err('Некорректные ключи');const st=await e2eeState(db,b.contact);if(st.local_public!==b.local||st.remote_public!==b.remote)return err('Ключи изменились. Сверьте код заново.',409);await run(db,'UPDATE e2ee_keys SET secure=1,confirmed_local=?,confirmed_remote=? WHERE contact=? AND local_public=? AND remote_public=?',b.local,b.remote,b.contact,b.local,b.remote);const c=await first(db,'SELECT id,peer,secret FROM contacts WHERE id=?',b.contact);if(!c?.peer)return err('Контакт ещё не подключён',404);const fresh=await e2eeStatus(db,c,url.origin);if(fresh.local_public!==b.local||fresh.remote_public!==b.remote||!fresh.local_confirmed)return err('Ключи изменились. Сверьте код заново.',409);return json(fresh);}
+ if(p==='/api/e2ee-legacy'){
+  if(!validId(b.contact)||!validE2eePublic(b.local)||!validE2eePublic(b.remote)||typeof b.allow!=='boolean')return err('Некорректный запрос');
+  const c=await first(db,'SELECT id,peer,secret FROM contacts WHERE id=?',b.contact);if(!c?.peer)return err('Контакт ещё не подключён',404);
+  const st=await e2eeStatus(db,c,url.origin);if(!st.local_confirmed||st.local_public!==b.local||st.remote_public!==b.remote)return err('Ключи изменились. Сверьте код заново.',409);
+  if(b.allow&&st.peer_status!=='upgrade-needed')return err('Разрешение только для старого сервера',409);
+  await run(db,'UPDATE e2ee_keys SET legacy_allowed=? WHERE contact=? AND secure=1 AND local_public=? AND remote_public=? AND confirmed_local=local_public AND confirmed_remote=remote_public',b.allow?1:0,b.contact,b.local,b.remote);
+  const fresh=await e2eeStatus(db,c,url.origin);if(!fresh.local_confirmed||fresh.local_public!==b.local||fresh.remote_public!==b.remote||fresh.legacy_allowed!==b.allow)return err('Ключи изменились. Сверьте код заново.',409);
+  return json(fresh);
+ }
  if(p==='/api/invite'){if(b.name!==undefined&&(typeof b.name!=='string'||b.name.trim().length>50))return err('Название до 50 символов');const id=token(16),secret=token(),name=b.name?.trim()||null;await run(db,'INSERT INTO contacts(id,secret,name,created) VALUES(?,?,?,?)',id,secret,name,Date.now());return json({id,link:url.origin+'/#invite='+id+'.'+secret});}
  if(p==='/api/invite-label'){if(!validId(b.id)||typeof b.name!=='string'||b.name.trim().length>50)return err('Название до 50 символов');await run(db,'UPDATE contacts SET name=? WHERE id=? AND peer IS NULL',b.name.trim()||null,b.id);const c=await first(db,'SELECT peer FROM contacts WHERE id=?',b.id);if(!c||c.peer)return err('Приглашение уже принято или удалено',409);return json({ok:true});}
  if(p==='/api/revoke-invite'){if(!validId(b.id))return err('Неверное приглашение');await run(db,'DELETE FROM contacts WHERE id=? AND peer IS NULL',b.id);const c=await first(db,'SELECT peer FROM contacts WHERE id=?',b.id);if(c)return err('Приглашение уже принято',409);return json({ok:true});}
  if(p==='/api/invitation'){if(!validId(b.id))return err('Неверное приглашение');const c=await first(db,'SELECT id,secret,peer FROM contacts WHERE id=?',b.id);if(!c||c.peer)return err('Приглашение уже принято',409);return json({link:url.origin+'/#invite='+c.id+'.'+c.secret});}
- if(p==='/api/connect'){let invite;try{invite=new URL(b.link);}catch{return err('Вставьте полную ссылку-приглашение');}const peer=safePeer(invite.origin);const [id,secret]=invite.hash.slice('#invite='.length).split('.');if(!peer||peer===url.origin||!invite.hash.startsWith('#invite=')||!validId(id)||!validSecret(secret))return err('Недействительное приглашение');const existing=await first(db,'SELECT * FROM contacts WHERE id=?',id);if(existing){if(existing.peer===peer&&await same(existing.secret,secret))return json({id});return err('Этот контакт уже существует',409);}const known=await first(db,'SELECT id FROM contacts WHERE peer=? ORDER BY (SELECT count(*) FROM messages WHERE contact=contacts.id) DESC,created ASC LIMIT 1',peer);if(known)return json({id:known.id,alreadyConnected:true});let result;try{result=await remote(peer,'/federation/accept',secret,{id,from:url.origin,name:profile.name});}catch(e){if(e.message.includes('(409)'))return err('Собеседник уже подключён или приглашение использовано. Проверьте существующий чат.',409);throw e;}if(!validName(result.name))return err('Сервер не вернул имя');await run(db,'INSERT OR IGNORE INTO contacts(id,secret,peer,name,created) SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM contacts WHERE peer=?)',id,secret,peer,result.name.trim(),Date.now(),peer);const saved=await first(db,'SELECT id FROM contacts WHERE id=?',id);if(!saved)return err('Подключение уже выполнено другим приглашением. Откройте существующий чат.',409);return json({id});}
+ if(p==='/api/reconnect-check')return await checkRepair(db,url.origin,b);
+ if(p==='/api/reconnect-invite')return await createRepairInvite(db,url.origin,b);
+ if(p==='/api/reconnect-accept')return await connectRepairInvite(db,url.origin,profile,b);
+ if(p==='/api/connect')return await connectInvite(db,url.origin,profile,b.link);
  if(p.startsWith('/api/media-')){if(!validId(b.contact)||!validId(b.id))return err('Неверное вложение');const contact=await first(db,'SELECT * FROM contacts WHERE id=?',b.contact);if(!contact?.peer)return err('Контакт ещё не подключён');if(p==='/api/media-cancel'){await run(db,"DELETE FROM media_items WHERE contact=? AND id=? AND direction='out' AND complete=0",contact.id,b.id);return json({ok:true});}if(await mediaBlocked(db,contact.id))return mediaSecureError();if(p==='/api/media-start'){const meta=mediaMeta(b);if(!meta)return err('Размер файла должен быть до 4 МБ');let cap;try{cap=await remote(contact.peer,'/federation/media-capabilities',contact.secret,{id:contact.id,from:url.origin});}catch(e){return err(e.message.includes('(404)')?'Собеседник должен обновиться':e.message.includes('(409)')?'Защищённый чат собеседника не принимает открытые вложения':'Сервер собеседника недоступен; повторите позже',409);}if(cap.media!==1)return err('Собеседник должен обновиться',409);const m=await mediaBegin(db,contact.id,b.id,'out',meta);if(!m)return err('Лимит хранилища (100 МБ, 20 МБ на контакт) или конфликт файла',409);return json({complete:!!m.complete,parts:await mediaParts(db,m),partBytes:MEDIA_PART});}if(p==='/api/media-finish'){const m=await first(db,"SELECT * FROM media_items WHERE contact=? AND id=? AND direction='out'",contact.id,b.id);if(!m)return err('Вложение не начато',404);const done=await mediaFinalize(db,m);if(!done.complete)return err('Вложение неполное или повреждено',409);const msg=await first(db,'SELECT delivered FROM messages WHERE contact=? AND id=?',contact.id,m.id);if(msg?.delivered)return json({complete:true,delivered:true});const work=deliverMedia(db,contact,m,url.origin);if(ctx?.waitUntil){ctx.waitUntil(work);return json({complete:true,delivered:false});}return json({complete:true,delivered:await work});}return err('Не найдено',404);}
- if(p==='/api/send'){if(!validId(b.contact)||!validId(b.id)||!validText(b.text))return err('Введите сообщение до 4000 символов');const contact=await first(db,'SELECT * FROM contacts WHERE id=?',b.contact);if(!contact?.peer)return err('Контакт ещё не подключён');if(await first(db,'SELECT id FROM media_items WHERE contact=? AND id=?',contact.id,b.id))return err('Этот ID принадлежит вложению',409);const st=await e2eeState(db,contact.id),envelope=e2eeEnvelope(b.text);if(st.secure&&!envelope)return err('Защищённый чат: открытый текст запрещён',409);if(envelope&&(!st.secure||envelope.from!==st.local_public||envelope.to!==st.remote_public))return err('Ключи шифрования не подтверждены или изменились',409);if(envelope)await run(db,'INSERT OR IGNORE INTO messages(contact,id,direction,body,created) VALUES(?,?,?,?,?)',contact.id,b.id,'out',b.text.trim(),Date.now());else await run(db,"INSERT OR IGNORE INTO messages(contact,id,direction,body,created) SELECT ?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM e2ee_keys WHERE contact=? AND secure=1)",contact.id,b.id,'out',b.text.trim(),Date.now(),contact.id);const m=await first(db,'SELECT * FROM messages WHERE contact=? AND id=?',contact.id,b.id);if(!m||m.direction!=='out'||m.body!==b.text.trim())return err('Сообщение или ключи изменились',409);return json({delivered:m.delivered===1||await deliver(db,contact,m,url.origin)});}
+ if(p==='/api/send'){if(!validId(b.contact)||!validId(b.id)||!validText(b.text))return err('Введите сообщение до 4000 символов');const contact=await first(db,'SELECT * FROM contacts WHERE id=?',b.contact);if(!contact?.peer)return err('Контакт ещё не подключён');if(await first(db,'SELECT id FROM media_items WHERE contact=? AND id=?',contact.id,b.id))return err('Этот ID принадлежит вложению',409);const st=await e2eeState(db,contact.id),envelope=e2eeEnvelope(b.text);if(st.secure&&!envelope)return err('Защищённый чат: открытый текст запрещён',409);if(envelope&&!envelopeForPair(st,envelope,'out'))return err('Ключи шифрования не подтверждены или изменились',409);if(envelope)await run(db,'INSERT OR IGNORE INTO messages(contact,id,direction,body,created) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM e2ee_keys WHERE contact=? AND secure=1 AND local_public=? AND remote_public=? AND confirmed_local=local_public AND confirmed_remote=remote_public)',contact.id,b.id,'out',b.text.trim(),Date.now(),contact.id,envelope.from,envelope.to);else await run(db,"INSERT OR IGNORE INTO messages(contact,id,direction,body,created) SELECT ?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM e2ee_keys WHERE contact=? AND secure=1)",contact.id,b.id,'out',b.text.trim(),Date.now(),contact.id);const m=await first(db,'SELECT * FROM messages WHERE contact=? AND id=?',contact.id,b.id);if(!m||m.direction!=='out'||m.body!==b.text.trim())return err('Сообщение или ключи изменились',409);return json({delivered:m.delivered===1||await deliver(db,contact,m,url.origin)});}
  if(p==='/api/retry'){await Promise.allSettled([retryPending(db,url.origin),syncProfiles(db,url.origin),flushReadReceipts(db,url.origin)]);return json({ok:true});}
  if(p==='/api/chat-cleanup')return await cleanChat(db,b);
- if(p==='/api/remove'){if(!validId(b.id))return err('Неверный контакт');await db.batch([db.prepare('DELETE FROM media_parts WHERE contact=?').bind(b.id),db.prepare('DELETE FROM media_items WHERE contact=?').bind(b.id),db.prepare('DELETE FROM messages WHERE contact=?').bind(b.id),db.prepare('DELETE FROM call_events WHERE contact=?').bind(b.id),db.prepare('DELETE FROM call_usage WHERE contact=?').bind(b.id),db.prepare('DELETE FROM contacts WHERE id=?').bind(b.id)]);return json({ok:true});}
+ if(p==='/api/remove'){if(validId(b.id)&&await first(db,'SELECT id FROM contacts WHERE id=? AND archived=1',b.id))return err('Архив восстановления защищён от удаления',409);if(!validId(b.id))return err('Неверный контакт');await db.batch([db.prepare('DELETE FROM media_parts WHERE contact=?').bind(b.id),db.prepare('DELETE FROM media_items WHERE contact=?').bind(b.id),db.prepare('DELETE FROM messages WHERE contact=?').bind(b.id),db.prepare('DELETE FROM call_events WHERE contact=?').bind(b.id),db.prepare('DELETE FROM call_usage WHERE contact=?').bind(b.id),db.prepare('DELETE FROM contacts WHERE id=?').bind(b.id)]);return json({ok:true});}
  return err('Не найдено',404);
  }catch(e){if(e instanceof SyntaxError)return err('Неверный формат');return err(e?.message?.startsWith('Другой сервер')?e.message:'Запрос не выполнен. Проверьте соединение и настройки сервера.',502);}}};

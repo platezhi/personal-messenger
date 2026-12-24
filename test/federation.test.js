@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import worker from '../src/worker.js';
 const oldSchema=readFileSync(new URL('../migrations/0001_init.sql',import.meta.url),'utf8');
 const migration=readFileSync(new URL('../migrations/0002_notifications_search.sql',import.meta.url),'utf8');
@@ -14,7 +14,9 @@ const receiptsMigration=readFileSync(new URL('../migrations/0008_read_receipts.s
 const storageMigration=readFileSync(new URL('../migrations/0009_chat_storage.sql',import.meta.url),'utf8');
 const callMigration=readFileSync(new URL('../migrations/0010_calls.sql',import.meta.url),'utf8');
 const detailsMigration=readFileSync(new URL('../migrations/0011_profile_details.sql',import.meta.url),'utf8');
-const schema=oldSchema+'\n'+migration+'\n'+e2eeMigration+'\n'+mediaMigration+'\n'+profileMigration+'\n'+gptMigration+'\n'+agentsMigration+'\n'+receiptsMigration+'\n'+storageMigration+'\n'+callMigration+'\n'+detailsMigration;
+const retryMigration=readFileSync(new URL('../migrations/0012_retry_queue.sql',import.meta.url),'utf8');
+const migrationDir=new URL('../migrations/',import.meta.url);
+const schema=readdirSync(migrationDir).filter(name=>name.endsWith('.sql')).sort().map(name=>readFileSync(new URL(name,migrationDir),'utf8')).join('\n');
 function makeNode(origin,key){const local=new DatabaseSync(':memory:');local.exec(schema);const db={prepare(q){const stmt=local.prepare(q);return {bind(...args){args=args.map(x=>x instanceof ArrayBuffer?new Uint8Array(x):x);return {first:async()=>stmt.get(...args),all:async()=>({results:stmt.all(...args)}),run:async()=>stmt.run(...args)};}}},batch:async statements=>Promise.all(statements.map(s=>s.run()))};return {origin,key,env:{OWNER_KEY:key,DB:db},local};}
 const a=makeNode('https://papa.alpha.workers.dev','a'.repeat(32)), b=makeNode('https://vova.beta.workers.dev','b'.repeat(32)), c=makeNode('https://third.gamma.workers.dev','c'.repeat(32));
 const nodes=new Map([a,b,c].map(n=>[n.origin,n]));let offline=false;
