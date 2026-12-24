@@ -200,7 +200,7 @@ test('contacts group legacy duplicate peer addresses without touching chat IDs, 
  assert.equal(list.length,4);assert.equal(old.e2ee_secure,1);
 });
 
-test('grouped settings preserve every existing action and show theme/version without exposing secrets',async()=>{
+test('grouped settings open even on style refresh failure and preserve every action without exposing secrets',async()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const start=app.indexOf('function settingsIcon('),end=app.indexOf("$('profile-button').onclick=showProfile;",start);
  assert.ok(start>=0&&end>start);
@@ -210,12 +210,12 @@ test('grouped settings preserve every existing action and show theme/version wit
  const btn=(text,fn,cls)=>({...node('button',text,cls),onclick:fn});
  const modal=(title,...children)=>{screen={title,children};};
  const fn=new Function('document','node','btn','modal','getTheme','$','showProfile','showAgentList','showNotifications','showThemeSettings','showAbout','checkUpdates','linkBox','location','key','CLIENT_VERSION','ensureCurrentStyles',app.slice(start,end)+'\nreturn showSettings;');
- const show=fn(document,node,btn,modal,()=> 'dark',()=>({classList:{contains:()=>true}}),()=>action='profile',()=>action='ai',()=>action='notifications',()=>action='theme',()=>action='about',()=>action='update',()=>[node('p','private')],{origin:'https://example'},'test-secret','1.8.6',async()=>true);
+ const show=fn(document,node,btn,modal,()=> 'dark',()=>({classList:{contains:()=>true}}),()=>action='profile',()=>action='ai',()=>action='notifications',()=>action='theme',()=>action='about',()=>action='update',()=>[node('p','private')],{origin:'https://example'},'test-secret','1.8.7',async()=>false);
  await show();assert.equal(screen.title,'Настройки');assert.deepEqual(screen.children.slice(0,5).map(g=>g.children.length),[1,3,2,2,1]);
  const rows=screen.children.slice(0,5).flatMap(g=>g.children);
  assert.deepEqual(rows.map(r=>r.children[1].text),['Мой профиль','Мои ИИ','Моя личная ссылка','На главный экран','Уведомления','Оформление','Как это работает','Проверить обновления','Выйти']);
  assert.equal(rows[5].children[2].text,'Тёмная');assert.equal(rows[7].children[2].text,'Есть новое');
- assert.equal(screen.children[5].text,'Связь · 1.8.6');
+ assert.equal(screen.children[5].text,'Связь · 1.8.7');
  assert.ok(rows.every(r=>r.children[0].children[0].tag==='svg'));
  assert.ok(!JSON.stringify(screen).includes('test-secret'));
  for(const [index,name] of [[0,'profile'],[1,'ai'],[4,'notifications'],[5,'theme'],[6,'about'],[7,'update']]){await rows[index].onclick();assert.equal(action,name);}
@@ -224,14 +224,14 @@ test('grouped settings preserve every existing action and show theme/version wit
 
 test('stylesheet mismatch reloads a versioned asset, removes stale CSS only after version matches, and coalesces retries',async()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const start=app.indexOf('let matchingStyleLoad='),end=app.indexOf('void ensureCurrentStyles();',start);
- let version='1.8.5',added=[],oldRemoved=0;
+ const start=app.indexOf('let matchingStyleLoad='),end=app.indexOf('void ensureCurrentStyles().catch',start);
+ let version='svyaz-1-8-6',added=[],oldRemoved=0;
  const old={href:'https://own.test/style.css?v=1.8.5',remove(){oldRemoved++;}};
  const doc={documentElement:{},querySelectorAll:()=>[old],createElement:()=>({remove(){this.removed=true;}}),head:{append(link){added.push(link);}}};
  const getComputedStyle=()=>({getPropertyValue:()=>version});
- const client=new Function('document','getComputedStyle','location','CLIENT_VERSION','requestAnimationFrame',app.slice(start,end)+'\nreturn {hasMatchingStyles,ensureCurrentStyles};')(doc,getComputedStyle,{href:'https://own.test/'},'1.8.6',fn=>fn());
+ const client=new Function('document','getComputedStyle','location','CLIENT_VERSION','requestAnimationFrame',app.slice(start,end)+'\nreturn {hasMatchingStyles,ensureCurrentStyles};')(doc,getComputedStyle,{href:'https://own.test/'},'1.8.7',fn=>fn());
  assert.equal(client.hasMatchingStyles(),false);
  const a=client.ensureCurrentStyles(),b=client.ensureCurrentStyles();assert.equal(a,b);assert.equal(added.length,1);
- assert.match(added[0].href,/v=1\.8\.6&refresh=/);added[0].onload();assert.equal(await a,false);assert.equal(oldRemoved,0);assert.equal(added[0].removed,true);
- const c=client.ensureCurrentStyles();version='1.8.6';added[1].onload();assert.equal(await c,true);assert.equal(oldRemoved,1);assert.equal(await client.ensureCurrentStyles(),true);assert.equal(added.length,2);
+ assert.match(added[0].href,/v=1\.8\.7&refresh=/);added[0].onload();assert.equal(await a,false);assert.equal(oldRemoved,0);assert.equal(added[0].removed,true);
+ const c=client.ensureCurrentStyles();version='svyaz-1-8-7';added[1].onload();assert.equal(await c,true);assert.equal(oldRemoved,1);assert.equal(await client.ensureCurrentStyles(),true);assert.equal(added.length,2);
 });
