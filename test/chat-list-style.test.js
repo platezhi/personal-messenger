@@ -10,7 +10,7 @@ test('both home lists use one visually contiguous rounded group without exterior
  assert.doesNotMatch(block,/border-(?:inline|top|bottom):1px solid/);
  assert.match(block,/\.contact:first-child\{[^}]*border-top-left-radius:20px;[^}]*border-top-right-radius:20px/);
  assert.match(block,/\.contact:last-child\{[^}]*border-bottom-left-radius:20px;[^}]*border-bottom-right-radius:20px/);
- assert.match(block,/\.contact\+\.contact::before\{[^}]*height:1px;[^}]*background:var\(--line\);pointer-events:none/);
+ assert.match(block,/\.contact\+\.contact::before\{[^}]*height:1px;inset-inline:0;[^}]*background:var\(--line\);pointer-events:none/);
  assert.match(block,/\.contact.selected\{background:var\(--selected\)/);
  assert.match(block,/\.contact-main:focus-visible\{outline:2px solid var\(--link\)/);
  assert.ok(block.split('\n').filter(l=>l.trim().startsWith('#sidebar')).every(l=>l.includes('#sidebar #contacts')));
