@@ -302,7 +302,47 @@ async function pollCalls(){
 function resetCalls(){if(currentCall)void endCall(currentCall,true);callUsageByContact={};callUsageMonth='';callUsageChecked=0;seenCallEvents.clear();}
 setInterval(pollCalls,4000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pollCalls();});window.addEventListener('pagehide',()=>{if(currentCall)void endCall(currentCall,true);});
 
-async function login(value){if(key!==value){resetCalls();clearChatCache();clearAddressSession();}key=value;try{const d=await api('state');localStorage.setItem('svyaz-key',key);me=d.name||'';contacts=d.contacts;storageByChat={};storageCheckedAt=0;void refreshStorage(true);lastUnread=null;updateUnread();void initPush();if(!me){show('setup');return;}show('app');setHomeSection('chats');setMyProfile(d);renderContacts();status(true);void prefetchChats();if(!active&&contacts.filter(c=>c.peer).length===1)select(contacts.find(c=>c.peer),false);await refresh();void pollUpdate(true);if(sessionStorage.getItem(pendingKey))await acceptPending();}catch(e){key='';localStorage.removeItem('svyaz-key');show('login');$('login-error').textContent=e.message;}}
+
+// WebAuthn passkeys: OWNER_KEY is needed only for registration and recovery.
+const passkeyB64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+const passkeyEnc=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,'');
+async function passkeyRequest(path,data){
+ const res=await fetch('/api/passkey/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify(data),cache:'no-store'});
+ const json=await res.json();if(!res.ok)throw Error(json.error||'Ошибка Face ID');return json;
+}
+function passkeyResponse(c){
+ return {id:c.id,rawId:passkeyEnc(c.rawId),type:c.type,authenticatorAttachment:c.authenticatorAttachment||undefined,
+  response:c.response.attestationObject?{clientDataJSON:passkeyEnc(c.response.clientDataJSON),attestationObject:passkeyEnc(c.response.attestationObject),transports:c.response.getTransports?.()||[]}
+  :{clientDataJSON:passkeyEnc(c.response.clientDataJSON),authenticatorData:passkeyEnc(c.response.authenticatorData),signature:passkeyEnc(c.response.signature),userHandle:c.response.userHandle?passkeyEnc(c.response.userHandle):null},
+  clientExtensionResults:c.getClientExtensionResults()};
+}
+async function enablePasskey(){
+ if(!window.PublicKeyCredential)throw Error('На устройстве нет поддержки Passkeys');
+ const opts=await passkeyRequest('register-options',{});
+ const credential=await navigator.credentials.create({publicKey:{...opts,challenge:passkeyB64(opts.challenge),user:{...opts.user,id:passkeyB64(opts.user.id)},excludeCredentials:(opts.excludeCredentials||[]).map(x=>({...x,id:passkeyB64(x.id)}))}});
+ if(!credential)throw Error('Регистрация отменена');
+ await passkeyRequest('register-verify',{challenge:opts.challenge,response:passkeyResponse(credential)});
+ toast('Вход с Face ID подключён');
+}
+async function signInPasskey(){
+ if(!window.PublicKeyCredential)throw Error('На устройстве нет поддержки Passkeys');
+ const opts=await passkeyRequest('login-options',{});
+ const credential=await navigator.credentials.get({publicKey:{...opts,challenge:passkeyB64(opts.challenge),allowCredentials:(opts.allowCredentials||[]).map(x=>({...x,id:passkeyB64(x.id)}))}});
+ if(!credential)throw Error('Вход отменён');
+ const result=await passkeyRequest('login-verify',{challenge:opts.challenge,response:passkeyResponse(credential)});
+ sessionStorage.setItem('svyaz-passkey-session',result.token);
+ await login(result.token);
+}
+function mountPasskeyButton(){
+ const loginButton=document.createElement('button');loginButton.type='button';loginButton.className='secondary';loginButton.textContent='Войти с Face ID';loginButton.onclick=()=>signInPasskey().catch(e=>$('login-error').textContent=e.message);
+ $('login-form').append(loginButton);
+}
+mountPasskeyButton();
+const enableFaceIdButton=document.createElement('button');enableFaceIdButton.type='button';enableFaceIdButton.className='secondary';enableFaceIdButton.textContent='Включить Face ID';enableFaceIdButton.onclick=()=>enablePasskey().catch(e=>toast(e.message));
+$('profile-button').addEventListener('click',()=>{if(key&&key!==sessionStorage.getItem('svyaz-passkey-session'))setTimeout(()=>{if($('modal').open)$('modal-body').append(enableFaceIdButton);},0);});
+
+
+async function login(value){if(key!==value){resetCalls();clearChatCache();clearAddressSession();}key=value;try{const d=await api('state');if(sessionStorage.getItem('svyaz-passkey-session')===key)localStorage.removeItem('svyaz-key');else localStorage.setItem('svyaz-key',key);me=d.name||'';contacts=d.contacts;storageByChat={};storageCheckedAt=0;void refreshStorage(true);lastUnread=null;updateUnread();void initPush();if(!me){show('setup');return;}show('app');setHomeSection('chats');setMyProfile(d);renderContacts();status(true);void prefetchChats();if(!active&&contacts.filter(c=>c.peer).length===1)select(contacts.find(c=>c.peer),false);await refresh();void pollUpdate(true);if(sessionStorage.getItem(pendingKey))await acceptPending();}catch(e){key='';localStorage.removeItem('svyaz-key');show('login');$('login-error').textContent=e.message;}}
 $('login-form').onsubmit=e=>{e.preventDefault();$('login-error').textContent='';login($('key').value.trim());};$('setup-form').onsubmit=async e=>{e.preventDefault();try{await api('profile',{name:$('name').value});await login(key);}catch(e){$('setup-error').textContent=e.message;}};
 function setHomeSection(section){
  homeSection=section==='contacts'?'contacts':'chats';
