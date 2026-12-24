@@ -292,12 +292,17 @@ test('app and invitation inherit an explicit Cyrillic-capable sans-serif without
  const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8'),html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
  const root=css.match(/html,body\{[^}]*font-family:([^;}]+)/);
  assert.ok(root);
- assert.deepEqual(root[1].split(',').map(x=>x.trim().replace(/^"|"$/g,'')),['Roboto','Noto Sans','Helvetica Neue','Arial','Segoe UI','Liberation Sans','sans-serif']);
+ assert.deepEqual(root[1].split(',').map(x=>x.trim().replace(/^"|"$/g,'')),['Svyaz Sans','Roboto','Noto Sans','Helvetica Neue','Arial','Segoe UI','Liberation Sans','sans-serif']);
  assert.match(css,/button,input,textarea,select,optgroup,option\{font:inherit\}/);
  assert.doesNotMatch(css,/font-family:\s*(?:system-ui|serif)\b/);
- // Keep intentionally monospace key-verification codes; no external font or forced text scaling.
+ // Keep intentionally monospace key-verification codes; bundled licensed fonts, no forced scaling.
  assert.match(css,/\.e2ee-code\{font:600 16px\/1\.5 monospace/);
- assert.doesNotMatch(css,/@font-face|@import|text-size-adjust\s*:|\bzoom\s*:/);
+ assert.doesNotMatch(css,/@import|text-size-adjust\s*:|\bzoom\s*:/);
+ const faces=[...css.matchAll(/@font-face\{font-family:"Svyaz Sans";src:url\(data:font\/woff;base64,([A-Za-z0-9+/=]+)\)[^}]*font-weight:(400|700);/g)];
+ assert.deepEqual(faces.map(f=>f[2]),['400','700']);
+ for(const f of faces){const font=Buffer.from(f[1],'base64');assert.equal(font.subarray(0,4).toString(),'wOFF');assert.ok(font.length>20000&&font.length<200000);}
+ assert.match(css,/SIL OPEN FONT LICENSE Version 1.1/);
+ assert.match(readFileSync(new URL('../src/worker.js',import.meta.url),'utf8'),/font-src 'self' data:/);
  const viewport=html.match(/name="viewport"[^>]+/)[0];
  assert.doesNotMatch(viewport,/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:[,"]|$)/i);
 });
