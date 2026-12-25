@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=6';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.123-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.125-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -2215,7 +2215,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.123';
+const CLIENT_VERSION='1.9.125';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -4110,7 +4110,7 @@ async function groupsMvpView(group,after=null){
    if(!groupsMvpDraft||groupsMvpDraft.group!==group||groupsMvpDraft.text!==text)groupsMvpDraft={group,text,id:id(),aiDirect:null};
    const sent=groupsMvpDraft;await groupsMvpCall('event',{group,clientId:sent.id,kind:'message',body:{text},target:null},epoch,screen);if(groupsMvpDraft===sent)groupsMvpDraft=null;if(groupsMvpOpen())await groupsMvpView(group);
   },'group-chat-send');
-  send.setAttribute('aria-label',uiText('Отправить'));send.textContent='↑';send.title=uiText('Отправить');compose.onsubmit=e=>{e.preventDefault();if(!send.disabled)void send.onclick();};
+  send.setAttribute('aria-label',uiText('Отправить'));send.textContent='↑';send.title=uiText('Отправить');aiChatUseIcon(send,'#composer .send svg');compose.onsubmit=e=>{e.preventDefault();if(!send.disabled)void send.onclick();};
   const resize=()=>{if(message.style){message.style.height='auto';message.style.height=Math.min(120,Math.max(46,message.scrollHeight||46))+'px';}};
   message.oninput=()=>{
    if(message.value.trimStart().startsWith('@'))draftHuman=false;

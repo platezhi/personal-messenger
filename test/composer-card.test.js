@@ -41,3 +41,11 @@ test('safe area and keyboard, desktop dock, focus-visible and forced colors are 
  assert.doesNotMatch(block,/overflow:hidden|height:100dvh|transform:/);
  assert.match(app,/function resizeComposerInput\(/);assert.match(app,/function resizeAiChatField\(/);
 });
+
+test('ordinary, AI and group send use one existing SVG arrow at the same size, weight and accessible label',()=>{
+ assert.match(html,/<button class="send" aria-label="Отправить"><svg width="23" height="23"[^>]+aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/);
+ assert.equal((app.match(/aiChatUseIcon\(send,'#composer \.send svg'\)/g)||[]).length,2);
+ assert.match(css,/#modal \.group-chat-compose>\.group-chat-send svg\{stroke-width:2;filter:none;opacity:1\}/);
+ assert.match(css,/#composer:not\(\.recording\)>\.send svg,#modal \.ai-chat-compose>\.ai-chat-send svg,#modal \.group-chat-compose>\.group-chat-send svg\{display:block;flex:none;width:23px;height:23px\}/);
+ assert.match(app,/send.setAttribute\('aria-label',uiText\('Отправить'\)\);send.textContent='↑';send.title=uiText\('Отправить'\);aiChatUseIcon\(send,'#composer \.send svg'\);compose.onsubmit/);
+});

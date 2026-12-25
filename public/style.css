@@ -482,7 +482,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-123;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-125;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -1115,7 +1115,9 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 }
 #composer:not(.recording)>:is(#attach-media,.send,#record-mode,#voice-record) svg,
 #composer.recording :is(#record-pause,#record-send,#record-delete) svg,
-#modal .ai-chat-compose>:is(.ai-chat-attach,.ai-chat-send) svg{stroke-width:2;filter:none;opacity:1}
+#modal .ai-chat-compose>:is(.ai-chat-attach,.ai-chat-send) svg,
+#modal .group-chat-compose>.group-chat-send svg{stroke-width:2;filter:none;opacity:1}
+#composer:not(.recording)>.send svg,#modal .ai-chat-compose>.ai-chat-send svg,#modal .group-chat-compose>.group-chat-send svg{display:block;flex:none;width:23px;height:23px}
 #composer :is(#record-mode,#voice-record,#record-pause,#record-send,#record-delete) svg>g[filter]{filter:none}
 #modal .ai-chat-compose>.ai-chat-plus,#modal .group-chat-compose>.group-chat-send{font-weight:650;text-shadow:none}
 #composer:not(.recording)>:is(#attach-media,.send,#record-mode,#voice-record):disabled,
