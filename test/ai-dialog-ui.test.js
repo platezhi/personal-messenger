@@ -290,9 +290,9 @@ test('private AI composer clones the existing ordinary-chat SVGs and keeps acces
  const f=fixture(true,'en',false,true,{attachmentAnalysis:true});
  const selectors=[];f.ctx.document={querySelector(selector){selectors.push(selector);return {cloneNode(deep){assert.equal(deep,true);return element('svg','',selector);}};}};
  await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'];
- const send=find(body,e=>e.attrs['aria-label']==='Send'),attach=find(body,e=>e.attrs['aria-label']==='Choose attachment to analyze');
- assert.ok(send&&attach);assert.equal(send.textContent,'');assert.equal(attach.textContent,'');
- assert.equal(send.children[0].className,'#composer .send svg');assert.equal(attach.children[0].className,'#attach-media svg');assert.deepEqual(selectors,['#composer .send svg','#attach-media svg']);
+ const send=find(body,e=>e.attrs['aria-label']==='Send'),attach=find(body,e=>e.attrs['aria-label']==='Choose attachment to analyze'),plus=find(body,e=>e.attrs['aria-label']==='Create file');
+ assert.ok(send&&attach&&plus);assert.equal(send.textContent,'');assert.equal(attach.textContent,'');assert.equal(plus.textContent,'');assert.equal(plus.children[0].className,'#new-compose svg');
+ assert.equal(send.children[0].className,'#composer .send svg');assert.equal(attach.children[0].className,'#attach-media svg');assert.deepEqual(selectors,['#new-compose svg','#composer .send svg','#attach-media svg']);
 });
 
 

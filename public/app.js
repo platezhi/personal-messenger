@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=6';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.125-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.127-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -1771,7 +1771,7 @@ async function showAiDialog(p,before=null){
  const refreshButton=btn(uiText('Обновить историю'),()=>loadLatest(false),'ai-chat-refresh');refreshButton.setAttribute('aria-label',uiText('Обновить историю'));refreshButton.hidden=true;notice.append(refreshButton);toolbar.append(live);
  const field=node('textarea',undefined,'ai-chat-field');field.rows=1;field.maxLength=3000;field.placeholder=uiText('Сообщение…');field.setAttribute('aria-label',uiText('Сообщение для ')+info.name);field.value=aiDialogDrafts.get(p)?.text||'';
  const footer=node('div',undefined,'ai-chat-footer'),compose=node('form',undefined,'ai-chat-compose'),formatMenu=node('div',undefined,'ai-chat-format-menu');formatMenu.hidden=true;
- const plus=btn('+',()=>{formatMenu.hidden=!formatMenu.hidden;plus.setAttribute('aria-expanded',String(!formatMenu.hidden));},'ai-chat-icon ai-chat-plus');plus.setAttribute('aria-label',uiText('Создать файл'));plus.setAttribute('aria-expanded','false');plus.hidden=true;
+ const plus=btn('+',()=>{formatMenu.hidden=!formatMenu.hidden;plus.setAttribute('aria-expanded',String(!formatMenu.hidden));},'ai-chat-icon ai-chat-plus');plus.setAttribute('aria-label',uiText('Создать файл'));plus.setAttribute('aria-expanded','false');plus.hidden=true;aiChatUseIcon(plus,'#new-compose svg');
  const send=node('button','↑','ai-chat-send');send.type='button';send.onclick=()=>sendQuestion();send.setAttribute('aria-label',uiText('Отправить'));send.title=uiText('Отправить');send.disabled=true;field.disabled=true;aiChatUseIcon(send,'#composer .send svg');
  const setup=btn(uiText('Настроить API-ключ'),()=>showAgentConfig(p),'ai-chat-setup');setup.hidden=true;
  const attachmentInput=node('input');attachmentInput.type='file';attachmentInput.hidden=true;
@@ -2215,7 +2215,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.125';
+const CLIENT_VERSION='1.9.127';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
