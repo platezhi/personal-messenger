@@ -59,3 +59,10 @@ test('real markup and style keep independent recording/attachment controls; all 
  assert.match(app,/if\(active===contact&&\$\('message'\)\.value\.trim\(\)===text\)setComposerText\(''\)/);
  assert.equal((app.match(/\$\('message'\)\.value=/g)||[]).length,1);
 });
+
+test('composer focus keeps one neutral border on touch and preserves keyboard focus affordances',()=>{
+ assert.match(css,/#composer #message:focus,#composer #message:focus-visible\{outline:none;box-shadow:none\}/);
+ assert.match(css,/@media\(hover:hover\) and \(pointer:fine\)\{#composer #message:focus-visible\{border-color:var\(--link\)\}\}/);
+ assert.match(css,/@media\(forced-colors:active\)\{#composer #message:focus-visible\{outline:2px solid Highlight/);
+ assert.match(css,/button:focus-visible,input:focus-visible,textarea:focus-visible/);
+});
