@@ -482,7 +482,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-117;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-119;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -1280,8 +1280,12 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 .channel-feed-compose textarea{flex:1;min-width:0;max-height:120px;font-size:16px}
 .channel-feed-compose button{flex:none;max-width:44%;min-height:44px;padding:8px;white-space:normal}
 @media(max-width:680px){#modal.detail-sheet:has(.channel-chat-screen)[open]{position:fixed;inset:var(--app-vtop,0px) 0 auto;margin:0;width:100%;height:var(--app-vh,100dvh);max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}}
+/* Ready empty channel folder: one central icon, a separate real button. */
+.channel-empty-wrap{min-height:100%;display:grid;place-items:center;padding:16px;box-sizing:border-box}
+#sidebar .channel-empty-create{width:44px;height:44px;min-width:44px;min-height:44px;flex:none;border-radius:50%;padding:0}
 /* Approved clay accents: existing controls only, no dimensions or layout changes. */
 :is(#notification-button,#update-button,#settings,#new-compose,#back),
+.chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu),#sidebar .channel-empty-create,#e2ee-toggle.verified,.chat-search-open .chat-head #chat-search-toggle,
 #modal.detail-sheet:is(.settings-screen,.attachment-sheet,.photo-gallery,.group-chat-modal,:has(.ai-chat-screen)) #close,
 #modal.detail-sheet #close{
  color:#fff;background:radial-gradient(circle at 30% 22%,#388bd6 0%,#3384d6 48%,#2566b3 100%);
@@ -1292,13 +1296,15 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
  border-color:transparent;box-shadow:0 2px 5px #40151b30;
 }
 :is(#notification-button,#update-button,#settings,#new-compose,#back) svg,
+.chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu) svg,#sidebar .channel-empty-create svg,
 #modal.detail-sheet:is(.settings-screen,.attachment-sheet,.photo-gallery,.group-chat-modal,:has(.ai-chat-screen)) #close svg,
 #modal.detail-sheet #close svg{stroke-width:2.65;filter:drop-shadow(0 1px 1px #173b6e55)}
 #notification-button svg path:first-child{fill:#fff}
-#settings svg circle{fill:#fff;r:1.65px}
-:is(#notification-button,#update-button,#settings,#new-compose,#back):hover,#modal.detail-sheet #close:hover{filter:brightness(1.06)}
-:is(#notification-button,#update-button,#settings,#new-compose,#back):focus-visible,#modal.detail-sheet #close:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+#settings svg circle,#chat-menu svg circle{fill:#fff;r:1.65px}
+:is(#notification-button,#update-button,#settings,#new-compose,#back):hover,.chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu):hover,#sidebar .channel-empty-create:hover,#modal.detail-sheet #close:hover{filter:brightness(1.06)}
+:is(#notification-button,#update-button,#settings,#new-compose,#back):focus-visible,.chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu):focus-visible,#sidebar .channel-empty-create:focus-visible,#modal.detail-sheet #close:focus-visible{outline:2px solid var(--link);outline-offset:2px}
 :root[data-theme="dark"] :is(#notification-button,#update-button,#settings,#new-compose,#back),
+:root[data-theme="dark"] .chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu),:root[data-theme="dark"] #sidebar .channel-empty-create,
 :root[data-theme="dark"] #modal.detail-sheet #close{box-shadow:0 2px 5px #0005}
 
 /* Pointer-origin focus rings are suppressed for interactive buttons/rows throughout
@@ -1372,9 +1378,9 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
  .ai-chat-header-avatar[data-ai-default-provider="gemini"]:not([data-local-ai-logo-present="true"])::before{content:none}
 }
 @media(forced-colors:active){
- :is(#notification-button,#update-button,#settings,#new-compose,#back),#modal.detail-sheet #close{background:ButtonFace;color:ButtonText;border-color:ButtonText;box-shadow:none;filter:none}
- :is(#notification-button,#update-button,#settings,#new-compose,#back) svg,#modal.detail-sheet #close svg{filter:none}
- #settings svg circle,#notification-button svg path:first-child{fill:ButtonText}
+ :is(#notification-button,#update-button,#settings,#new-compose,#back),.chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu),#sidebar .channel-empty-create,#e2ee-toggle.verified,.chat-search-open .chat-head #chat-search-toggle,:root[data-theme="dark"] #sidebar .channel-empty-create,:root[data-theme="dark"] .chat-search-open .chat-head #chat-search-toggle,#modal.detail-sheet #close{background:ButtonFace;color:ButtonText;border-color:ButtonText;box-shadow:none;filter:none}
+ :is(#notification-button,#update-button,#settings,#new-compose,#back) svg,.chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu) svg,#sidebar .channel-empty-create svg,#modal.detail-sheet #close svg{filter:none}
+ #settings svg circle,#chat-menu svg circle,#notification-button svg path:first-child{fill:ButtonText}
  .avatar[data-clay-tone]:not(.ai-avatar):not(:has(>img)){background:Canvas;color:CanvasText;box-shadow:none;text-shadow:none}
  .ai-avatar[data-ai-default-provider]:not([data-local-ai-logo-present="true"]),:root[data-theme="dark"] .ai-avatar[data-ai-default-provider]:not([data-local-ai-logo-present="true"]){color:CanvasText;background:Canvas;box-shadow:none}
  .ai-avatar[data-ai-default-provider="grok"][data-ai-default-ready="true"]:not([data-local-ai-logo-present="true"]),:root[data-theme="dark"] .ai-avatar[data-ai-default-provider="grok"][data-ai-default-ready="true"]:not([data-local-ai-logo-present="true"]){color:CanvasText;background:Canvas;box-shadow:none}
@@ -1459,19 +1465,19 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 .chat-call-actions button+button::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:2px;background:linear-gradient(90deg,#73809133,#ffffff88);pointer-events:none}
 .chat-call-actions button:hover,.chat-call-actions button:active{background:transparent}
 .chat-call-actions svg{width:22px;height:22px}
-.chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu){border:0;min-width:44px;min-height:44px;width:44px;height:44px;flex-basis:44px;border-radius:50%;background:radial-gradient(circle at 28% 23%,#e2f4ff,#b9dbf8 55%,#8abfe9);color:#245984;box-shadow:inset 0 1px 2px #fff8,0 2px 4px #264f7926}
-#e2ee-toggle.verified,.chat-search-open .chat-head #chat-search-toggle{background:var(--deep-disc);color:var(--link)}
-:root[data-theme="dark"] .chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu){background:radial-gradient(circle at 30% 25%,#45759a,#234e75 65%,#173a5a);color:#e4f2ff}
+.chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu){border:1px solid transparent;min-width:44px;min-height:44px;width:44px;height:44px;flex-basis:44px;border-radius:50%}
+.chat-search-open .chat-head #chat-search-toggle{box-shadow:inset 0 2px 3px #17487955,0 2px 5px #152b4030}
+:root[data-theme="dark"] .chat-search-open .chat-head #chat-search-toggle{box-shadow:inset 0 2px 3px #102c4e66,0 2px 5px #0005}
 :is(.chat-call-actions button,#record-mode,#voice-record,#record-pause,.photo-gallery-action,.deep-info-action,.ai-contact-add,#clear-search,#chat-search-close,.attachment-send):focus-visible{outline:2px solid var(--link);outline-offset:2px}
 @media(max-width:350px){#composer{gap:3px}#composer #message{padding-inline:8px}.chat-head{gap:3px}.chat-head .peer-profile{min-width:0}.chat-head #back{width:44px;min-width:44px;flex-basis:44px}}
 @media(forced-colors:active){
  .contact-connected-dot{background:Highlight;outline:1px solid CanvasText;box-shadow:none}
- .chat-call-actions,.chat-call-actions button,.chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu),:root[data-theme="dark"] .chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu),#composer:not(.recording)>:is(#record-mode,#voice-record),:is(#record-pause,.photo-gallery-action,.deep-info-action,.ai-contact-add,#clear-search,#chat-search-close,.attachment-send){background:ButtonFace;color:ButtonText;box-shadow:none;outline:1px solid ButtonText}
+ .chat-call-actions,.chat-call-actions button,.chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu),:root[data-theme="dark"] .chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu),.chat-search-open .chat-head #chat-search-toggle,:root[data-theme="dark"] .chat-search-open .chat-head #chat-search-toggle,#composer:not(.recording)>:is(#record-mode,#voice-record),:is(#record-pause,.photo-gallery-action,.deep-info-action,.ai-contact-add,#clear-search,#chat-search-close,.attachment-send){background:ButtonFace;color:ButtonText;box-shadow:none;outline:1px solid ButtonText}
 }
 
 /* SourceAlpha interior filter for actual call, record, media and search glyphs. */
-:is(.chat-call-actions,#record-mode,#voice-record,#record-pause,.photo-gallery-action,#chat-search-toggle,#chat-menu,#clear-search,#chat-search-close) svg{stroke-width:2.45}
-:root[data-theme="dark"] :is(.chat-call-actions,#record-mode,#voice-record,#record-pause,.photo-gallery-action,#chat-search-toggle,#chat-menu,#clear-search,#chat-search-close) .profile-recess-lip{flood-opacity:.25}
+:is(.chat-call-actions,#record-mode,#voice-record,#record-pause,.photo-gallery-action,#clear-search,#chat-search-close) svg{stroke-width:2.45}
+:root[data-theme="dark"] :is(.chat-call-actions,#record-mode,#voice-record,#record-pause,.photo-gallery-action,#clear-search,#chat-search-close) .profile-recess-lip{flood-opacity:.25}
 .gpt-inline-thumb button{min-height:44px;min-width:44px;display:grid;place-items:center;background:var(--deep-disc);color:var(--deep-ink);box-shadow:var(--deep-shadow);border:0}
 @media(forced-colors:none){
  :root[data-composer-clay-ready="true"] :is(#record-send,.attachment-sheet-actions .attachment-send){
@@ -1480,7 +1486,7 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
  :root[data-composer-clay-ready="true"] :is(#record-send,.attachment-sheet-actions .attachment-send) :is(svg,.attachment-send-arrow){opacity:0}
  :root[data-composer-clay-ready="true"] :is(#record-send,.attachment-sheet-actions .attachment-send):disabled{opacity:.65;box-shadow:none}
 }
-@media(forced-colors:active){:is(.chat-call-actions,#record-mode,#voice-record,#record-pause,.photo-gallery-action,#chat-search-toggle,#chat-menu,#clear-search,#chat-search-close) svg>g[filter]{filter:none}}
+@media(forced-colors:active){:is(.chat-call-actions,#record-mode,#voice-record,#record-pause,.photo-gallery-action,#clear-search,#chat-search-close) svg>g[filter]{filter:none}}
 
 #modal .group-chat-compose{padding-inline:max(14px,env(safe-area-inset-left,0px)) max(14px,env(safe-area-inset-right,0px))}
 #modal .ai-chat-footer{padding-inline:max(14px,env(safe-area-inset-left,0px)) max(14px,env(safe-area-inset-right,0px))}
