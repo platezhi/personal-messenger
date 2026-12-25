@@ -144,3 +144,14 @@ test('P1 E2EE migration preserves old secure latch and history but requires conf
  assert.equal((await request(a,'/api/send',{contact,id:id(32),text:'no downgrade'})).status,409);
  const list=await incoming(a,contact);assert.equal(list.length,1);assert.equal(await client.decryptE2ee(contact,list[0],ra),'secret 31');
 });
+
+test('ordinary and mutually verified E2EE Unicode emoji are preserved end to end, including ZWJ and modifiers',async t=>{
+ const {a,b,contact,ra,rb}=await pair(t);
+ const text='👩🏽‍💻 🧑🏻‍🚀 🏳️‍🌈 ❤️ 🇷🇺 😄 👨‍👩‍👦';
+ assert.equal((await send(a,contact,200,text)).delivered,true);
+ assert.equal((await incoming(b,contact)).find(m=>m.id===id(200)).body,text);
+ await confirm(a,contact,ra,rb);await confirm(b,contact,rb,ra);
+ const cipher=await client.encryptE2ee(contact,id(201),text,ra,rb.publicKey);
+ assert.equal((await send(a,contact,201,cipher)).delivered,true);
+ const remote=(await incoming(b,contact)).find(m=>m.id===id(201));assert.equal(await client.decryptE2ee(contact,remote,rb),text);
+});

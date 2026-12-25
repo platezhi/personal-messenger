@@ -683,7 +683,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.20';
+const CLIENT_VERSION='1.9.22';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -897,6 +897,17 @@ async function sendMediaFile(file,contact,progress,messageId=id(),{signal,previe
  }finally{mediaUploadBusy=false;refreshMediaDraftControls();} // Never cancel staging on transient errors or uncertain finalization.
 }
 function mediaPreviewElement(blob,mime){if(!mediaInline.has(mime))return null;const url=mediaObjectUrl(new Blob([blob],{type:mime}));let el;if(mime.startsWith('image/')){el=node('img',undefined,'media-preview');el.alt='Фото';el.src=url;}else if(mime.startsWith('audio/')){el=node('audio',undefined,'media-preview');el.controls=true;el.preload='metadata';el.src=url;}else if(mime.startsWith('video/')){el=node('video',undefined,'media-preview');el.controls=true;el.playsInline=true;el.preload='metadata';el.src=url;}return el||null;}
+// A pasted HEIF/HEIC image is converted to a checked JPEG on explicit Send.
+// Do not interpret an arbitrary ISO BMFF file as a photo based on its filename.
+function heifPhotoBytes(data){
+ const b=data instanceof Uint8Array?data:new Uint8Array(data),ascii=(off,len)=>String.fromCharCode(...b.subarray(off,off+len));
+ if(b.length<16||ascii(4,4)!=='ftyp')return false;
+ const size=new DataView(b.buffer,b.byteOffset,b.byteLength).getUint32(0);if(size<16)return false;
+ const brands=new Set(['heic','heix','hevc','hevx','heim','heis','hevm','hevs','mif1','msf1']);
+ const found=[ascii(8,4)];for(let i=16;i+4<=Math.min(size,b.length);i+=4)found.push(ascii(i,4));
+ return brands.has(found[0])&&!found.some(x=>['avif','avis'].includes(x));
+}
+const isPastedHeif=type=>type==='image/heic'||type==='image/heif';
 function stillPhotoEncoding(file){const type=String(file.type||'').toLowerCase().split(';')[0],name=String(file.name||'').toLowerCase(),generic=!type||type==='application/octet-stream';if(type==='image/png'||(generic&&name.endsWith('.png')))return 'image/png';if(type==='image/jpeg'||type==='image/heic'||type==='image/heif'||(generic&&/\.(jpeg|jpg|heic|heif)$/.test(name)))return 'image/jpeg';return null;}
 function canvasPhotoBlob(canvas,type,quality){return new Promise((resolve,reject)=>{if(typeof canvas.toBlob!=='function')return reject(Error('Этот браузер не поддерживает перекодирование фото'));try{canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Не удалось перекодировать фото')),type,quality);}catch(e){reject(e);}});}
 function waitMediaPreparation(promise,signal,deadline=Date.now()+20000,timeoutMessage='Не удалось подготовить файл вовремя. Попробуй ещё раз.'){
@@ -908,14 +919,15 @@ function waitMediaPreparation(promise,signal,deadline=Date.now()+20000,timeoutMe
   if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
  });
 }
-async function resizeMediaPhoto(file,signal){
+async function resizeMediaPhoto(file,signal,forcePhotoConversion=false){
  if(!file.size)throw Error('Файл пустой');
- if(file.size<=mediaMax)return {file,resized:false};
+ if(file.size<=mediaMax&&!forcePhotoConversion)return {file,resized:false};
+ if(forcePhotoConversion&&(!isPastedHeif(file.type)||!heifPhotoBytes(await waitMediaPreparation(file.slice(0,128).arrayBuffer(),signal))))throw Error('Не удалось распознать HEIC. Сохрани фото как JPG или PNG.');
  const type=stillPhotoEncoding(file);
  if(!type||file.size>photoSourceMax)throw Error('Файл слишком большой. Максимум 4 МБ.');
  const src=URL.createObjectURL(file),image=new Image(),canvas=document.createElement('canvas'),deadline=Date.now()+20000;
  try{
-  try{image.src=src;if(typeof image.decode!=='function')throw Error('Нет декодирования');await waitMediaPreparation(image.decode(),signal,deadline);}catch(e){if(e?.mediaTransfer)throw e;throw Error('Браузер не смог открыть фото. Выбери файл до 4 МБ.');}
+  try{image.src=src;if(typeof image.decode!=='function')throw Error('Нет декодирования');await waitMediaPreparation(image.decode(),signal,deadline);}catch(e){if(e?.mediaTransfer)throw e;throw Error(forcePhotoConversion?'Браузер не смог открыть HEIC. Сохрани фото как JPG или PNG и прикрепи снова.':'Браузер не смог открыть фото. Выбери файл до 4 МБ.');}
   const w=image.naturalWidth,h=image.naturalHeight;
   if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w<1||h<1||w*h>60_000_000)throw Error('Слишком большое разрешение фото. Выбери меньший файл.');
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Браузер не поддерживает изменение размера фото');
@@ -938,7 +950,7 @@ function setMediaDraftProgress(draft,text,error=false){draft.status=text;draft.s
 function refreshMediaDraftControls(){if(mediaDraftView)updateMediaDraftView(mediaDraftView.draft);}
 function updateMediaDraftView(draft){
  const v=activeMediaDraftView(draft);if(!v)return;
- const file=draft.file;v.fileName.textContent=safeMediaName(file.name);v.fileName.title=v.fileName.textContent;v.fileSize.textContent=mediaSize(file.size)+(draft.resized?' · уменьшено':!draft.prepared?' · будет уменьшено':'');
+ const file=draft.file;v.fileName.textContent=safeMediaName(file.name);v.fileName.title=v.fileName.textContent;v.fileSize.textContent=mediaSize(file.size)+(draft.forcePhotoConversion?(draft.prepared?' · JPG':' · преобразование в JPG'):draft.resized?' · уменьшено':!draft.prepared?' · будет уменьшено':'');
  const working=!!draft.attempt;v.send.disabled=working||!!draft.removing||!v.allowed||mediaUploadBusy;v.send.setAttribute('aria-label',draft.attempted||draft.error?'Повторить отправку':'Отправить вложение');v.send.title=draft.attempted||draft.error?'Повторить отправку':'Отправить вложение';
  v.remove.textContent=working?'Остановить':'Удалить';v.remove.setAttribute('aria-label',working?'Остановить попытку и сохранить черновик':'Удалить черновик');
  v.remove.disabled=!!draft.removing||(working?draft.attempt.controller.signal.aborted:mediaUploadBusy);
@@ -969,12 +981,14 @@ async function cancelMediaUploadDraft(draft){
 }
 async function refreshMediaDraftPreview(view){
  const draft=view.draft,file=draft.file,epoch=++view.previewEpoch;releaseMediaDraftPreview(view);view.slot.replaceChildren(node('small','Предпросмотр…','attachment-preview-note'));
- let mime;try{mime=mediaActualMime(file.type,await waitMediaPreparation(file.slice(0,128).arrayBuffer(),undefined,Date.now()+4000));}catch{mime='application/octet-stream';}
+ let mime,heif=false;try{const head=await waitMediaPreparation(file.slice(0,128).arrayBuffer(),undefined,Date.now()+4000);mime=mediaActualMime(file.type,head);heif=!!draft.forcePhotoConversion&&!draft.prepared&&heifPhotoBytes(head);}catch{mime='application/octet-stream';}
  if(activeMediaDraftView(draft)!==view||draft.file!==file||epoch!==view.previewEpoch||!view.allowed)return;
- const preview=mediaPreviewElement(file,mime);
- if(!preview){view.slot.replaceChildren(node('small',!draft.prepared?'Предпросмотр исходника недоступен. Фото будет уменьшено при отправке.':'Предпросмотр формата недоступен. Можно отправить как файл.','attachment-preview-note'));return;}
+ // Local HEIC preview only: never introduce raw HEIC into the wire/display MIME allowlist.
+ let preview=mediaPreviewElement(file,mime);
+ if(heif){preview=node('img',undefined,'media-preview');preview.alt='Фото HEIC';preview.src=mediaObjectUrl(file);}
+ if(!preview){view.slot.replaceChildren(node('small',draft.forcePhotoConversion&&!draft.prepared?'Предпросмотр HEIC недоступен. При отправке попробуем преобразовать в JPG.':!draft.prepared?'Предпросмотр исходника недоступен. Фото будет уменьшено при отправке.':'Предпросмотр формата недоступен. Можно отправить как файл.','attachment-preview-note'));return;}
  view.preview=preview;view.url=preview.src;preview.classList.add('attachment-preview-media');view.slot.replaceChildren(preview);
- preview.addEventListener('error',()=>{if(activeMediaDraftView(draft)!==view||view.preview!==preview)return;releaseMediaDraftPreview(view);view.slot.replaceChildren(node('small','Браузер не смог показать предпросмотр. Можно отправить файл.','attachment-preview-note'));},{once:true});
+ preview.addEventListener('error',()=>{if(activeMediaDraftView(draft)!==view||view.preview!==preview)return;releaseMediaDraftPreview(view);view.slot.replaceChildren(node('small',draft.forcePhotoConversion&&!draft.prepared?'Браузер не смог показать HEIC. Если преобразование не удастся, сохрани картинку как JPG или PNG.':'Браузер не смог показать предпросмотр. Можно отправить файл.','attachment-preview-note'));},{once:true});
 }
 async function attemptMediaUploadDraft(draft){
  const view=activeMediaDraftView(draft);if(!view?.allowed||draft.attempt||mediaUploadBusy||mediaUploadDrafts.get(draft.contact)!==draft)return;
@@ -984,7 +998,7 @@ async function attemptMediaUploadDraft(draft){
  try{
   // Expensive photo preparation starts only after Send. The preview remains on screen.
   if(!draft.prepared){
-   mediaUploadBusy=true;try{setMediaDraftProgress(draft,'Уменьшаем фото до 4 МБ…');await guard();const prepared=await resizeMediaPhoto(draft.file,controller.signal);await guard();Object.assign(draft,prepared,{prepared:true});renderMediaUploadDraft();const current=activeMediaDraftView(draft);if(current)void refreshMediaDraftPreview(current);updateMediaDraftView(draft);}
+   mediaUploadBusy=true;try{setMediaDraftProgress(draft,draft.forcePhotoConversion?'Преобразуем HEIC в JPG…':'Уменьшаем фото до 4 МБ…');await guard();const prepared=await resizeMediaPhoto(draft.file,controller.signal,draft.forcePhotoConversion);await guard();Object.assign(draft,prepared,{prepared:true});renderMediaUploadDraft();const current=activeMediaDraftView(draft);if(current)void refreshMediaDraftPreview(current);updateMediaDraftView(draft);}
    finally{mediaUploadBusy=false;refreshMediaDraftControls();}
   }
   await guard();draft.attempted=true;
@@ -1011,14 +1025,21 @@ async function openMediaUploadDraft(contact){
  catch(e){if(activeMediaDraftView(draft)===view){view.slot.replaceChildren(node('small',e.message,'attachment-preview-note'));warn.textContent='Отправка недоступна';setMediaDraftProgress(draft,'Черновик сохранён. Можно удалить или закрыть.',true);}return;}
  if(activeMediaDraftView(draft)!==view)return;view.allowed=true;updateMediaDraftView(draft);void refreshMediaDraftPreview(view);
 }
-async function showMediaPreview(file,contact){
+async function showMediaPreview(file,contact,{pastedImageType=''}={}){
  const sessionKey=key;await waitMediaPreparation(checkMediaAllowed(contact,sessionKey),undefined,Date.now()+5000,'Не удалось проверить защиту чата. Повтори позже.');
+ const forcePhotoConversion=isPastedHeif(pastedImageType);
+ if(pastedImageType){
+  if(!['image/png','image/jpeg','image/webp','image/gif','image/heic','image/heif'].includes(pastedImageType)||file.type!==pastedImageType||!file.size||file.size>photoSourceMax)throw Error('Не удалось получить картинку. Выбери JPG или PNG до 4 МБ.');
+  const head=await waitMediaPreparation(file.slice(0,128).arrayBuffer(),undefined,Date.now()+4000,'Не удалось прочитать картинку из буфера.');
+  if(key!==sessionKey||active!==contact)throw Error('Чат или сеанс изменился');
+  if(!(forcePhotoConversion?heifPhotoBytes(head):mediaActualMime(pastedImageType,head)===pastedImageType))throw Error('Не удалось распознать изображение. Сохрани картинку как JPG или PNG и прикрепи снова.');
+ }
  if(mediaUploadDrafts.has(contact)){await openMediaUploadDraft(contact);throw Error('Сначала отправь или удали предыдущий черновик');}
  if(mediaUploadBusy)throw Error('Дождись текущей попытки');
  if(mediaUploadDrafts.size>=4)throw Error('Сначала отправь или удали один из черновиков');
  if(!file.size)throw Error('Файл пустой');if(file.size>mediaMax&&(!stillPhotoEncoding(file)||file.size>photoSourceMax))throw Error('Файл слишком большой. Максимум 4 МБ.');
  // Keep the selected original in memory; decode or resize only as needed.
- mediaUploadDrafts.set(contact,{file,prepared:file.size<=mediaMax,resized:false,contact,sessionKey,messageId:id(),attempted:false,error:'',status:''});renderMediaUploadDraft();await openMediaUploadDraft(contact);
+ mediaUploadDrafts.set(contact,{file,prepared:file.size<=mediaMax&&!forcePhotoConversion,forcePhotoConversion,resized:false,contact,sessionKey,messageId:id(),attempted:false,error:'',status:''});renderMediaUploadDraft();await openMediaUploadDraft(contact);
 }
 function addMediaPlaybackControls(slot,element){
  if(element.tagName==='VIDEO'||element.tagName==='AUDIO'){
@@ -1490,8 +1511,67 @@ $('modal').addEventListener('cancel',e=>{e.preventDefault();modalBack();});$('mo
 const attachmentDraftArea=node('div',undefined,'media-upload-draft');attachmentDraftArea.id='media-upload-draft';attachmentDraftArea.hidden=true;attachmentDraftArea.setAttribute('role','status');$('composer').before(attachmentDraftArea);
 $('attach-media').onclick=()=>{if(mediaUploadDrafts.has(active)){void openMediaUploadDraft(active).catch(e=>toast(e.message));return;}if(!active||contacts.find(c=>c.id===active)?.e2ee_secure){toast('В защищённом чате вложения пока недоступны');return;}if(mediaUploadBusy){toast('Дождись текущей попытки');return;}mediaChosenContact={contact:active,sessionKey:key};$('media-file').click();};
 $('media-file').onchange=()=>{const file=$('media-file').files?.[0],choice=mediaChosenContact;$('media-file').value='';mediaChosenContact=null;if(file&&choice&&choice.sessionKey===key&&choice.contact===active)showMediaPreview(file,choice.contact).catch(e=>toast(e.message));};
+// Standard Unicode emoji stay plain text. U+FFFC is an object replacement
+// character, never an actual sticker image. Only explicitly pasted files can
+// be offered as attachments: do not load HTML/data/remote URLs from clipboard.
+const composerObjectHint='Стикер не передался как изображение. Вставь скопированную картинку или сохрани её и прикрепи через скрепку. Удали значок-заглушку из текста.';
+const composerHasObject=value=>typeof value==='string'&&value.includes('\uFFFC');
+const clipboardImageFormats=Object.freeze({'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/heic':'heic','image/heif':'heif'});
+function clipboardImageType(file,hint=''){
+ const normalize=x=>String(x||'').toLowerCase().split(';')[0].trim().replace(/^image\/jpg$/,'image/jpeg');
+ const declared=normalize(file?.type),offered=normalize(hint);
+ if(Object.hasOwn(clipboardImageFormats,declared))return declared;
+ if(declared&&declared!=='application/octet-stream')return null;
+ if(Object.hasOwn(clipboardImageFormats,offered))return offered;
+ const ext=String(file?.name||'').toLowerCase().match(/\.([a-z]+)$/)?.[1];
+ return Object.keys(clipboardImageFormats).find(m=>clipboardImageFormats[m]===ext||m==='image/jpeg'&&ext==='jpeg')||null;
+}
+function pastedImageCandidate(transfer){
+ let unsupported=false;
+ const candidates=[];
+ const add=(file,hint='')=>{
+  const type=clipboardImageType(file,hint);
+  if(!file||typeof file.slice!=='function'||!Number.isSafeInteger(file.size)||file.size<=0||!type){if(type||String(file?.type||hint).toLowerCase().startsWith('image/'))unsupported=true;return;}
+  candidates.push({file,type});
+ };
+ for(const file of Array.from(transfer?.files||[]))add(file);
+ if(!candidates.length){for(const item of Array.from(transfer?.items||[])){if(item?.kind!=='file')continue;let file;try{file=item.getAsFile();}catch{}add(file,item.type);}}
+ return {candidates,unsupported};
+}
+function handleComposerImagePaste(event){
+ const transfer=event.clipboardData;if(!transfer||event.defaultPrevented)return;
+ let text='';try{text=transfer.getData('text/plain')||'';}catch{}
+ const {candidates,unsupported}=pastedImageCandidate(transfer);
+ if(candidates.length){
+  event.preventDefault();
+  if(candidates.length!==1){toast('Можно вставить одну картинку за раз.');return;}
+  const {file:original,type}=candidates[0],contact=active,c=contacts.find(x=>x.id===contact);
+  if(!key||!c?.peer||c.archived||$('composer').hidden||inlineRecord||recordUpload?.contact===contact){toast('Открой обычный чат и заверши запись перед вставкой фото.');return;}
+  if(c.e2ee_secure){toast('В защищённом чате вложения пока недоступны');return;}
+  if(original.size>photoSourceMax){toast('Картинка слишком большая. Выбери файл до 4 МБ.');return;}
+  // Some platforms omit the MIME/name on the File while reporting image type
+  // on the DataTransferItem. Supply a bounded, canonical type; actual bytes
+  // are checked by the preview path before retaining a draft.
+  const file=original.type===type&&original.name?original:new File([original],original.name||('Изображение.'+clipboardImageFormats[type]),{type,lastModified:original.lastModified});
+  if(text.replace(/\uFFFC/g,'').trim()&&text.trim()!==original.name)toast('Картинка открывается отдельно. Текст из буфера вставь отдельно, черновик сохранён.');
+  void showMediaPreview(file,contact,{pastedImageType:type}).catch(e=>toast(e.message));return;
+ }
+ const types=Array.from(transfer.types||[]),advertisedImage=types.some(t=>/^(?:files|image\/)|adaptive.?glyph/i.test(t));
+ let richImage=false;
+ if(!text.trim()&&types.includes('text/html')){try{richImage=/<(?:img|picture)\b|apple-adaptive-glyph/i.test(String(transfer.getData('text/html')||'').slice(0,4096));}catch{}}
+ if((unsupported||advertisedImage||richImage)&&(!text.trim()||composerHasObject(text))){event.preventDefault();toast('Браузер не передал картинку в поддерживаемом формате. Прикрепи JPG, PNG или WebP через скрепку.');return;}
+ if(composerHasObject(text)&&!text.replace(/\uFFFC/g,'').trim()){event.preventDefault();toast(composerObjectHint);}
+ // In all ordinary text cases, leave native paste, ZWJ, modifiers, and caret untouched.
+}
+let composerObjectNotified=false;
+$('message').addEventListener('paste',handleComposerImagePaste);
+$('message').addEventListener('input',()=>{
+ const hasObject=composerHasObject($('message').value);
+ if(hasObject&&!composerObjectNotified)toast(composerObjectHint);
+ composerObjectNotified=hasObject;
+});
 
-$('composer').onsubmit=async e=>{e.preventDefault();const text=$('message').value.trim(),c=active;if(!text||busy||!c||inlineRecord||recordUpload?.contact===c)return;if(gptMention.test(text)){try{await showGptRequest(text,c);}catch(e){toast(e.message);}return;}busy=true;const messageId=id();setComposerText('');try{const wireText=await prepareE2eeText(c,messageId,text);const d=await api('send',{contact:c,id:messageId,text:wireText});if(!d.delivered)toast('Сохранено, отправим повторно');await refresh();if(active===c)scrollLatest();}catch(e){setComposerText(text);toast(e.message);}finally{busy=false;$('message').focus();}};
+$('composer').onsubmit=async e=>{e.preventDefault();const text=$('message').value.trim(),c=active;if(!text||busy||!c||inlineRecord||recordUpload?.contact===c)return;if(composerHasObject(text)){toast(composerObjectHint);return;}if(gptMention.test(text)){try{await showGptRequest(text,c);}catch(e){toast(e.message);}return;}busy=true;const messageId=id();setComposerText('');try{const wireText=await prepareE2eeText(c,messageId,text);const d=await api('send',{contact:c,id:messageId,text:wireText});if(!d.delivered)toast('Сохранено, отправим повторно');await refresh();if(active===c)scrollLatest();}catch(e){setComposerText(text);toast(e.message);}finally{busy=false;$('message').focus();}};
 $('message').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!composerComposing&&e.keyCode!==229){e.preventDefault();$('composer').requestSubmit();}};
 $('messages').addEventListener('scroll',scheduleVisibleRead,{passive:true});document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleVisibleRead();});setInterval(pollUpdate,300000);document.addEventListener('visibilitychange',()=>void pollUpdate());setInterval(async()=>{if(key&&me&&!syncTransition&&!document.hidden)try{await api('retry',{});await refresh(false);}catch{}},12000);document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(syncTimer);syncTimer=0;syncDue=0;}else{syncActivity=Date.now();syncIdle=0;void refresh(true);}});document.addEventListener('pointerdown',noteSyncActivity,{passive:true});document.addEventListener('keydown',noteSyncActivity);window.addEventListener('online',()=>void refresh(true));
 function workerOrigin(value){try{const v=value.trim();const u=new URL(v.includes('://')?v:'https://'+v);if(u.protocol!=='https:'||!u.hostname.endsWith('.workers.dev')||u.hostname.split('.').length<4||u.port||u.username||u.password||u.pathname!=='/'||u.search||u.hash)return null;return u.origin;}catch{return null;}}

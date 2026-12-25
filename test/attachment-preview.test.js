@@ -116,3 +116,31 @@ test('closing during large-photo decoding stops lazy preparation and revokes its
  assert.equal(h.client.mediaUploadDrafts.get(h.cid),draft);assert.equal(draft.file,original);assert.equal(draft.prepared,false);assert.equal(draft.attempted,false);assert.match(draft.error,/остановлена/);
  assert.equal(h.calls.length,0);assert.equal(h.urls.length,2);assert.equal(h.revoked.length,2);assert.equal(canvas.width,1);assert.equal(canvas.height,1);
 });
+
+const heifHeader=()=>Uint8Array.from([0,0,0,24,102,116,121,112,104,101,105,99,0,0,0,0,109,105,102,49,105,115,111,109]);
+test('pasted HEIC stays in local preview and is checked and converted to JPEG only after explicit Send',async()=>{
+ let decodes=0;
+ class ImageMock{naturalWidth=256;naturalHeight=256;decode(){decodes++;return Promise.resolve();}}
+ const canvas={width:0,height:0,getContext:()=>({fillRect(){},drawImage(){}}),toBlob(cb,type){cb(new Blob([bytes(80,JPEG)],{type}));}};
+ const h=harness({Image:ImageMock,document:{createElement:()=>canvas},fetch:responder});
+ const original=new File([heifHeader()],'Sticker.heic',{type:'image/heic'});
+ await h.client.showMediaPreview(original,h.cid,{pastedImageType:'image/heic'});await tick();const draft=h.client.mediaUploadDrafts.get(h.cid);
+ assert.equal(draft.prepared,false);assert.equal(draft.forcePhotoConversion,true);assert.equal(h.calls.length,0);assert.equal(decodes,0);
+ assert.equal(h.client.getView().preview.tagName,'IMG');assert.match(h.client.getView().fileSize.textContent,/преобразование в JPG/);
+ await h.client.attemptMediaUploadDraft(draft);assert.equal(decodes,1);const start=h.calls.find(c=>c.path==='/api/media-start');assert.equal(start.body.mime,'image/jpeg');assert.equal(start.body.name,'Sticker.jpg');assert.equal(start.body.size,80);assert.equal(h.client.mediaUploadDrafts.size,0);
+});
+test('invalid clipboard image and unsupported HEIC conversion fail closed without uploading any raw file',async()=>{
+ const h=harness();await assert.rejects(h.client.showMediaPreview(new File([bytes(80,JPEG)],'fake.png',{type:'image/png'}),h.cid,{pastedImageType:'image/png'}),/Не удалось распознать изображение/);
+ assert.equal(h.calls.length,0);assert.equal(h.client.mediaUploadDrafts.size,0);
+ class NoDecode{decode(){return Promise.reject(Error('unsupported'));}}
+ const h2=harness({Image:NoDecode,document:{createElement:()=>({})}});
+ await h2.client.showMediaPreview(new File([heifHeader()],'sticker.heic',{type:'image/heic'}),h2.cid,{pastedImageType:'image/heic'});
+ const draft=h2.client.mediaUploadDrafts.get(h2.cid);await h2.client.attemptMediaUploadDraft(draft);assert.match(draft.error,/Сохрани фото как JPG или PNG/);assert.equal(h2.calls.length,0);assert.equal(h2.client.mediaUploadDrafts.get(h2.cid),draft);
+});
+test('pasted PNG/JPEG/WebP use the ordinary verified image preview and never upload before explicit Send',async()=>{
+ const webp=Uint8Array.from([82,73,70,70,0,0,0,0,87,69,66,80]);
+ for(const [type,magic,name] of [['image/png',PNG,'a.png'],['image/jpeg',JPEG,'a.jpg'],['image/webp',webp,'a.webp']]){
+  const h=harness();await h.client.showMediaPreview(new File([bytes(40,magic)],name,{type}),h.cid,{pastedImageType:type});await tick();
+  assert.equal(h.client.getView().preview.tagName,'IMG');assert.equal(h.client.mediaUploadDrafts.get(h.cid).prepared,true);assert.equal(h.calls.length,0);h.close();
+ }
+});
