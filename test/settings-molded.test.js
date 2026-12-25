@@ -39,10 +39,20 @@ test('only the two settings rows receive molded art; ordinary outline and origin
 });
 test('transparent 30px slot, native same-settings forced colors fallback, no flat orange or blue tile',()=>{
  assert.match(css,/\.settings-icon\{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px/);
- assert.match(css,/#modal\.settings-screen \.settings-icon\[data-settings-molded="true"\]\{background:transparent;border:0;border-radius:0;box-shadow:none\}/);
+ assert.match(css,/#modal\.settings-clay-surface \.settings-icon\[data-settings-molded="true"\]\{background:transparent;border:0;border-radius:0;box-shadow:none\}/);
  assert.match(css,/\[data-settings-molded="true"\]>svg:not\(\.settings-molded-icon\)\{display:none\}/);
  assert.match(css,/\[data-settings-molded="true"\]>\.settings-molded-icon\{display:block;width:30px;height:30px;overflow:visible\}/);
  assert.match(css,/@media\(forced-colors:active\)\{[\s\S]*?\[data-settings-molded="true"\]>svg:not\(\.settings-molded-icon\)\{display:block\}[\s\S]*?\[data-settings-molded="true"\]>\.settings-molded-icon\{display:none\}/);
  assert.doesNotMatch(css,/data-settings-clay-kind="(?:install|storage)"\]\{background:radial-gradient/);
  assert.match(css,/settings-clay-sprite-v1\.png/);
+});
+
+test('Add and invite rows use true contact sculpture, green link and star, while profile cloud remains distinct and language is molded',()=>{
+ const f=fixture(),ev=[];
+ for(const [icon,color,kind,label] of [['link','green','link-green','Пригласить'],['profile','sky','contact','Добавить контакт'],['ai','purple','ai','Добавить ИИ'],['profile','coral','profile','Мой профиль'],['language','blue','language','Язык'],['link','gray','link-gray','Отозван']]){
+  const row=f.row(label,icon,color,()=>ev.push(label)),tile=row.children[0];assert.equal(tile.dataset.settingsClayKind,kind);assert.equal(!!tile.dataset.settingsMolded,['contact','language'].includes(kind));row.onclick();
+ }
+ assert.equal(ev.length,6);assert.ok(find(f.molded('contact'),x=>x.tag==='circle'));assert.ok(find(f.molded('language'),x=>x.tag==='ellipse'));
+ assert.match(app,/settingsRow\(uiText\('Пригласить'\),'link','green'/);assert.match(app,/settingsRow\(uiText\('Добавить контакт'\),'profile','sky'/);assert.match(app,/settingsRow\(uiText\('Добавить ИИ'\),'ai','purple'/);
+ assert.match(css,/settings-clay-kind="link-gray"\]\{filter:grayscale\(1\);opacity:\.8\}/);
 });

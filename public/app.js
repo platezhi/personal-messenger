@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.89-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.91-i18n1';
 /* composer-clay-preload */
 (function preloadComposerClay(){
  const root=typeof document!=='undefined'?document.documentElement:null;
@@ -398,9 +398,8 @@ function syncGroupChatHeader(children){
 }
 function renderModalScreen(title,children,scroll=0){
  const dialog=$('modal'),body=$('modal-body'),attachment=title===uiText('Отправить вложение'),gallery=title===uiText('Фото');dialog.classList.add('detail-sheet');dialog.classList.toggle('settings-screen',title===uiText('Настройки'));dialog.classList.toggle('attachment-sheet',attachment);dialog.classList.toggle('photo-gallery',title===uiText('Фото'));dialog.classList.toggle('gallery-chrome-hidden',false);dialog.classList.toggle('compact-sheet',attachment||title.endsWith('?'));
- if(typeof prepareSettingsClay==='function')void prepareSettingsClay(dialog,title===uiText('Настройки'));
  $('modal-title').textContent=title;const close=$('close');close.setAttribute('aria-label',attachment?uiText('Закрыть и сохранить черновик'):gallery?uiText('Закрыть'):title.endsWith('?')?uiText('Отмена'):uiText('Назад'));close.querySelector('path')?.setAttribute('d',attachment||gallery?'M6 6l12 12M18 6 6 18':title.endsWith('?')?'m15 18-6-6 6-6':'M19 12H5 M12 5l-7 7 7 7');
- body.replaceChildren(...children);syncGroupPickerHeader(children);syncGroupChatHeader(children);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;body.scrollTop=scroll;
+ body.replaceChildren(...children);if(typeof prepareSettingsClay==='function')void prepareSettingsClay(dialog,!!body.querySelector('.settings-row .settings-icon[data-settings-clay-kind]'));syncGroupPickerHeader(children);syncGroupChatHeader(children);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;body.scrollTop=scroll;
 }
 function modal(title,...children){
  const dialog=$('modal'),body=$('modal-body'),previous=$('modal-title').textContent;
@@ -714,7 +713,7 @@ function changeInterfaceLanguage(language){
  if(!saveLanguage(localStorage,language)){toast(uiText('Не удалось сохранить язык на этом устройстве.'));return;}
  location.reload();
 }
-function showProfile(){const fallback=(me||'?').slice(0,1).toUpperCase(),preview=node('div',fallback,'profile-preview logo big'),name=node('input'),picker=node('input'),detail=node('small',uiText('Имя, фото и заполненные поля видны подключённым контактам. Удалить их можно здесь.'));const fields=profileFields(ownDetails),fieldSnapshot=()=>JSON.stringify([...fields.element.querySelectorAll('input')].map(input=>input.value)),originalFields=fieldSnapshot();name.value=me;name.maxLength=50;name.placeholder=uiText('Имя');name.setAttribute('aria-label',uiText('Твоё имя'));picker.type='file';picker.accept='image/*';picker.hidden=true;let selected,loading=false;const save=btn(uiText('Сохранить профиль'),async()=>{if(loading)throw Error(uiText('Подожди, фото обрабатывается'));if(!name.value.trim())throw Error(uiText('Введите имя'));const data={name:name.value.trim(),details:fields.value()};if(selected!==undefined)data.avatar=selected;const d=await api('profile',data);setMyProfile({name:d.name,profile_version:d.version,avatar_present:!!d.avatar,details:d.details});if(d.avatar){avatarCache.set('myself',{version:d.version,promise:Promise.resolve(d.avatar)});}if($('modal-title').textContent===uiText('Мой профиль'))modalBack();toast(uiText('Профиль сохранён'));void refresh();},'primary');const choose=btn(uiText('Выбрать фото'),()=>picker.click());const remove=btn('',()=>{selected=null;avatarImage(preview,null,fallback);remove.hidden=true;},'profile-photo-remove');remove.title=uiText('Убрать фото');remove.setAttribute('aria-label',uiText('Убрать фото'));remove.hidden=!ownAvatarPresent;const ns='http://www.w3.org/2000/svg',cross=document.createElementNS(ns,'svg'),line=document.createElementNS(ns,'path');for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:16,height:16,fill:'none',stroke:'currentColor','stroke-width':2,'stroke-linecap':'round','aria-hidden':'true'}))cross.setAttribute(k,String(v));line.setAttribute('d','m6 6 12 12M18 6 6 18');cross.append(line);remove.append(cross);const photoWrap=node('div',undefined,'profile-photo-wrap');photoWrap.append(preview,remove);picker.onchange=async()=>{const file=picker.files?.[0];if(!file)return;loading=true;save.disabled=true;choose.disabled=true;remove.disabled=true;try{selected=await compressAvatar(file);avatarImage(preview,selected,fallback);remove.hidden=false;}catch(e){toast(e.message);}finally{loading=false;save.disabled=false;choose.disabled=false;remove.disabled=false;picker.value='';}};const hero=node('div',undefined,'sheet-profile-hero'),displayName=node('h2',me||uiText('Мой профиль')),nameField=node('label',undefined,'profile-field');nameField.append(node('span',uiText('Твоё имя')),name);choose.classList.add('sheet-photo-action');hero.append(photoWrap,displayName,choose);name.oninput=()=>{displayName.textContent=name.value.trim()||uiText('Мой профиль');};const editCard=sheetCard(nameField,fields.element);editCard.classList.add('profile-edit-card');detail.classList.add('sheet-note');modal(uiText('Мой профиль'),hero,picker,editCard,detail,save,settingsGroup(settingsRow(uiText('Язык'),'language','blue',()=>{if(loading||selected!==undefined||name.value!==me||fieldSnapshot()!==originalFields){toast(uiText('Сначала сохрани изменения профиля.'));return;}showLanguageSettings();},uiLanguage==='ru'?'Русский':'English'),settingsRow(uiText('Мои ИИ'),'ai','purple',showAgentList)));if(ownAvatarPresent)cachedAvatar(null,ownAvatarVersion).then(data=>{if(selected===undefined)avatarImage(preview,data,fallback);}).catch(()=>{});}
+function showProfile(){const fallback=(me||'?').slice(0,1).toUpperCase(),preview=node('div',fallback,'profile-preview logo big'),name=node('input'),picker=node('input'),detail=node('small',uiText('Имя, фото и заполненные поля видны подключённым контактам. Удалить их можно здесь.'));const fields=profileFields(ownDetails),fieldSnapshot=()=>JSON.stringify([...fields.element.querySelectorAll('input')].map(input=>input.value)),originalFields=fieldSnapshot();name.value=me;name.maxLength=50;name.placeholder=uiText('Имя');name.setAttribute('aria-label',uiText('Твоё имя'));picker.type='file';picker.accept='image/*';picker.hidden=true;let selected,loading=false;const save=btn(uiText('Сохранить профиль'),async()=>{if(loading)throw Error(uiText('Подожди, фото обрабатывается'));if(!name.value.trim())throw Error(uiText('Введите имя'));const data={name:name.value.trim(),details:fields.value()};if(selected!==undefined)data.avatar=selected;const d=await api('profile',data);setMyProfile({name:d.name,profile_version:d.version,avatar_present:!!d.avatar,details:d.details});if(d.avatar){avatarCache.set('myself',{version:d.version,promise:Promise.resolve(d.avatar)});}if($('modal-title').textContent===uiText('Мой профиль'))modalBack();toast(uiText('Профиль сохранён'));void refresh();},'primary');const choose=btn(uiText('Выбрать фото'),()=>picker.click());const remove=btn('',()=>{selected=null;avatarImage(preview,null,fallback);remove.hidden=true;},'profile-photo-remove');remove.title=uiText('Убрать фото');remove.setAttribute('aria-label',uiText('Убрать фото'));remove.hidden=!ownAvatarPresent;deepActionGlyph(remove,'close');const photoWrap=node('div',undefined,'profile-photo-wrap');photoWrap.append(preview,remove);picker.onchange=async()=>{const file=picker.files?.[0];if(!file)return;loading=true;save.disabled=true;choose.disabled=true;remove.disabled=true;try{selected=await compressAvatar(file);avatarImage(preview,selected,fallback);remove.hidden=false;}catch(e){toast(e.message);}finally{loading=false;save.disabled=false;choose.disabled=false;remove.disabled=false;picker.value='';}};const hero=node('div',undefined,'sheet-profile-hero'),displayName=node('h2',me||uiText('Мой профиль')),nameField=node('label',undefined,'profile-field');nameField.append(node('span',uiText('Твоё имя')),name);choose.classList.add('sheet-photo-action');hero.append(photoWrap,displayName,choose);name.oninput=()=>{displayName.textContent=name.value.trim()||uiText('Мой профиль');};const editCard=sheetCard(nameField,fields.element);editCard.classList.add('profile-edit-card');detail.classList.add('sheet-note');modal(uiText('Мой профиль'),hero,picker,editCard,detail,save,settingsGroup(settingsRow(uiText('Язык'),'language','blue',()=>{if(loading||selected!==undefined||name.value!==me||fieldSnapshot()!==originalFields){toast(uiText('Сначала сохрани изменения профиля.'));return;}showLanguageSettings();},uiLanguage==='ru'?'Русский':'English'),settingsRow(uiText('Мои ИИ'),'ai','purple',showAgentList)));if(ownAvatarPresent)cachedAvatar(null,ownAvatarVersion).then(data=>{if(selected===undefined)avatarImage(preview,data,fallback);}).catch(()=>{});}
 
 
 let storageByChat={},storageCheckedAt=0,storageLoading=false;
@@ -1912,7 +1911,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.89';
+const CLIENT_VERSION='1.9.91';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -1982,7 +1981,7 @@ function settingsIcon(name,size=19){
 // forced colours. Unique IDs avoid collisions when a menu is retained in history.
 let settingsMoldedSerial=0;
 function settingsMoldedIcon(name){
- if(name!=='install'&&name!=='storage')return null;
+ if(!['install','storage','contact','language'].includes(name))return null;
  const ns='http://www.w3.org/2000/svg',prefix='settings-molded-'+(++settingsMoldedSerial),paint=prefix+'-paint',shade=prefix+'-shade';
  const make=(tag,attrs={})=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e;};
  const svg=make('svg',{width:30,height:30,viewBox:'0 0 32 32',class:'settings-molded-icon','aria-hidden':'true',focusable:'false'}),defs=make('defs');
@@ -2005,6 +2004,14 @@ function settingsMoldedIcon(name){
   const attrs={fill:'none',stroke:'url(#'+paint+')','stroke-width':5.3,'stroke-linecap':'round','stroke-linejoin':'round'};
   // No badge behind it: the rounded tray and rising arrow themselves are clay.
   body.append(make('path',{...attrs,d:'M5.5 15.5V24Q5.5 26 8 26H24Q26.5 26 26.5 24V15.5'}),make('path',{...attrs,d:'M16 20V5.5M9.5 11.5 16 5.5l6.5 6'}));
+ }else if(name==='contact'){
+  // Sculpted blue head and shoulders, not the profile cloud or flat tile.
+  body.append(make('circle',{cx:16,cy:9.5,r:6.5,fill:'url(#'+paint+')'}));
+  body.append(make('path',{d:'M4.5 25Q4.5 16.5 16 16.5T27.5 25V26.5Q27.5 28 25.5 28H6.5Q4.5 28 4.5 26.5Z',fill:'url(#'+paint+')'}));
+ }else if(name==='language'){
+  body.append(make('circle',{cx:16,cy:16,r:13,fill:'url(#'+paint+')'}));
+  body.append(make('ellipse',{cx:16,cy:16,rx:6.1,ry:12.2,fill:'none',stroke:'#e3f6ff','stroke-opacity':.9,'stroke-width':1.65}));
+  body.append(make('path',{d:'M4 16H28M6.8 9.5Q16 12.3 25.2 9.5M6.8 22.5Q16 19.7 25.2 22.5',fill:'none',stroke:'#e3f6ff','stroke-opacity':.9,'stroke-width':1.45,'stroke-linecap':'round'}));
  }else{
   // Rounded hardware body, gently inset face and two visible indicator lights.
   body.append(make('rect',{x:3.5,y:5.5,width:25,height:22,rx:6,fill:'url(#'+paint+')'}));
@@ -2033,17 +2040,18 @@ function startSettingsClay(){
 }
 function prepareSettingsClay(dialog,visible=true){
  const apply=()=>{delete dialog.dataset.settingsClayReady;delete dialog.dataset.settingsClayPending;if(settingsClayState==='ready')dialog.dataset.settingsClayReady='true';else if(settingsClayState==='pending')dialog.dataset.settingsClayPending='true';};
+ dialog.classList.toggle('settings-clay-surface',visible);
  if(!visible){delete dialog.dataset.settingsClayReady;delete dialog.dataset.settingsClayPending;return Promise.resolve();}
  const promise=startSettingsClay();apply(); // before showModal, also on Back
  if(settingsClayState!=='pending')return promise;
- return promise.then(()=>{if(dialog.open&&dialog.classList.contains('settings-screen'))apply();});
+ return promise.then(()=>{if(dialog.open&&dialog.classList.contains('settings-clay-surface'))apply();});
 }
 function settingsClayKind(icon,color){
- return icon==='link'?'link-'+color:icon;
+ return icon==='link'?'link-'+color:icon==='profile'&&color==='sky'?'contact':icon;
 }
 function settingsRow(label,icon,color,fn,value=''){
  const b=btn('',fn,'settings-row'+(icon==='logout'?' settings-logout':''));
- const tile=node('span',undefined,'settings-icon settings-icon-'+color);tile.dataset.settingsClayKind=settingsClayKind(icon,color);tile.append(settingsIcon(icon));const molded=settingsMoldedIcon(icon);if(molded){tile.dataset.settingsMolded='true';tile.append(molded);}
+ const tile=node('span',undefined,'settings-icon settings-icon-'+color);tile.dataset.settingsClayKind=settingsClayKind(icon,color);tile.append(settingsIcon(icon));const molded=settingsMoldedIcon(tile.dataset.settingsClayKind);if(molded){tile.dataset.settingsMolded='true';tile.append(molded);}
  const labelSlot=node('span',label,'settings-label');
  b.append(tile,labelSlot);
  if(value)b.append(node('span',value,'settings-value'));

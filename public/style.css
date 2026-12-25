@@ -421,54 +421,55 @@ dialog::backdrop{background:#0005}
 .settings-value{color:var(--muted);font-size:13px;text-align:right;max-width:31%;overflow-wrap:anywhere}
 .settings-chevron{display:grid;place-items:center;color:var(--muted);opacity:.65;flex:0 0 17px;width:17px}
 .settings-row.settings-logout .settings-label{color:var(--danger-ink)}
-/* Settings only: actual transparent artwork from the supplied clay icon sheet.
+/* Settings-row surfaces only: actual transparent artwork from the supplied clay icon sheet.
    Keep all tiles at the existing 30×30. Native SVG fallback survives asset failure. */
 /* Reserve the precise slot while loading: never flash colorful legacy tiles.
    Unknown/native molded icons and row labels remain visible. */
-#modal.settings-screen[data-settings-clay-pending="true"] .settings-icon:is(
+#modal.settings-clay-surface[data-settings-clay-pending="true"] .settings-icon:is(
  [data-settings-clay-kind="profile"],[data-settings-clay-kind="ai"],
- [data-settings-clay-kind="link-purple"],[data-settings-clay-kind="link-blue"],[data-settings-clay-kind="link-green"],
+ [data-settings-clay-kind="link-purple"],[data-settings-clay-kind="link-blue"],[data-settings-clay-kind="link-green"],[data-settings-clay-kind="link-gray"],
  [data-settings-clay-kind="bell"],[data-settings-clay-kind="theme"],[data-settings-clay-kind="info"],
  [data-settings-clay-kind="update"],[data-settings-clay-kind="logout"]){background:transparent;box-shadow:none}
-#modal.settings-screen[data-settings-clay-pending="true"] .settings-icon:is(
+#modal.settings-clay-surface[data-settings-clay-pending="true"] .settings-icon:is(
  [data-settings-clay-kind="profile"],[data-settings-clay-kind="ai"],
- [data-settings-clay-kind="link-purple"],[data-settings-clay-kind="link-blue"],[data-settings-clay-kind="link-green"],
+ [data-settings-clay-kind="link-purple"],[data-settings-clay-kind="link-blue"],[data-settings-clay-kind="link-green"],[data-settings-clay-kind="link-gray"],
  [data-settings-clay-kind="bell"],[data-settings-clay-kind="theme"],[data-settings-clay-kind="info"],
  [data-settings-clay-kind="update"],[data-settings-clay-kind="logout"]) svg{visibility:hidden}
 
-#modal.settings-screen[data-settings-clay-ready="true"] .settings-icon:is(
+#modal.settings-clay-surface[data-settings-clay-ready="true"] .settings-icon:is(
  [data-settings-clay-kind="profile"],[data-settings-clay-kind="ai"],
- [data-settings-clay-kind="link-purple"],[data-settings-clay-kind="link-blue"],[data-settings-clay-kind="link-green"],
+ [data-settings-clay-kind="link-purple"],[data-settings-clay-kind="link-blue"],[data-settings-clay-kind="link-green"],[data-settings-clay-kind="link-gray"],
  [data-settings-clay-kind="bell"],[data-settings-clay-kind="theme"],[data-settings-clay-kind="info"],
  [data-settings-clay-kind="update"],[data-settings-clay-kind="logout"]){
  background:transparent url('/settings-clay-sprite-v1.png') no-repeat center var(--settings-clay-y);
  background-size:100% 1000%;border-radius:0;
 }
-#modal.settings-screen[data-settings-clay-ready="true"] .settings-icon:is(
+#modal.settings-clay-surface[data-settings-clay-ready="true"] .settings-icon:is(
  [data-settings-clay-kind="profile"],[data-settings-clay-kind="ai"],
- [data-settings-clay-kind="link-purple"],[data-settings-clay-kind="link-blue"],[data-settings-clay-kind="link-green"],
+ [data-settings-clay-kind="link-purple"],[data-settings-clay-kind="link-blue"],[data-settings-clay-kind="link-green"],[data-settings-clay-kind="link-gray"],
  [data-settings-clay-kind="bell"],[data-settings-clay-kind="theme"],[data-settings-clay-kind="info"],
  [data-settings-clay-kind="update"],[data-settings-clay-kind="logout"]) svg{visibility:hidden}
-#modal.settings-screen [data-settings-clay-kind="profile"]{--settings-clay-y:0%}
-#modal.settings-screen [data-settings-clay-kind="ai"]{--settings-clay-y:11.111111%}
-#modal.settings-screen [data-settings-clay-kind="link-purple"]{--settings-clay-y:22.222222%}
-#modal.settings-screen [data-settings-clay-kind="link-green"],#modal.settings-screen [data-settings-clay-kind="link-blue"]{--settings-clay-y:33.333333%}
-#modal.settings-screen[data-settings-clay-ready="true"] [data-settings-clay-kind="link-blue"]{filter:hue-rotate(84deg)}
-#modal.settings-screen [data-settings-clay-kind="bell"]{--settings-clay-y:55.555556%}
-#modal.settings-screen [data-settings-clay-kind="theme"]{--settings-clay-y:66.666667%}
-#modal.settings-screen [data-settings-clay-kind="info"]{--settings-clay-y:77.777778%}
-#modal.settings-screen [data-settings-clay-kind="update"]{--settings-clay-y:88.888889%}
-#modal.settings-screen [data-settings-clay-kind="logout"]{--settings-clay-y:100%}
+#modal.settings-clay-surface [data-settings-clay-kind="profile"]{--settings-clay-y:0%}
+#modal.settings-clay-surface [data-settings-clay-kind="ai"]{--settings-clay-y:11.111111%}
+#modal.settings-clay-surface [data-settings-clay-kind="link-purple"]{--settings-clay-y:22.222222%}
+#modal.settings-clay-surface [data-settings-clay-kind="link-green"],#modal.settings-clay-surface [data-settings-clay-kind="link-gray"],#modal.settings-clay-surface [data-settings-clay-kind="link-blue"]{--settings-clay-y:33.333333%}
+#modal.settings-clay-surface[data-settings-clay-ready="true"] [data-settings-clay-kind="link-blue"]{filter:hue-rotate(84deg)}
+#modal.settings-clay-surface[data-settings-clay-ready="true"] [data-settings-clay-kind="link-gray"]{filter:grayscale(1);opacity:.8}
+#modal.settings-clay-surface [data-settings-clay-kind="bell"]{--settings-clay-y:55.555556%}
+#modal.settings-clay-surface [data-settings-clay-kind="theme"]{--settings-clay-y:66.666667%}
+#modal.settings-clay-surface [data-settings-clay-kind="info"]{--settings-clay-y:77.777778%}
+#modal.settings-clay-surface [data-settings-clay-kind="update"]{--settings-clay-y:88.888889%}
+#modal.settings-clay-surface [data-settings-clay-kind="logout"]{--settings-clay-y:100%}
 /* Standalone clay objects: the existing 30px slot is transparent, not a tile.
    Keep the ordinary outline underneath as a high-contrast fallback. */
-#modal.settings-screen .settings-icon[data-settings-molded="true"]{background:transparent;border:0;border-radius:0;box-shadow:none}
-#modal.settings-screen .settings-icon[data-settings-molded="true"]>svg:not(.settings-molded-icon){display:none}
-#modal.settings-screen .settings-icon[data-settings-molded="true"]>.settings-molded-icon{display:block;width:30px;height:30px;overflow:visible}
+#modal.settings-clay-surface .settings-icon[data-settings-molded="true"]{background:transparent;border:0;border-radius:0;box-shadow:none}
+#modal.settings-clay-surface .settings-icon[data-settings-molded="true"]>svg:not(.settings-molded-icon){display:none}
+#modal.settings-clay-surface .settings-icon[data-settings-molded="true"]>.settings-molded-icon{display:block;width:30px;height:30px;overflow:visible}
 @media(forced-colors:active){
- #modal.settings-screen[data-settings-clay-ready="true"] .settings-icon,#modal.settings-screen .settings-icon{background:Canvas!important;color:CanvasText!important;filter:none;box-shadow:none}
- #modal.settings-screen[data-settings-clay-ready="true"] .settings-icon svg,#modal.settings-screen .settings-icon svg{visibility:visible!important;filter:none}
- #modal.settings-screen .settings-icon[data-settings-molded="true"]>svg:not(.settings-molded-icon){display:block}
- #modal.settings-screen .settings-icon[data-settings-molded="true"]>.settings-molded-icon{display:none}
+ #modal.settings-clay-surface[data-settings-clay-ready="true"] .settings-icon,#modal.settings-clay-surface .settings-icon{background:Canvas!important;color:CanvasText!important;filter:none!important;opacity:1!important;box-shadow:none}
+ #modal.settings-clay-surface[data-settings-clay-ready="true"] .settings-icon svg,#modal.settings-clay-surface .settings-icon svg{visibility:visible!important;filter:none}
+ #modal.settings-clay-surface .settings-icon[data-settings-molded="true"]>svg:not(.settings-molded-icon){display:block}
+ #modal.settings-clay-surface .settings-icon[data-settings-molded="true"]>.settings-molded-icon{display:none}
 }
 
 .settings-version{text-align:center;color:var(--muted);font-size:12px;flex:none;margin:0 0 4px}
@@ -1485,3 +1486,11 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
  :is(.onboard-back,.profile-link-remove,.ai-contact-add,.deep-info-action,.gpt-inline-thumb button,.circle-message-trigger,.voice-message-trigger),:root[data-theme="dark"] :is(.onboard-back,.profile-link-remove),#composer .record-delete,:root[data-theme="dark"] #composer .record-delete{background:ButtonFace;color:ButtonText;border:1px solid ButtonText;box-shadow:none}
  :is(.onboard-back,.profile-link-remove,.ai-contact-add,.deep-info-action,.gpt-inline-thumb button,.circle-message-trigger,.voice-message-trigger,#record-delete) svg>g[filter]{filter:none}
 }
+
+/* Profile photo removal uses the same porcelain control and recessed close glyph. */
+#modal .sheet-profile-hero .profile-photo-remove{right:-4px;top:-4px;width:44px;height:44px;min-width:44px;min-height:44px;border:0;background:transparent;box-shadow:none;color:var(--deep-ink);isolation:isolate}
+#modal .profile-photo-remove::before{content:'';position:absolute;inset:5px;border-radius:50%;background:var(--deep-disc);box-shadow:var(--deep-shadow);z-index:-1;pointer-events:none}
+#modal .profile-photo-remove svg{width:22px;height:22px;stroke-width:2.6}
+#modal .profile-photo-remove:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+:root[data-theme="dark"] #modal .profile-photo-remove .profile-recess-lip{flood-opacity:.25}
+@media(forced-colors:active){#modal .profile-photo-remove{color:ButtonText}#modal .profile-photo-remove::before{background:ButtonFace;border:1px solid ButtonText;box-shadow:none}#modal .profile-photo-remove svg>g[filter]{filter:none}}
