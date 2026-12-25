@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.45-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.47-i18n1';
 let uiLanguage=initialLanguage(localStorage);
 const uiText=source=>translateUi(uiLanguage,source);
 const uiLocale=()=>localeCode(uiLanguage);
@@ -1497,7 +1497,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.45';
+const CLIENT_VERSION='1.9.47';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -1601,7 +1601,9 @@ function receiverConnectionGuide(id){
   'Content-Type: application/json; charset=utf-8',
   '',
   uiText('Тело: JSON UTF-8 без сжатия, до 16 КиБ. v=1, kind=message или notification (по настройкам источника), text обязателен (до 2000), title необязателен (до 120).'),
+  uiText('Выбери один пример с разрешённым kind по сохранённым настройкам источника:'),
   '{"v":1,"kind":"notification","title":"Test","text":"Synthetic event"}',
+  '{"v":1,"kind":"message","title":"Test","text":"Synthetic event"}',
   '',
   uiText('X-Svyaz-Time: Unix-секунды, 10 цифр, точность ±300 секунд.'),
   uiText('X-Svyaz-Event: случайный ID, 32 строчных hex-символа.'),
@@ -1610,7 +1612,7 @@ function receiverConnectionGuide(id){
   uiText('Подписываемые данные: семь строк UTF-8 через LF, без LF в конце:'),
   'svyaz-api-receiver-v1','POST',origin,path,'<X-Svyaz-Time>','<X-Svyaz-Event>','<SHA-256 hex of exact UTF-8 body bytes>',
   '',
-  uiText('202 — принято; 200 — повтор. При неизвестном результате повторить те же байты и ID со свежим временем и подписью. Остановиться при 403/409, отложить при 429. Не следовать перенаправлениям.'),
+  uiText('202 — событие принято приёмником, но фильтр может скрыть его из ленты; 200 — повтор. Видимость проверяется в ленте и по счётчику отфильтрованных событий у владельца. При неизвестном результате повторить те же байты и ID со свежим временем и подписью. Остановиться при 403/409, отложить при 429. Не следовать перенаправлениям.'),
   uiText('Для Home Assistant, Python или Node: подпись вычисляет доверенный локальный отправитель. Примеры: docs/api-receiver-mvp.md и docs/receiver-iot-inbox.md в репозитории проекта.'),
   uiText('Ключ копируется отдельно, хранится закрыто. Настроенный источник не доказывает доставку событий. Инструкция ничего не отправляет.')
  ].join('\n');

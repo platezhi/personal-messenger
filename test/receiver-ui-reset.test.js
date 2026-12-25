@@ -120,3 +120,21 @@ test('one-time screen guide never copies raw source key; stale callbacks fail af
  button=open();f.ui.gate(false);f.ui.gate(true);button.onclick();assert.equal(f.copies.length,2);
  button=open();f.ctx.key='owner-B';button.onclick();assert.equal(f.copies.length,2);
 });
+
+test('guide gives a matching JSON example for message-only and notification-only sources, and 202 is not visibility',async()=>{
+ for(const lang of ['ru','en']){
+  const f=fixture(lang),a={...source('a','Messages'),allowedKind:'message'},b={...source('b','Notifications'),allowedKind:'notification'};
+  f.queued.push({promise:Promise.resolve({sources:[a,b]})});await f.ui.sources();
+  f.find(e=>e.textContent==='Messages').onclick();
+  const button=f.find(e=>e.textContent===translateUi(lang,'Скопировать инструкцию подключения'));button.onclick();
+  const g=f.copies[0],examples=g.split('\n').filter(s=>s.startsWith('{')).map(s=>JSON.parse(s));
+  assert.deepEqual(examples.map(x=>x.kind).sort(),['message','notification']);
+  assert.match(g,lang==='ru'?/202 — событие принято приёмником, но фильтр может скрыть его из ленты/:/202 — event received, but filters may hide it from the feed/);
+  assert.match(g,lang==='ru'?/Выбери один пример с разрешённым kind/:/Choose one example with an allowed kind/);
+  assert.ok(!g.includes('Messages'));assert.ok(!g.includes('owner-A'));
+  f.ui.secret({id:b.id,secret:'f'.repeat(64),path:'/ingress/v1/'+b.id},f.ctx.key);
+  f.find(e=>e.textContent===translateUi(lang,'Скопировать инструкцию подключения')).onclick();
+  assert.equal(f.copies[1].split('\n').filter(s=>s.startsWith('{')).length,2);
+  assert.ok(!f.copies[1].includes('f'.repeat(64)));
+ }
+});

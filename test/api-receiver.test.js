@@ -244,3 +244,17 @@ test('late 0027 preserves installed 0026 events, source HMAC inputs and dedupe; 
   assert.equal(event.read_at,time);assert.equal(event.digest,'b'.repeat(64));assert.equal(event.body,'Legacy event');assert.equal(event.priority,'normal');
  }finally{db.close();}
 });
+
+test('QA: the copied notification example silently filters on a message-only configured source',async()=>{
+ const n=makeNode();try{
+  const a=await create(n,'QA','message');
+  const raw='{"v":1,"kind":"notification","title":"Test","text":"Synthetic event"}';
+  assert.deepEqual(await result(await ingress(n,a,eventId(1),raw),202),{ok:true,duplicate:false});
+  assert.equal((await feed(n,a.id)).length,0);
+  assert.equal((await result(await call(n,'sources'),200)).sources[0].lastReceived,0);
+  assert.equal((await result(await call(n,'sources'),200)).sources[0].filteredCount,1);
+  const matching=raw.replace('"notification"','"message"');
+  assert.equal((await ingress(n,a,eventId(2),matching)).status,202);
+  assert.equal((await feed(n,a.id)).length,1);
+ }finally{n.close();}
+});
