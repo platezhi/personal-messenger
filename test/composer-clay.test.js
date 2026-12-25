@@ -7,7 +7,7 @@ test('flat composer uses native actions across chats, groups and AI, without new
  assert.match(style,/#composer:not\(\.recording\)>:is\(#attach-media,\.send,#record-mode,#voice-record\)/);
  assert.match(style,/#modal \.ai-chat-compose>:is\(\.ai-chat-plus,\.ai-chat-attach,\.ai-chat-send\)/);
  assert.match(style,/#modal \.group-chat-compose>\.group-chat-send/);
- assert.match(style,/--compose-tool-bg:#eef0f2;--compose-tool-ink:#25272b;--compose-send-bg:#17181a;--compose-send-ink:#fff/);
+ assert.match(style,/--compose-tool-bg:#eef0f2;--compose-tool-ink:#545b65;--compose-send-bg:#17181a;--compose-send-ink:#fff/);
  assert.match(style,/color:var\(--compose-tool-ink\);background:var\(--compose-tool-bg\);border-color:transparent;box-shadow:none;text-shadow:none;border-radius:50%/);
  assert.match(style,/color:var\(--compose-send-ink\);background:var\(--compose-send-bg\)/);
  assert.match(style,/svg\{stroke-width:2;filter:none;opacity:1\}/);
@@ -29,7 +29,7 @@ test('native disabled and visual blank state distinct, recording and send guards
 });
 test('flat neutral controls contrast in both themes; dark and high contrast fallback and aria remain',()=>{
  const contrast=(a,b)=>{const l=h=>{const v=i=>{const c=parseInt(h.slice(i,i+2),16)/255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4;};return .2126*v(0)+.7152*v(2)+.0722*v(4);};return (Math.max(l(a),l(b))+.05)/(Math.min(l(a),l(b))+.05);};
- for(const [fg,bg] of [['25272b','eef0f2'],['ffffff','17181a'],['5c636b','e1e4e8'],['f0f1f3','34363a'],['1a1b1d','f1f2f4'],['b8bec7','3e4147']])assert.ok(contrast(fg,bg)>4.5);
+ for(const [fg,bg] of [['545b65','eef0f2'],['ffffff','17181a'],['5c636b','e1e4e8'],['dce2e9','34363a'],['1a1b1d','f1f2f4'],['b8bec7','3e4147']])assert.ok(contrast(fg,bg)>4.5);
  assert.match(style,/:root\[data-theme="dark"\]\{--compose-tool-bg:#34363a/);
  assert.match(style,/@media\(forced-colors:active\)[\s\S]*?color:ButtonText;background:ButtonFace/);
  assert.match(css,/html\[data-round-input="pointer"\][\s\S]*?outline:none!important/);

@@ -482,7 +482,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-133;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-135;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -1102,8 +1102,8 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 .ai-chat-compose svg{display:block;flex-shrink:0}
 /* Composer only: flat round controls, native outline pictograms, no material relief.
    Text-first composer card below keeps the approved layout and all hit targets. */
-:root{--compose-tool-bg:#eef0f2;--compose-tool-ink:#25272b;--compose-send-bg:#17181a;--compose-send-ink:#fff;--compose-disabled-bg:#e1e4e8;--compose-disabled-ink:#5c636b}
-:root[data-theme="dark"]{--compose-tool-bg:#34363a;--compose-tool-ink:#f0f1f3;--compose-send-bg:#f1f2f4;--compose-send-ink:#1a1b1d;--compose-disabled-bg:#3e4147;--compose-disabled-ink:#b8bec7}
+:root{--compose-tool-bg:#eef0f2;--compose-tool-ink:#545b65;--compose-send-bg:#17181a;--compose-send-ink:#fff;--compose-disabled-bg:#e1e4e8;--compose-disabled-ink:#5c636b}
+:root[data-theme="dark"]{--compose-tool-bg:#34363a;--compose-tool-ink:#dce2e9;--compose-send-bg:#f1f2f4;--compose-send-ink:#1a1b1d;--compose-disabled-bg:#3e4147;--compose-disabled-ink:#b8bec7}
 #composer:not(.recording)>:is(#attach-media,.send,#record-mode,#voice-record),
 #composer.recording :is(#record-pause,#record-send),
 #modal .ai-chat-compose>:is(.ai-chat-plus,.ai-chat-attach,.ai-chat-send),
@@ -1152,7 +1152,6 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
  #modal.detail-sheet:has(.ai-chat-screen) .modal-head{min-height:calc(var(--svyaz-head-row) + var(--svyaz-head-top) + var(--svyaz-head-bottom));padding-top:var(--svyaz-head-top);padding-bottom:var(--svyaz-head-bottom);padding-inline:14px}
  .ai-chat-history{padding-inline:13px}
  .ai-chat-footer{padding-inline:7px;padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
- .ai-chat-footer:has(.ai-chat-field:focus){padding-bottom:8px}
  .ai-chat-compose{gap:5px}
  #modal.detail-sheet .ai-chat-field{padding-inline:11px}
  .ai-chat-history .ai-chat-message-row .ai-dialog-bubble{max-width:calc(100% - 36px)}
@@ -1205,7 +1204,7 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 #modal.group-chat-modal #modal-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #modal.group-chat-modal #group-chat-heading{min-width:0;grid-column:2;grid-row:1}
 #modal.group-chat-modal #close{grid-column:1;grid-row:1}
-#modal.group-chat-modal #modal-body{display:flex;flex:1;min-height:0;overflow:hidden;padding:0;gap:0;background:var(--bg)}
+#modal.detail-sheet.group-chat-modal #modal-body{display:flex;flex:1;min-height:0;overflow:hidden;padding:0;gap:0;background:var(--bg)}
 .group-chat-screen{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;width:100%;overflow:hidden}
 #modal .group-chat-profile{display:flex;align-items:center;gap:9px;padding:0;min-height:44px;width:100%;min-width:0;background:transparent;color:var(--text);border:0;text-align:left}
 .group-chat-profile .avatar{width:38px;height:38px;flex:0 0 38px}
@@ -1617,12 +1616,14 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 #modal.detail-sheet .ai-chat-compose>:is(.ai-chat-icon,.ai-chat-send){margin-bottom:0;align-self:center}
 #modal.detail-sheet .group-chat-compose{
  grid-template-columns:minmax(0,1fr) 44px;
- margin:6px max(14px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))
+ margin:6px max(14px,env(safe-area-inset-right,0px)) var(--compose-bottom-gap,max(12px,env(safe-area-inset-bottom,0px))) max(14px,env(safe-area-inset-left,0px))
 }
 #modal.detail-sheet .group-chat-compose>.group-ai-human-choice{grid-area:2/1;justify-self:start;align-self:center;min-width:44px;min-height:44px;max-width:100%}
 #modal.detail-sheet .group-chat-compose>.group-chat-send{grid-area:2/2}
 #app.keyboard-open #composer:not(.recording){margin-bottom:8px;padding-bottom:6px}
-#modal.detail-sheet .group-chat-compose:has(>.group-chat-field:focus){margin-bottom:8px}
+/* Modal body has no safe-area padding: each conversation owns a single gap.
+   Only actual soft keyboard detection may replace the safe-area gap. */
+#modal.detail-sheet:has(.ai-chat-screen) .ai-chat-footer{padding-bottom:var(--compose-bottom-gap,max(12px,env(safe-area-inset-bottom,0px)))}
 #app>#modal.desktop-chat-docked .group-chat-compose{padding-inline:6px;margin-inline:max(18px,5%)}
 @media(max-width:350px){
  #composer:not(.recording),#modal.detail-sheet .group-chat-compose{margin-inline:max(10px,env(safe-area-inset-left,0px)) max(10px,env(safe-area-inset-right,0px));gap:4px}

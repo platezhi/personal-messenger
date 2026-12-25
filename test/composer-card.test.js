@@ -71,3 +71,15 @@ test('all idle composer circles are 36px visible with uncut 44px interactive tar
  assert.match(css,/color:var\(--compose-send-ink\);background:var\(--compose-send-bg\)/);
  assert.match(css,/color:var\(--compose-tool-ink\);background:var\(--compose-tool-bg\)/);
 });
+
+test('modal group and AI own exactly one safe-area gap, same as ordinary, and keyboard gap is real viewport state',()=>{
+ assert.match(css,/#modal\.detail-sheet:not\(\.compact-sheet\) #modal-body\{padding-bottom:max\(22px,env\(safe-area-inset-bottom,0px\)\)\}/);
+ assert.ok(css.indexOf('#modal.detail-sheet.group-chat-modal #modal-body')>css.indexOf('#modal.detail-sheet:not(.compact-sheet) #modal-body'));
+ assert.match(css,/#modal\.detail-sheet\.group-chat-modal #modal-body\{display:flex;flex:1;min-height:0;overflow:hidden;padding:0;gap:0/);
+ assert.match(css,/#modal\.detail-sheet:has\(\.ai-chat-screen\) #modal-body\{display:flex;flex:1;min-height:0;overflow:hidden;padding:0;gap:0/);
+ assert.match(css,/#modal\.detail-sheet \.group-chat-compose\{\s*grid-template-columns:minmax\(0,1fr\) 44px;\s*margin:6px max\(14px,env\(safe-area-inset-right,0px\)\) var\(--compose-bottom-gap,max\(12px,env\(safe-area-inset-bottom,0px\)\)\)/);
+ assert.match(css,/#modal\.detail-sheet:has\(\.ai-chat-screen\) \.ai-chat-footer\{padding-bottom:var\(--compose-bottom-gap,max\(12px,env\(safe-area-inset-bottom,0px\)\)\)\}/);
+ assert.doesNotMatch(css,/\.group-chat-compose:has\(>\.group-chat-field:focus\)\{margin-bottom|\.ai-chat-footer:has\(\.ai-chat-field:focus\)\{padding-bottom/);
+ assert.match(app,/root.style.setProperty\('--compose-bottom-gap','8px'\)/);
+ assert.match(app,/root.style.removeProperty\('--compose-bottom-gap'\)/);
+});

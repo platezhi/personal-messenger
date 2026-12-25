@@ -36,7 +36,7 @@ test('landscape to portrait stale viewport cannot displace idle home; native CSS
 test('focused ordinary chat keyboard uses bounded visual viewport; blur and zoom remove both overrides',()=>{
  const f=fixture();f.document.activeElement=f.field;Object.assign(f.vv,{height:493,offsetTop:67});
  f.docListeners.focusin();f.flush();
- assert.equal(f.props.get('--app-vh'),'493px');assert.equal(f.props.get('--app-vtop'),'67px');assert.equal(f.appEl.classList['keyboard-open'],true);
+ assert.equal(f.props.get('--app-vh'),'493px');assert.equal(f.props.get('--app-vtop'),'67px');assert.equal(f.props.get('--compose-bottom-gap'),'8px');assert.equal(f.appEl.classList['keyboard-open'],true);
  assert.equal(f.area.scrollTop,1000);
  f.vv.scale=1.2;f.vvListeners.resize();assert.equal(f.props.size,0);
  f.vv.scale=1;f.vvListeners.resize();assert.equal(f.props.get('--app-vh'),'493px');
@@ -45,7 +45,7 @@ test('focused ordinary chat keyboard uses bounded visual viewport; blur and zoom
 });
 test('AI/group/search input keyboard is supported but stale old width and out-of-bounds offset never pin app',()=>{
  const f=fixture();f.document.activeElement={tagName:'TEXTAREA'};Object.assign(f.vv,{height:480,offsetTop:900});
- f.sync();assert.equal(f.props.get('--app-vtop'),'364px');assert.equal(f.props.get('--app-vh'),'480px');assert.equal(f.appEl.classList['keyboard-open'],false);
+ f.sync();assert.equal(f.props.get('--app-vtop'),'364px');assert.equal(f.props.get('--app-vh'),'480px');assert.equal(f.appEl.classList['keyboard-open'],false);assert.equal(f.props.get('--compose-bottom-gap'),'8px');
  f.resize(844,390,false);f.listeners.orientationchange();assert.equal(f.props.size,0);
  f.resize(390,844,true);Object.assign(f.vv,{width:844,height:390,offsetTop:100});f.listeners.resize();assert.equal(f.props.size,0);
  Object.assign(f.vv,{width:390,height:500,offsetTop:40});f.timer();assert.equal(f.props.get('--app-vh'),'500px');

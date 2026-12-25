@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=8';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.133-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.135-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -371,8 +371,8 @@ function syncViewport(forceLatest=false){
  const nextHeight=keyboard?height:0,changed=nextHeight!==viewportHeight||top!==viewportTop;
  // Clear the actual styles and cache together; never retain a landscape
  // pixel height or offset when native viewport sizing is in charge.
- if(keyboard){root.style.setProperty('--app-vh',height+'px');root.style.setProperty('--app-vtop',top+'px');}
- else{root.style.removeProperty('--app-vh');root.style.removeProperty('--app-vtop');}
+ if(keyboard){root.style.setProperty('--app-vh',height+'px');root.style.setProperty('--app-vtop',top+'px');root.style.setProperty('--compose-bottom-gap','8px');}
+ else{root.style.removeProperty('--app-vh');root.style.removeProperty('--app-vtop');root.style.removeProperty('--compose-bottom-gap');}
  viewportHeight=nextHeight;viewportTop=top;
  app?.classList.toggle('keyboard-open',keyboard&&composing);
  if(!mobile){if(viewportFrame)cancelAnimationFrame(viewportFrame);viewportFrame=0;viewportScrollLatest=false;return;}
@@ -2217,7 +2217,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.133';
+const CLIENT_VERSION='1.9.135';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
