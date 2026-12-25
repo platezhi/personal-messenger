@@ -28,7 +28,7 @@ try{
  for(const letter of ['a','b','c']){
   const origin='https://'+letter+'.calls-workerd.workers.dev',key=letter.repeat(32),old=letter==='b';
   const mf=new Miniflare(convertV4MiniflareOptions({log:new Log(LogLevel.NONE),handleStructuredLogs:entry=>logs.push(entry),telemetry:{enabled:false},cf:false,logRequests:false,workers:[{
-   name:'synthetic-'+letter,unsafeRegisterWorker:false,modules:true,scriptPath:old?oldPath:fileURLToPath(new URL('../src/worker.js',import.meta.url)),compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],
+   name:'synthetic-'+letter,unsafeRegisterWorker:false,...(old?{modules:true,scriptPath:oldPath}:{modulesRoot:fileURLToPath(new URL('../',import.meta.url)),modules:[{type:'ESModule',path:'src/worker.js'},{type:'ESModule',path:'src/receiver.js'},{type:'ESModule',path:'public/office-artifacts.js'}]}),compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],
    bindings:{OWNER_KEY:key},d1Databases:{DB:'calls-smoke-'+letter},
    outboundService:async incoming=>{
     const url=new URL(incoming.url),target=nodes.get(url.origin);if(!target)throw Error('blocked network outside local synthetic peers');

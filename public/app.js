@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.31-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.33-i18n1';
 let uiLanguage=initialLanguage(localStorage);
 const uiText=source=>translateUi(uiLanguage,source);
 const uiLocale=()=>localeCode(uiLanguage);
@@ -15,7 +15,7 @@ function settleProfileLanguage(existing){
  loginInviteButton.textContent=uiText('У меня есть приглашение');
  paintRecordMode();refreshInlineGptLabels();
 }
-const $=id=>document.getElementById(id);let key='',me='',contacts=[],active=null,messages=[],more=false,lastSignature='',busy=false,toastTimer,refreshing=false;
+const $=id=>document.getElementById(id);let receiverAvailable=false,receiverMutationBusy=0;let key='',me='',contacts=[],active=null,messages=[],more=false,lastSignature='',busy=false,toastTimer,refreshing=false;
 
 const themeMedia=window.matchMedia('(prefers-color-scheme: dark)');
 function getTheme(){try{const t=localStorage.getItem('svyaz-theme');return ['light','dark','system'].includes(t)?t:'light';}catch{return 'light';}}
@@ -277,7 +277,7 @@ window.addEventListener('resize',adjustViewport,{passive:true});window.addEventL
 $('message').addEventListener('focus',()=>{syncViewport(true);resizeComposerInput();setTimeout(()=>{syncViewport(true);queueComposerResize();},180);});
 $('message').addEventListener('blur',()=>{composerComposing=false;syncViewport();queueComposerResize();setTimeout(adjustViewport,180);});
 
-function show(name){aiDialogReset();resetGroupsMvp();if(name==='app'){void aiDialogRefresh();void probeGroupsMvp();}for(const i of ['login','setup','app'])$(i).hidden=i!==name;document.body.classList.toggle('svyaz-app-open',name==='app');if(name==='app'){viewportHeight=0;viewportTop=0;syncViewport();}else{syncViewport();}}
+function show(name){if(typeof resetReceiverCatalog==='function')resetReceiverCatalog();aiDialogReset();resetGroupsMvp();if(name==='app'){void aiDialogRefresh();void probeGroupsMvp();}for(const i of ['login','setup','app'])$(i).hidden=i!==name;document.body.classList.toggle('svyaz-app-open',name==='app');if(name==='app'){viewportHeight=0;viewportTop=0;syncViewport();}else{syncViewport();}}
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3200);}
 function status(ok){$('dot').classList.toggle('ok',ok);$('status').textContent=ok?uiText('Твой сервер на связи'):uiText('Нет связи с твоим сервером');}
 function node(tag,text,cl){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cl)e.className=cl;return e;}
@@ -417,6 +417,7 @@ function showLanguageSettings(){
 }
 function changeInterfaceLanguage(language){
  if(language===uiLanguage)return;
+ if(typeof receiverMutationBusy!=='undefined'&&receiverMutationBusy){toast(uiText('Сначала заверши действие с источником API.'));return;}
  if(currentCall||inlineRecord||recordUpload||mediaUploadBusy||busy||aiDialogBusy.size){toast(uiText('Сначала заверши звонок, запись или отправку.'));return;}
  if(groupsMvpBusy||groupsMvpInvite||groupsMvpDraft?.text?.trim()){toast(uiText('Сначала заверши действие в группе.'));return;}
  if($('message').value.trim()||recordDrafts.size||mediaUploadDrafts.size||aiDialogDrafts.size){toast(uiText('Сначала отправь, сохрани или удали черновики.'));return;}
@@ -813,13 +814,13 @@ async function pollCalls(){
 function resetCalls(){if(currentCall)void endCall(currentCall,true);callEpoch++;callUsageByContact={};callUsageMonth='';callUsageChecked=0;seenCallEvents.clear();terminalCalls.clear();lastCallDiagnostic=null;if(typeof resetCallHistory==='function')resetCallHistory();}
 scheduleCallPoll();document.addEventListener('visibilitychange',()=>{if(currentCall?.pc){const c=currentCall,state=c.pc.connectionState||c.pc.iceConnectionState;observeCallHistoryConnection(c,state==='connected'||state==='completed');}scheduleCallPoll(document.hidden?4000:0);});window.addEventListener('pagehide',()=>{if(currentCall)void endCall(currentCall,true);});
 
-async function login(value){aiDialogReset();resetGroupsMvp();clearInlineGptSession();resetSyncSession();resetCalls();clearChatCache();if(key!==value){resetRecordingOwnerSession();clearAddressSession();clearInlineRecordedPlayers();closeMediaViewIfOpen();clearMediaUploadDrafts();avatarCache.clear();active=null;messages=[];more=false;contacts=[];lastSignature='';}key=value;const loginSession=syncSession;try{const d=await api('state');if(loginSession!==syncSession||key!==value)return;localStorage.setItem('svyaz-key',key);settleProfileLanguage(!!d.name);me=d.name||'';contacts=d.contacts;storageByChat={};storageCheckedAt=0;void refreshStorage(true);lastUnread=null;updateUnread();void initPush();if(!me){show('setup');return;}syncTransition=false;show('app');setHomeSection('chats');setMyProfile(d);renderContacts();status(true);void prefetchChats();if(!active&&contacts.filter(c=>c.peer).length===1)select(contacts.find(c=>c.peer),false);await refresh();void pollUpdate(true);if(sessionStorage.getItem(pendingKey))await acceptPending();}catch(e){if(loginSession!==syncSession||key!==value)return;resetSyncSession();resetCalls();resetRecordingOwnerSession();closeMediaViewIfOpen();clearMediaUploadDrafts();key='';localStorage.removeItem('svyaz-key');show('login');$('login-error').textContent=e.message;}}
+async function login(value){if(typeof setReceiverAvailability==='function')setReceiverAvailability(false);aiDialogReset();resetGroupsMvp();clearInlineGptSession();resetSyncSession();resetCalls();clearChatCache();if(key!==value){resetRecordingOwnerSession();clearAddressSession();clearInlineRecordedPlayers();closeMediaViewIfOpen();clearMediaUploadDrafts();avatarCache.clear();active=null;messages=[];more=false;contacts=[];lastSignature='';}key=value;const loginSession=syncSession;try{const d=await api('state');if(loginSession!==syncSession||key!==value)return;localStorage.setItem('svyaz-key',key);settleProfileLanguage(!!d.name);setReceiverAvailability(d.receiver_enabled===true);me=d.name||'';contacts=d.contacts;storageByChat={};storageCheckedAt=0;void refreshStorage(true);lastUnread=null;updateUnread();void initPush();if(!me){show('setup');return;}syncTransition=false;show('app');setHomeSection('chats');setMyProfile(d);renderContacts();status(true);void prefetchChats();if(!active&&contacts.filter(c=>c.peer).length===1)select(contacts.find(c=>c.peer),false);await refresh();void pollUpdate(true);if(sessionStorage.getItem(pendingKey))await acceptPending();}catch(e){if(loginSession!==syncSession||key!==value)return;resetSyncSession();resetCalls();resetRecordingOwnerSession();closeMediaViewIfOpen();clearMediaUploadDrafts();key='';localStorage.removeItem('svyaz-key');show('login');$('login-error').textContent=e.message;}}
 $('login-form').onsubmit=e=>{e.preventDefault();$('login-error').textContent='';login($('key').value.trim());};$('setup-form').onsubmit=async e=>{e.preventDefault();try{await api('profile',{name:$('name').value});await login(key);}catch(e){$('setup-error').textContent=e.message;}};
 function setHomeSection(section){
  homeSection=section==='contacts'?'contacts':section==='calls'?'calls':'chats';
  const isChats=homeSection==='chats',isCalls=homeSection==='calls';
  if(typeof groupsMvpVisibility==='function')groupsMvpVisibility();
- aiDialogFilterBar();if(isChats&&aiDialogEntry)void aiDialogRefresh();
+ aiDialogFilterBar();if(isChats&&aiDialogEntry)void aiDialogRefresh();if(isChats&&typeof refreshReceiverCatalog==='function')void refreshReceiverCatalog();
  $('nav-chats').setAttribute('aria-pressed',String(isChats));$('nav-contacts').setAttribute('aria-pressed',String(homeSection==='contacts'));$('nav-calls').setAttribute('aria-pressed',String(isCalls));
  $('contacts-title').textContent=isChats?uiText('Чаты'):isCalls?uiText('Звонки'):uiText('Контакты');
  const search=$('home-search-input');search.placeholder=isChats?uiText('Поиск чатов'):isCalls?uiText('Поиск звонков'):uiText('Поиск контактов');search.setAttribute('aria-label',search.placeholder);
@@ -906,6 +907,70 @@ $('call-history-all').onclick=()=>setCallHistoryFilter('all');$('call-history-mi
 function contactConnections(list,peer){return list.filter(c=>c.peer===peer).sort((a,b)=>Number(!!a.archived)-Number(!!b.archived)||(Number(b.last_message_at)||0)-(Number(a.last_message_at)||0)||Number(!!b.e2ee_secure)-Number(!!a.e2ee_secure)||(Number(b.profile_version)||0)-(Number(a.profile_version)||0)||(Number(b.created)||0)-(Number(a.created)||0)||String(a.id).localeCompare(String(b.id)));}
 function uniqueContactCards(list,q,matches){const peers=new Set(list.filter(c=>c.peer).map(c=>c.peer)),cards=[];for(const peer of peers){const links=contactConnections(list,peer);if(links.some(c=>matches(c,q)))cards.push(links[0]);}return cards;}
 function contactCallBytes(list,peer,usage){return contactConnections(list,peer).reduce((sum,c)=>sum+(Number(usage[c.id])||0),0);}
+
+// Independently gated API receiver source categories. A key alone is only configured;
+// show a chat filter after the source has delivered at least one authenticated event.
+let receiverCatalog=[],receiverCatalogEpoch=0,receiverCatalogJob=null,receiverCatalogChecked=0,receiverFilterEntry=null;
+const receiverFilterId=id=>'receiver:'+id;
+function receiverSourceOptions(){
+ if(typeof receiverAvailable==='undefined'||!receiverAvailable)return [];
+ return receiverCatalog.filter(s=>s.active&&s.lastReceived>0).map(s=>[receiverFilterId(s.id),s.name]);
+}
+function resetReceiverCatalog(){
+ // Like private AI dialogs, detached receiver screens (including a one-time key)
+ // cannot survive an owner change, gate removal, or login reset.
+ const receiverTitles=['API-приёмник','Источники API','Настройки источника','Новый источник API','Ключ источника'].map(uiText);
+ const receiverTitle=title=>receiverTitles.includes(title);
+ if(($('modal')?.open&&receiverTitle($('modal-title')?.textContent))||(typeof modalHistory!=='undefined'&&modalHistory.some(x=>receiverTitle(x.title))))closeModal();
+ receiverCatalogEpoch++;receiverCatalog=[];receiverCatalogJob=null;receiverCatalogChecked=0;receiverFilterEntry?.remove();receiverFilterEntry=null;
+ if(aiDialogFilter.startsWith('receiver:'))aiDialogFilter='all';
+}
+function setReceiverAvailability(enabled){
+ if(!enabled&&receiverAvailable){resetReceiverCatalog();receiverAvailable=false;aiDialogFilterBar();contactRenderSig='';}
+ else receiverAvailable=enabled;
+}
+function applyReceiverCatalog(sources,fromPoll=false){
+ if(!receiverAvailable||!Array.isArray(sources))return;
+ // An explicit fresh owner screen supersedes a pending background catalog read.
+ if(!fromPoll)receiverCatalogJob=null;
+ const next=sources.filter(s=>typeof s.id==='string'&&/^[a-f0-9]{32}$/.test(s.id)&&typeof s.name==='string'&&typeof s.active==='boolean'&&Number.isSafeInteger(s.lastReceived)&&s.lastReceived>=0).slice(0,10);
+ if(JSON.stringify(receiverCatalog)===JSON.stringify(next))return;
+ receiverCatalog=next;const options=receiverSourceOptions();if(aiDialogFilter.startsWith('receiver:')&&!options.some(([value])=>value===aiDialogFilter))aiDialogFilter='all';
+ aiDialogFilterBar();contactRenderSig='';renderContacts();
+}
+async function refreshReceiverCatalog(force=false){
+ if(!receiverAvailable||!key||!me||$('app').hidden||document.hidden||homeSection!=='chats'||receiverCatalogJob||!force&&Date.now()-receiverCatalogChecked<30000)return;
+ const session=key,epoch=receiverCatalogEpoch,job={};receiverCatalogChecked=Date.now();receiverCatalogJob=job;
+ try{const d=await api('receiver/sources');if(receiverCatalogJob!==job||receiverCatalogEpoch!==epoch||key!==session||!receiverAvailable)return;applyReceiverCatalog(d.sources,true);}
+ catch(e){if(receiverCatalogJob===job&&key===session&&e.status===404){setReceiverAvailability(false);renderContacts();}}
+ finally{if(receiverCatalogJob===job)receiverCatalogJob=null;}
+}
+function receiverFilterBar(){
+ // AI has its own gated filter bar. Reuse it when available, but never create aiDialogEntry for receiver-only mode.
+ if(aiDialogEntry){receiverFilterEntry?.remove();receiverFilterEntry=null;return;}
+ const options=receiverSourceOptions();
+ if(!options.length){receiverFilterEntry?.remove();receiverFilterEntry=null;if(typeof groupsMvpVisibility==='function')groupsMvpVisibility();return;}
+ if(!receiverFilterEntry){receiverFilterEntry=node('div',undefined,'ai-chat-filters receiver-source-filters');receiverFilterEntry.setAttribute('role','group');receiverFilterEntry.setAttribute('aria-label',uiText('Источники чатов'));$('contacts').before(receiverFilterEntry);}
+ receiverFilterEntry.hidden=homeSection!=='chats';receiverFilterEntry.replaceChildren();
+ for(const [value,label] of [['all',uiText('Все')],['personal',uiText('Личные')],...options]){
+  const b=btn(label,()=>{aiDialogFilter=value;contactRenderSig='';aiDialogFilterBar();renderContacts();},'ai-chat-filter');
+  b.setAttribute('aria-pressed',String(value===aiDialogFilter));receiverFilterEntry.append(b);
+ }
+ if(typeof groupsMvpVisibility==='function')groupsMvpVisibility();
+}
+function receiverVisibleSources(q){
+ if(typeof receiverAvailable==='undefined'||!receiverAvailable)return [];
+ const term=String(q||'').toLocaleLowerCase('ru-RU');
+ return receiverCatalog.filter(s=>s.active&&s.lastReceived>0&&aiDialogFilterAllows(receiverFilterId(s.id))&&s.name.toLocaleLowerCase('ru-RU').includes(term));
+}
+function appendReceiverCards(list,sources){
+ for(const s of sources){const row=node('div',undefined,'contact receiver-source-row'),b=btn('',()=>showReceiverFeed(s.id),'contact-main'),avatar=node('span','API','avatar receiver-source-avatar'),desc=node('span',undefined,'desc');
+  desc.append(node('strong',s.name),node('small','API · '+new Date(s.lastReceived).toLocaleString(uiLocale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})));
+  row.dataset.chatUpdated=String(s.lastReceived);b.append(avatar,desc);row.append(b);list.append(row);
+ }
+ // Same existing ordering convention as AI cards; do not include ordinary contacts in selected source mode.
+ const sorted=[...list.children].filter(x=>x.dataset.chatUpdated!==undefined).sort((a,b)=>Number(b.dataset.chatUpdated)-Number(a.dataset.chatUpdated));for(const row of sorted)list.append(row);
+}
 // Separate owner-only AI chats; future source adapters can supply real categories.
 let aiDialogRows=[],aiDialogSources=[],aiDialogFilter='all',aiDialogEpoch=0,aiDialogView=0,aiDialogRefreshSeq=0,aiDialogEntry=null,aiDialogDrafts=new Map(),aiDialogBusy=new Set();
 function aiDialogReset(){
@@ -914,13 +979,16 @@ function aiDialogReset(){
  if(($('modal')?.open&&privateTitle($('modal-title')?.textContent))||(typeof modalHistory!=='undefined'&&modalHistory.some(x=>privateTitle(x.title))))closeModal();
  aiDialogEntry?.remove();aiDialogEntry=null;
  aiDialogRows=[];aiDialogSources=[];aiDialogFilter='all';aiDialogDrafts.clear();aiDialogBusy.clear();
+ if(typeof groupsMvpVisibility==='function')groupsMvpVisibility();
+ if(typeof receiverFilterBar==='function')receiverFilterBar();
 }
 function aiDialogCurrent(epoch,session){return aiDialogEpoch===epoch&&key===session&&!$('app').hidden;}
 function aiDialogFilterAllows(source){return aiDialogFilter==='all'||aiDialogFilter===source;}
 function aiDialogFilterBar(){
+ if(typeof receiverFilterBar==='function')receiverFilterBar();
  if(!aiDialogEntry)return;
  aiDialogEntry.hidden=homeSection!=='chats';aiDialogEntry.replaceChildren();
- for(const [value,label] of [['all',uiText('Все')],...aiDialogSources.map(s=>[s.id,uiText(s.id==='personal'?'Личные':'ИИ')])]){
+ for(const [value,label] of [['all',uiText('Все')],...aiDialogSources.map(s=>[s.id,uiText(s.id==='personal'?'Личные':'ИИ')]),...(typeof receiverSourceOptions==='function'?receiverSourceOptions():[])]){
   const b=btn(label,()=>{aiDialogFilter=value;contactRenderSig='';aiDialogFilterBar();renderContacts();},'ai-chat-filter');
   b.setAttribute('aria-pressed',String(value===aiDialogFilter));aiDialogEntry.append(b);
  }
@@ -958,6 +1026,32 @@ function showAiDialogChooser(){
  }
  modal(uiText('Новый диалог ИИ'),list);
 }
+// Owner-only transient preview; no upload, automatic send, history or regeneration.
+// Static labels pass through i18n. Generated document data is rendered verbatim.
+const loadAiOfficeModule=()=>import('./office-artifacts.js');
+function aiOfficeOutcome(turn){
+ if(turn?.artifact_type==='docx'&&turn.status==='answered')return uiText('Word подготовлен. Файл доступен только в открытом предпросмотре; история хранит лишь эту отметку.');
+ if(turn?.artifact_type==='xlsx'&&turn.status==='answered')return uiText('Excel подготовлен. Файл доступен только в открытом предпросмотре; история хранит лишь эту отметку.');
+ return turn.answer;
+}
+async function showAiOfficePreview(p,type,raw,current,title){
+ const office=await loadAiOfficeModule();if(!current())return;
+ const data=office.parseOfficeArtifact(raw,type),artifact=office.buildOfficeArtifact(raw,{ownerRequested:true});
+ if(!current())return;
+ const previewView=++aiDialogView,session=key,epoch=aiDialogEpoch;
+ const allowed=()=>aiDialogCurrent(epoch,session)&&aiDialogView===previewView&&$('modal').open&&$('modal-title').textContent===title;
+ const preview=node('div',undefined,'ai-office-preview');
+ if(type==='docx'){
+  preview.append(node('h3',data.title));for(const text of data.paragraphs)preview.append(node('p',text||' '));
+ }else{
+  preview.append(node('h3',data.sheet));const table=node('table'),body=node('tbody');
+  for(const row of data.rows){const tr=node('tr');for(const cell of row)tr.append(node('td',cell===null?'':String(cell)));body.append(tr);}table.append(body);preview.append(table);
+ }
+ const file=new Blob([artifact.bytes],{type:artifact.mime}),name=uiText(type==='docx'?'Документ.docx':'Таблица.xlsx');
+ modal(title,node('h3',uiText('Предпросмотр · ')+name),node('small',uiText('Файл только у тебя. Чтобы отправить его контакту, сначала сохрани и отдельно прикрепи в нужной личной переписке. В защищённом чате вложения пока заблокированы.')),preview,
+  btn(uiText(type==='docx'?'Сохранить Word':'Сохранить Excel'),()=>{if(allowed())mediaDownload(file,name);},'primary'),
+  btn(uiText('Закрыть предпросмотр'),()=>{if(allowed())return showAiDialog(p);}));
+}
 async function showAiDialog(p,before=null){
  if(!aiDialogEntry||!Object.hasOwn(agentInfo,p))return;
  const epoch=aiDialogEpoch,session=key,view=++aiDialogView,title=uiText('Диалог · ')+agentInfo[p].name;
@@ -970,29 +1064,37 @@ async function showAiDialog(p,before=null){
  if(before)history.append(btn(uiText('Последние'),()=>showAiDialog(p)));
  for(const turn of data.turns){
   history.append(node('div',turn.prompt,'ai-dialog-bubble ai-dialog-out'));
-  if(turn.status==='answered')history.append(node('div',turn.answer,'ai-dialog-bubble ai-dialog-in'));
+  if(turn.status==='answered')history.append(node('div',aiOfficeOutcome(turn),'ai-dialog-bubble ai-dialog-in'));
   else history.append(node('small',turn.status==='pending'?uiText('Ответ пока не подтверждён. Повтор автоматически не выполняется.'):(uiServerError(turn.error)||uiText('Ответ не получен. Запрос мог быть оплачен.')),'ai-dialog-status'));
  }
  if(!data.turns.length)history.append(node('small',uiText('Начни личный диалог с ')+agentInfo[p].name+'.'));
  const field=node('textarea');field.rows=3;field.maxLength=3000;field.placeholder=uiText('Сообщение…');field.setAttribute('aria-label',uiText('Сообщение для ')+agentInfo[p].name);
  field.value=aiDialogDrafts.get(p)?.text||'';
  field.oninput=()=>{if(!field.value.trim())aiDialogDrafts.delete(p);else {const draft=aiDialogDrafts.get(p);if(draft?.text!==field.value)aiDialogDrafts.set(p,{text:field.value,id:id()});}};
- const send=btn(uiText('Отправить'),async()=>{
+ const sendQuestion=async(artifactType)=>{
   if(!current()||aiDialogBusy.has(p))return;
+  if(artifactType&&data.officeArtifacts!==1)return;
   const text=field.value.trim();if(!text)return;
   if(composerHasObject(text)){toast(uiText(composerObjectHint));return;}
-  const previous=aiDialogDrafts.get(p),draft=previous?.text===field.value?previous:{text:field.value,id:id()};
+  const previous=aiDialogDrafts.get(p),draft=previous?.text===field.value&&previous.artifactType===artifactType?previous:{text:field.value,id:id(),artifactType};
   aiDialogDrafts.set(p,draft);aiDialogBusy.add(p);field.disabled=true;
   try{
-   const result=await api('ai-dialogs/send',{provider:p,id:draft.id,prompt:text,consent:true});
+   const result=await api('ai-dialogs/send',{provider:p,id:draft.id,prompt:text,consent:true,...(artifactType?{artifactType}:{})});
    if(!aiDialogCurrent(epoch,session))return;
    if(aiDialogDrafts.get(p)?.id===draft.id)aiDialogDrafts.delete(p);
    void aiDialogRefresh();
-   if(current())await showAiDialog(p);
+   if(current()){
+    if(artifactType&&typeof result.artifactJson==='string'){
+     try{await showAiOfficePreview(p,artifactType,result.artifactJson,current,title);}catch{if(current())toast(uiText('Не удалось создать файл. Автоповтора нет.'));}
+    }else await showAiDialog(p);
+   }
   }finally{if(aiDialogEpoch===epoch){aiDialogBusy.delete(p);field.disabled=false;}}
- },'primary');
+ };
+ const send=btn(uiText('Отправить'),()=>sendQuestion(),'primary');
  const children=[node('small',uiText('Только твой диалог, без передачи контактам. Текст хранится на твоём сервере без сквозного шифрования; выбранный ИИ получит вопрос и недавнюю историю только этого диалога.')),history];
- if(data.config?.configured&&!before)children.push(node('small',uiText('API может списать средства · ')+data.config.used+uiText(' из ')+data.config.limit+uiText(' запросов сегодня')),field,send);
+ if(data.config?.configured&&!before){children.push(node('small',uiText('API может списать средства · ')+data.config.used+uiText(' из ')+data.config.limit+uiText(' запросов сегодня')),field,send);
+  if(data.officeArtifacts===1){const formats=node('div',undefined,'ai-office-actions');formats.append(btn(uiText('Создать Word'),()=>sendQuestion('docx')),btn(uiText('Создать Excel'),()=>sendQuestion('xlsx')));children.push(node('small',uiText('Файл: один отдельный запрос выбранному ИИ, только текст поля ввода. История не передаётся. Файл временный, его надо сохранить в предпросмотре.')),formats);}
+ }
  else if(!data.config?.configured)children.push(btn(uiText('Настроить API-ключ'),()=>showAgentConfig(p),'primary'));
  children.push(btn(uiText('Обновить историю'),()=>showAiDialog(p)));
  modal(title,...children);$('modal-body').scrollTop=$('modal-body').scrollHeight;
@@ -1002,13 +1104,14 @@ function renderContacts(){
  if(typeof groupsMvpVisibility==='function')groupsMvpVisibility();
  if(homeSection==='calls'){renderCallHistory();return;}
  const list=$('contacts'),q=$('home-search-input').value.trim(),isChats=homeSection==='chats';
+ const receiverCards=isChats&&typeof receiverVisibleSources==='function'?receiverVisibleSources(q):[];
  const last=c=>Number(c.last_message_at)||0;
  const hasHistory=c=>last(c)>0||c.unread>0||!!chatCache.get(c.id)?.items.length||!!(storageByChat[c.id]?.text.count||storageByChat[c.id]?.media.count);
  const visible=isChats?contacts.filter(c=>aiDialogFilterAllows('personal')&&c.peer&&contactMatches(c,q)&&hasHistory(c)):uniqueContactCards(contacts,q,contactMatches);
  visible.sort(isChats?(a,b)=>last(b)-last(a): (a,b)=>(a.name||'').localeCompare(b.name||'','ru'));
- const sig=JSON.stringify([homeSection,active,q,aiDialogFilter,isChats?aiDialogVisible(q):[],visible.map(c=>[c.id,c.name,c.peer,c.archived,c.unread,c.profile_version,c.avatar_present,last(c),chatWeight(c.id),isChats?callUsageByContact[c.id]||0:contactCallBytes(contacts,c.peer,callUsageByContact)])]);
+ const sig=JSON.stringify([homeSection,active,q,aiDialogFilter,isChats?aiDialogVisible(q):[],receiverCards.map(s=>[s.id,s.name,s.lastReceived]),visible.map(c=>[c.id,c.name,c.peer,c.archived,c.unread,c.profile_version,c.avatar_present,last(c),chatWeight(c.id),isChats?callUsageByContact[c.id]||0:contactCallBytes(contacts,c.peer,callUsageByContact)])]);
  if(contactRenderSig===sig)return;contactRenderSig=sig;const scroll=list.scrollTop;list.replaceChildren();
- if(!visible.length&&!(isChats&&aiDialogEntry&&aiDialogFilterAllows('ai'))){list.append(node('p',q?(isChats?uiText('Чаты не найдены'):uiText('Контакты не найдены')):(isChats?uiText('Пока нет переписок'):uiText('Пока нет контактов')),'pending'));if(isChats&&!q)list.append(btn(uiText('Открыть контакты'),()=>setHomeSection('contacts'),'home-empty-action'));return;}
+ if(!visible.length&&!receiverCards.length&&!(isChats&&aiDialogEntry&&aiDialogFilterAllows('ai'))){list.append(node('p',q?(isChats?uiText('Чаты не найдены'):uiText('Контакты не найдены')):(isChats?uiText('Пока нет переписок'):uiText('Пока нет контактов')),'pending'));if(isChats&&!q)list.append(btn(uiText('Открыть контакты'),()=>setHomeSection('contacts'),'home-empty-action'));return;}
  for(const c of visible){
   const row=node('div',undefined,'contact'+(isChats&&active===c.id?' selected':'')),b=node('button',undefined,'contact-main');b.type='button';if(isChats)row.dataset.chatUpdated=String(last(c));
   const a=node('span',(c.name||'?').slice(0,1).toUpperCase(),'avatar');paintAvatar(a,(c.name||'?').slice(0,1).toUpperCase(),c.id,c.profile_version,!!c.avatar_present);
@@ -1019,7 +1122,7 @@ function renderContacts(){
   b.onclick=()=>isChats?select(c,true):showContactProfile(c);row.append(b);
   list.append(row);
  }
- if(isChats)appendAiDialogCards(list,q);
+ if(isChats){if(receiverCards.length)appendReceiverCards(list,receiverCards);appendAiDialogCards(list,q);}
  list.scrollTop=scroll;
 }
 function select(c,open=true){if(active!==c.id){clearInlineGptDraft();mediaChosenContact=null;cancelInlineRecording();closeMediaViewIfOpen();clearInlineRecordedPlayers();}clearChatSearch();const previousActive=active,previous=chatCache.get(previousActive);if(previousActive&&previousActive!==c.id&&previous?.items.length>400)saveChatCache(previousActive,{...previous,items:previous.items.slice(-400),more:true});active=c.id;renderInlineGptTools(false);renderRecordDraft();renderMediaUploadDraft();$('e2ee-toggle').classList.remove('verified');drawLock($('e2ee-toggle'),false);$('e2ee-toggle').title=uiText('Проверяем ключи');const cached=chatCache.get(c.id);if(cached&&cached.tag!==chatTag(c))chatCache.delete(c.id);messages=chatCache.get(c.id)?.items||[];more=chatCache.get(c.id)?.more||false;lastSignature='';setPeerProfile(c);$('peer-status').textContent=c.archived?uiText('Архив · только для чтения'):c.peer?uiText('Прямая связь между серверами'):uiText('Ожидает принятия');$('composer').hidden=!c.peer||!!c.archived;updateChatCallActions(c);$('chat-search-toggle').hidden=!c.peer;$('chat-menu').hidden=false;void updateE2eeHeader(c);if(open)$('app').classList.add('chat-open');resizeComposerInput();renderContacts();renderMessages(true);if(c.peer){scheduleVisibleRead();void loadMessages().catch(()=>status(false));}}
@@ -1056,6 +1159,7 @@ function removeMissingActive(){
 }
 async function refresh(force=true){
  if(!key||!me||syncTransition||document.hidden)return;
+ if(typeof refreshReceiverCatalog==='function')void refreshReceiverCatalog();
  if(refreshing){if(force===true){syncRerun=true;syncToken=null;}return;}
  refreshing=true;const sessionKey=key,epoch=syncSession,session=()=>key===sessionKey&&syncSession===epoch;
  const priorToken=syncToken,selectedBefore=active,viewEpoch=syncViewEpoch,current=()=>session()&&viewEpoch===syncViewEpoch;let changed=true,ok=false;
@@ -1068,7 +1172,7 @@ async function refresh(force=true){
   if(force===false&&same){changed=false;void refreshStorage();void markRead();const c=contacts.find(c=>c.id===active);if(c?.peer)void updateE2eeHeader(c);status(true);ok=true;return;}
   syncToken=null;
   const d=await api('state');if(!current())return;
-  const prior=contacts.find(c=>c.id===active),before=prior?.peer;contacts=d.contacts;
+  const prior=contacts.find(c=>c.id===active),before=prior?.peer;if(typeof setReceiverAvailability==='function')setReceiverAvailability(d.receiver_enabled===true);contacts=d.contacts;
   if(currentCall&&!contacts.some(c=>c.id===currentCall.contact&&c.peer&&!c.archived))void endCall(currentCall,false);
   for(const cid of recordDrafts.keys())if(!contacts.some(c=>c.id===cid&&c.peer))removeRecordContact(cid);
   for(const cid of mediaUploadDrafts.keys())if(!contacts.some(c=>c.id===cid&&c.peer))discardMediaUploadDraft(cid);
@@ -1109,7 +1213,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.31';
+const CLIENT_VERSION='1.9.33';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -1196,6 +1300,69 @@ async function showVersionInfo(){
   if(notes.length){details.replaceChildren(node('h3',uiText('Что нового')));for(const note of notes)details.append(node('p',note));}else details.textContent=uiText('Список изменений недоступен.');
  }catch{if(key===session&&details.isConnected)details.textContent=uiText('Список изменений недоступен.');}
 }
+async function receiverOwnerMutation(path,data){receiverMutationBusy++;try{return await api(path,data);}finally{receiverMutationBusy--;}}
+// Optional inbox is separate from personal contacts/chat cache, calls, push and GPT.
+// The server's owner-authenticated state advertises the flag; no probe or control while off.
+function receiverKindLabel(kind){return kind==='notification'?uiText('Уведомление'):kind==='message'?uiText('Сообщение'):uiText('Все события');}
+function receiverScreenLive(session,marker){return key===session&&receiverAvailable&&$('modal').open&&marker.isConnected;}
+async function showReceiverFeed(source=null){
+ if(!receiverAvailable)return;
+ const title=uiText('API-приёмник'),session=key,loading=node('p',uiText('Загружаем отдельную ленту…'));modal(title,loading);
+ try{
+  const [feed,config]=await Promise.all([api('receiver/feed'+(source?'?source='+encodeURIComponent(source):'')),api('receiver/sources')]);
+  if(!receiverScreenLive(session,loading))return;applyReceiverCatalog(config.sources);
+  const chooser=node('select');chooser.setAttribute('aria-label',uiText('Источник ленты'));const all=node('option',uiText('Все источники'));all.value='';chooser.append(all);
+  for(const x of config.sources){const option=node('option',x.name);option.value=x.id;chooser.append(option);}chooser.value=source||'';chooser.onchange=()=>showReceiverFeed(chooser.value||null);
+  const list=node('div',undefined,'receiver-feed');
+  for(const event of feed.events){
+   const heading=node('strong',event.title||receiverKindLabel(event.kind)),meta=node('small',event.source_name+' · '+receiverKindLabel(event.kind)+' · '+new Date(event.received_at).toLocaleString(uiLocale())),body=node('p',event.body,'receiver-event-body');
+   list.append(sheetCard(meta,heading,body));
+  }
+  if(!feed.events.length)list.append(node('p',uiText('Нет событий в этой ленте')));
+  modal(title,node('small',uiText('Это входящие данные внешних источников, не личная переписка. Ничего не пересылается и не отправляется ИИ автоматически.')),chooser,btn(uiText('Источники API'),showReceiverSources),btn(uiText('Обновить'),()=>showReceiverFeed(source)),list,...(feed.events.length?[btn(uiText('Очистить ленту'),async()=>{if(key!==session||!confirm(uiText('Удалить текст и заголовки выбранной ленты? Идентификаторы повторов сохранятся до срока.')))return;await receiverOwnerMutation('receiver/clear',{confirm:true,...(source?{id:source}:{})});if(key===session)showReceiverFeed(source);},'secondary')]:[]));
+ }catch(e){if(receiverScreenLive(session,loading))modal(title,node('p',e.message),btn(uiText('Повторить'),()=>showReceiverFeed(source)));}
+}
+async function showReceiverSources(){
+ if(!receiverAvailable)return;
+ const title=uiText('Источники API'),session=key,loading=node('p',uiText('Загружаем источники…'));modal(title,loading);
+ try{
+  const data=await api('receiver/sources');if(!receiverScreenLive(session,loading))return;applyReceiverCatalog(data.sources);
+  const cards=data.sources.map(s=>settingsRow(s.name,'link',s.active?'green':'gray',()=>showReceiverSourceForm(s),(s.active?uiText('Подключён'):uiText('Отозван'))+(s.filteredCount?uiText(' · скрыто ')+s.filteredCount:'')));
+  modal(title,node('p',uiText('Каждый источник имеет свой ключ подписи. Ключ показывается один раз при создании или ротации. Не делись личным ключом OWNER_KEY.')),node('small',uiText('До 10 источников, 60 событий в час и 200 за сутки на источник, 500 за сутки всего. Лимит хранения 2000 событий, окно ленты и дедупликации 7 дней.')),btn(uiText('Добавить источник'),()=>showReceiverSourceForm(null),'primary'),...(cards.length?[settingsGroup(...cards)]:[node('p',uiText('Источников пока нет'))]),btn(uiText('Лента API'),()=>showReceiverFeed()));
+ }catch(e){if(receiverScreenLive(session,loading))modal(title,node('p',e.message),btn(uiText('Повторить'),showReceiverSources));}
+}
+function showReceiverSourceForm(source){
+ if(!receiverAvailable)return;
+ const session=key,title=source?uiText('Настройки источника'):uiText('Новый источник API'),name=node('input'),kind=node('select'),blocked=node('textarea');
+ name.maxLength=80;name.value=source?.name||'';name.placeholder=uiText('Название источника');name.setAttribute('aria-label',uiText('Название источника'));
+ for(const v of ['both','message','notification']){const o=node('option',receiverKindLabel(v));o.value=v;kind.append(o);}kind.value=source?.allowedKind||'both';kind.setAttribute('aria-label',uiText('Разрешённые события'));
+ blocked.maxLength=410;blocked.value=(source?.blockedTerms||[]).join('\n');blocked.placeholder=uiText('Блокируемые фразы, по одной на строку');blocked.setAttribute('aria-label',uiText('Блокируемые фразы'));
+ const form=sheetCard(node('p',uiText('Название')),name,node('p',uiText('Тип событий')),kind,node('p',uiText('До 10 фраз по 40 символов. Совпадения скрываются, но учитываются в лимите.')),blocked);
+ const action=async(op,confirmText,next)=>{if(key!==session||!receiverAvailable||!confirm(confirmText))return;const d=await receiverOwnerMutation('receiver/'+op,{id:source.id,confirm:true});if(key!==session||!$('modal').open||!name.isConnected)return;if(next==='secret')showReceiverSecret(d,session);else await showReceiverSources();};
+ const buttons=[btn(source?uiText('Сохранить'):uiText('Создать источник'),async()=>{
+  if(key!==session||!receiverAvailable||!name.isConnected)return;
+  const payload={name:name.value.trim(),allowedKind:kind.value,blockedTerms:blocked.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),...(source?{id:source.id}:{})};
+  const d=await receiverOwnerMutation('receiver/'+(source?'configure':'create'),payload);
+  if(key!==session||!name.isConnected||!$('modal').open)return;
+  if(source)await showReceiverSources();else showReceiverSecret(d,session);
+ },'primary')];
+ if(source){
+  buttons.push(btn(uiText('Открыть ленту источника'),()=>showReceiverFeed(source.id)));
+  buttons.push(btn(uiText('Выдать новый ключ'),()=>action('rotate',uiText('Старый ключ немедленно перестанет работать; источник будет активирован. Продолжить?'),'secret')));
+  if(source.active)buttons.push(btn(uiText('Отозвать источник'),()=>action('revoke',uiText('Отозвать ключ и остановить приём новых событий?'),'list')));
+  else buttons.push(btn(uiText('Удалить отозванный источник'),()=>action('delete',uiText('Удалить источник и все его оставшиеся события? Это необратимо.'),'list')));
+ }
+ modal(title,form,...buttons);
+}
+function showReceiverSecret(data,session){
+ if(key!==session||!receiverAvailable)return;
+ // No secret in the modal history: destroy the previous screen first. A dedicated password
+ // field and explicit copy/reveal; close destroys the only UI reference, with no persistence.
+ if(!/^[a-f0-9]{32}$/.test(data?.id||'')||!/^[a-f0-9]{64}$/.test(data?.secret||'')||data.path!=='/ingress/v1/'+data.id)throw Error(uiText('Некорректный ответ приёмника'));
+ closeModal();const field=node('input'),url=node('input');field.type='password';field.readOnly=true;field.autocomplete='off';field.value=data.secret;field.setAttribute('aria-label',uiText('Ключ подписи источника'));
+ url.readOnly=true;url.value=location.origin+data.path;url.setAttribute('aria-label',uiText('Адрес входящих событий'));
+ modal(uiText('Ключ источника'),node('p',uiText('Сохрани этот ключ в своём доверенном источнике. Другого просмотра не будет. В ссылке ключа нет.')),url,btn(uiText('Скопировать адрес'),()=>copy(url.value)),field,btn(uiText('Показать ключ'),()=>{field.type=field.type==='password'?'text':'password';}),btn(uiText('Скопировать ключ'),()=>copy(field.value)),node('small',uiText('POST JSON UTF-8, заголовки X-Svyaz-Time, X-Svyaz-Event, X-Svyaz-Signature. Подпись HMAC SHA-256; спецификация в документации проекта.')),btn(uiText('Готово'),()=>{field.value='';closeModal();showReceiverSources();},'primary'));
+}
 function showSettings(){
  // A slow network or Safari CSS serialization must never prevent entry to settings.
  void ensureCurrentStyles().catch(()=>{});
@@ -1205,6 +1372,7 @@ function showSettings(){
   settingsGroup(settingsRow(uiText('Мой профиль'),'profile','coral',showProfile)),
   settingsGroup(
    settingsRow(uiText('Мои ИИ'),'ai','purple',showAgentList),
+   ...(typeof receiverAvailable!=='undefined'&&receiverAvailable?[settingsRow(uiText('API-приёмник'),'link','blue',showReceiverFeed)]:[]),
    settingsRow(uiText('Моя личная ссылка'),'link','green',()=>modal(uiText('Личная ссылка'),node('p',uiText('Никому не передавай эту ссылку. В ней есть ключ доступа к твоей истории.')),...linkBox(location.origin+'/#key='+encodeURIComponent(key)))),
    settingsRow(uiText('На главный экран'),'install','orange',()=>modal(uiText('Установить на телефон'),node('p',uiText('iPhone: открой страницу в Safari → Поделиться → На экран «Домой». Android: открой в Chrome → меню → Добавить на главный экран.'))))
   ),
@@ -1218,7 +1386,7 @@ function showSettings(){
    settingsRow(uiText('Как это работает'),'info','blue',showAbout),
    settingsRow(uiText('Проверить обновления'),'update','blue',checkUpdates,updateAvailable?uiText('Есть новое'):'')
   ),
-  settingsGroup(settingsRow(uiText('Выйти'),'logout','gray',async()=>{aiDialogReset();clearInlineGptSession();resetSyncSession();resetCalls();resetRecordingOwnerSession();cleanupMediaModal();await disablePush();clearChatSearch();clearHomeSearch();contacts=[];clearAddressSession();clearMediaUploadDrafts();clearChatCache();clearInlineRecordedPlayers();avatarCache.clear();delete $('profile-logo').dataset.avatarMarker;delete $('peer-avatar').dataset.avatarMarker;lastUnread=null;updateUnread();localStorage.removeItem('svyaz-key');key='';me='';active=null;messages=[];updateChatCallActions(null);$('key').value='';closeModal();show('login');}))
+  settingsGroup(settingsRow(uiText('Выйти'),'logout','gray',async()=>{if(typeof setReceiverAvailability==='function')setReceiverAvailability(false);aiDialogReset();clearInlineGptSession();resetSyncSession();resetCalls();resetRecordingOwnerSession();cleanupMediaModal();await disablePush();clearChatSearch();clearHomeSearch();contacts=[];clearAddressSession();clearMediaUploadDrafts();clearChatCache();clearInlineRecordedPlayers();avatarCache.clear();delete $('profile-logo').dataset.avatarMarker;delete $('peer-avatar').dataset.avatarMarker;lastUnread=null;updateUnread();localStorage.removeItem('svyaz-key');key='';me='';active=null;messages=[];updateChatCallActions(null);$('key').value='';closeModal();show('login');}))
  );
 }
 $('profile-button').onclick=showProfile;$('settings').onclick=showSettings;
