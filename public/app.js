@@ -1,4 +1,6 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.95-i18n1';
+import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.97-i18n1';
+void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
  const root=typeof document!=='undefined'?document.documentElement:null;
@@ -6,7 +8,7 @@ import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServer
  const img=new Image();
  img.onload=()=>{if(img.naturalWidth===432&&img.naturalHeight===144){const ready=()=>{root.dataset.composerClayReady='true';};if(typeof img.decode==='function')Promise.resolve().then(()=>img.decode()).then(ready,()=>{});else ready();}};
  img.onerror=()=>{};
- img.src='/composer-clay-unified-v3.png';
+ img.src=typeof UI_ASSET_FILES!=='undefined'?UI_ASSET_FILES.composer:'/composer-clay-unified-v3.png';
 })();
 /* end composer-clay-preload */
 let uiLanguage=initialLanguage(localStorage);
@@ -136,7 +138,7 @@ async function prepareE2eeText(contact,messageId,text){const c=contacts.find(x=>
  const st=await api('e2ee-state?contact='+encodeURIComponent(contact));if(!record||!st.local_confirmed||st.local_public!==record.publicKey||!hasE2eePin(record,st.remote_public))throw Error(uiText('Защищённый чат: ключи не проверены или изменились. Открой настройки шифрования.'));
  if(st.peer_status==='upgrade-needed'&&!st.legacy_allowed)throw Error(uiText('У собеседника старая версия. Открой настройки шифрования для выбора безопасной отправки.'));
  return encryptE2ee(contact,messageId,text,record,st.remote_public);}
-function uiIcon(name,size=19){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');for(const [k,v] of Object.entries({width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.9','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,String(v));const add=(tag,attrs)=>{const child=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))child.setAttribute(k,String(v));svg.append(child);};if(name==='lock'||name==='unlock'){add('rect',{x:5,y:10,width:14,height:11,rx:2});add('path',{d:name==='lock'?'M8 10V7a4 4 0 0 1 8 0v3M12 14v3':'M8 10V7a4 4 0 0 1 7.5-2M12 14v3'});}else if(name==='check')add('path',{d:'m5 12 4 4 10-10'});else if(name==='phone')add('path',{d:'M22 16.9v3a2 2 0 0 1-2.18 2A19.8 19.8 0 0 1 3 5.18 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.72l.6 3a2 2 0 0 1-.57 1.75l-1.27 1.27a16 16 0 0 0 5.5 5.5l1.27-1.27a2 2 0 0 1 1.75-.57l3 .6A2 2 0 0 1 22 16.9z'});else if(name==='chat'){add('path',{d:'M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.7-.8L3 21l1.8-5.8A8.5 8.5 0 1 1 21 11.5z'});}else if(name==='video'){add('rect',{x:3,y:6,width:13,height:12,rx:3});add('path',{d:'m16 10 5-3v10l-5-3'});}else if(name==='pencil')add('path',{d:'m14 5 5 5M4 20l4-1 12-12a2 2 0 0 0-4-4L4 15z'});else if(name==='plus')add('path',{d:'M12 5v14M5 12h14'});else if(name==='close')add('path',{d:'m6 6 12 12M18 6 6 18'});else if(name==='back')add('path',{d:'m15 5-7 7 7 7'});else if(name==='info'){add('circle',{cx:12,cy:12,r:9});add('path',{d:'M12 11v6m0-10v.1'});}return svg;}
+function uiIcon(name,size=19){if(typeof createUiGlyph==='function'){const glyph=createUiGlyph('action.'+name,size);if(glyph)return glyph;}const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');for(const [k,v] of Object.entries({width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.9','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,String(v));const add=(tag,attrs)=>{const child=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))child.setAttribute(k,String(v));svg.append(child);};if(name==='lock'||name==='unlock'){add('rect',{x:5,y:10,width:14,height:11,rx:2});add('path',{d:name==='lock'?'M8 10V7a4 4 0 0 1 8 0v3M12 14v3':'M8 10V7a4 4 0 0 1 7.5-2M12 14v3'});}else if(name==='check')add('path',{d:'m5 12 4 4 10-10'});else if(name==='phone')add('path',{fill:'currentColor','stroke-width':1.35,transform:'translate(0.2 -1.1)',d:'M22 16.9v3a2 2 0 0 1-2.18 2A19.8 19.8 0 0 1 3 5.18 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.72l.6 3a2 2 0 0 1-.57 1.75l-1.27 1.27a16 16 0 0 0 5.5 5.5l1.27-1.27a2 2 0 0 1 1.75-.57l3 .6A2 2 0 0 1 22 16.9z'});else if(name==='chat'){add('path',{d:'M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.7-.8L3 21l1.8-5.8A8.5 8.5 0 1 1 21 11.5z'});add('path',{d:'M8 10h8M8 14h5'});}else if(name==='video'){add('rect',{x:3,y:6,width:13,height:12,rx:3});add('path',{d:'m16 10 5-3v10l-5-3'});}else if(name==='pencil')add('path',{d:'m14 5 5 5M4 20l4-1 12-12a2 2 0 0 0-4-4L4 15z'});else if(name==='plus')add('path',{d:'M12 5v14M5 12h14'});else if(name==='close')add('path',{d:'m6 6 12 12M18 6 6 18'});else if(name==='back')add('path',{d:'m15 5-7 7 7 7'});else if(name==='info'){add('circle',{cx:12,cy:12,r:9});add('path',{d:'M12 11v6m0-10v.1'});}return svg;}
 function drawLock(button,verified){const icon=verified?'lock':'unlock';if(button.dataset.lockIcon===icon)return;button.dataset.lockIcon=icon;button.replaceChildren(uiIcon(icon));}
 let e2eeHeaderCheck;
 function readinessLabel(st){
@@ -345,11 +347,52 @@ if(typeof ResizeObserver==='function'){
 document.fonts?.ready.then(queueComposerResize).catch(()=>{});
 
 // Keep the mobile chat inside the visual viewport when a soft keyboard opens.
+// Outside a soft keyboard, let the browser size the app with 100dvh. Safari
+// can retain a previous orientation's visual viewport offset/size for a frame
+// (or longer at a zoomed scale); those readings must not pin the home screen.
 let viewportHeight=0,viewportTop=0,viewportFrame=0,viewportScrollLatest=false;
+let viewportSettleTimers=[];
 function scrollLatest(){const area=$('messages');if(area&&$('app').classList.contains('chat-open'))area.scrollTop=area.scrollHeight;}
-function syncViewport(forceLatest=false){const app=$('app'),area=$('messages');if(!app||app.hidden||!window.matchMedia('(max-width:680px)').matches){document.documentElement.style.removeProperty('--app-vh');document.documentElement.style.removeProperty('--app-vtop');app?.classList.remove('keyboard-open');return;}const vv=window.visualViewport;if(vv&&Math.abs(vv.scale-1)>.02)return;const height=Math.round(vv?.height||window.innerHeight),top=Math.max(0,Math.round(vv?.offsetTop||0));if(height<100)return;const changed=height!==viewportHeight||top!==viewportTop;const near=area.scrollHeight-area.clientHeight-area.scrollTop<120;const composing=document.activeElement===$('message');if(changed||forceLatest){viewportScrollLatest=viewportScrollLatest||forceLatest||near||composing;viewportHeight=height;viewportTop=top;document.documentElement.style.setProperty('--app-vh',height+'px');document.documentElement.style.setProperty('--app-vtop',top+'px');app.classList.toggle('keyboard-open',composing&&(window.innerHeight-height>70||top>20));if(viewportFrame)cancelAnimationFrame(viewportFrame);viewportFrame=requestAnimationFrame(()=>{viewportFrame=0;if(viewportScrollLatest)scrollLatest();viewportScrollLatest=false;});}}
+function viewportEditable(field){
+ return !!field&&!field.disabled&&!field.readOnly&&(field.isContentEditable||field.tagName==='TEXTAREA'||(field.tagName==='INPUT'&&!['button','checkbox','radio','submit','reset','file','range','color','hidden','image'].includes(field.type)));
+}
+function syncViewport(forceLatest=false){
+ const app=$('app'),area=$('messages'),root=document.documentElement,vv=window.visualViewport;
+ const mobile=app&&!app.hidden&&window.matchMedia('(max-width:680px)').matches;
+ const composing=document.activeElement===$('message');
+ const layoutHeight=Math.max(window.innerHeight||0,root.clientHeight||0);
+ const layoutWidth=root.clientWidth||window.innerWidth||0;
+ const height=Math.round(vv?.height||0),offset=Math.round(vv?.offsetTop||0);
+ const keyboard=!!(mobile&&viewportEditable(document.activeElement)&&vv&&Math.abs(vv.scale-1)<=.02&&
+  Number.isFinite(height)&&height>=100&&Number.isFinite(offset)&&layoutHeight-height>70&&
+  Number.isFinite(vv.width)&&Math.abs(vv.width-layoutWidth)<=24);
+ const top=keyboard?Math.max(0,Math.min(offset,layoutHeight-height)):0;
+ const nextHeight=keyboard?height:0,changed=nextHeight!==viewportHeight||top!==viewportTop;
+ // Clear the actual styles and cache together; never retain a landscape
+ // pixel height or offset when native viewport sizing is in charge.
+ if(keyboard){root.style.setProperty('--app-vh',height+'px');root.style.setProperty('--app-vtop',top+'px');}
+ else{root.style.removeProperty('--app-vh');root.style.removeProperty('--app-vtop');}
+ viewportHeight=nextHeight;viewportTop=top;
+ app?.classList.toggle('keyboard-open',keyboard&&composing);
+ if(!mobile){if(viewportFrame)cancelAnimationFrame(viewportFrame);viewportFrame=0;viewportScrollLatest=false;return;}
+ if(changed||forceLatest){
+  const near=area&&area.scrollHeight-area.clientHeight-area.scrollTop<120;
+  viewportScrollLatest=viewportScrollLatest||forceLatest||near||composing;
+  if(viewportFrame)cancelAnimationFrame(viewportFrame);
+  viewportFrame=requestAnimationFrame(()=>{viewportFrame=0;if(viewportScrollLatest)scrollLatest();viewportScrollLatest=false;});
+ }
+}
 const adjustViewport=()=>{syncViewport();queueComposerResize();};
-window.addEventListener('resize',adjustViewport,{passive:true});window.addEventListener('orientationchange',adjustViewport,{passive:true});window.addEventListener('pageshow',adjustViewport,{passive:true});window.visualViewport?.addEventListener('resize',adjustViewport,{passive:true});window.visualViewport?.addEventListener('scroll',adjustViewport,{passive:true});
+function settleViewport(){
+ adjustViewport();
+ for(const timer of viewportSettleTimers)clearTimeout(timer);
+ // Safari can emit orientationchange/pageshow before the new dimensions.
+ // Bounded follow-ups, not polling and not a global resize/scroll reset.
+ viewportSettleTimers=[setTimeout(adjustViewport,120),setTimeout(adjustViewport,400)];
+}
+window.addEventListener('resize',adjustViewport,{passive:true});window.addEventListener('orientationchange',settleViewport,{passive:true});window.addEventListener('pageshow',settleViewport,{passive:true});window.visualViewport?.addEventListener('resize',adjustViewport,{passive:true});window.visualViewport?.addEventListener('scroll',adjustViewport,{passive:true});
+document.addEventListener('focusin',adjustViewport);
+document.addEventListener('focusout',()=>setTimeout(adjustViewport,0));
 $('message').addEventListener('focus',()=>{syncViewport(true);resizeComposerInput();setTimeout(()=>{syncViewport(true);queueComposerResize();},180);});
 $('message').addEventListener('blur',()=>{composerComposing=false;syncViewport();queueComposerResize();setTimeout(adjustViewport,180);});
 
@@ -374,7 +417,7 @@ function wireServerStatus(){
 wireServerStatus();
 // Stable pastel variation for initials only; never touches the photo.
 function clayAvatarTone(seed){let h=0;for(const c of String(seed||'?'))h=(Math.imul(h,31)+c.codePointAt(0))>>>0;return String(h%5);}
-function node(tag,text,cl){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cl)e.className=cl;if(typeof text==='string'&&/^[\p{L}\p{N}?]$/u.test(text)&&typeof cl==='string'&&cl.split(/\s+/).includes('avatar')&&!cl.split(/\s+/).includes('ai-avatar'))e.dataset.clayTone=clayAvatarTone(text);return e;}
+function node(tag,text,cl){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cl)e.className=cl;if(typeof text==='string'&&/^[\p{L}\p{N}?]$/u.test(text)&&typeof cl==='string'&&cl.split(/\s+/).includes('avatar')&&!cl.split(/\s+/).includes('ai-avatar'))e.dataset.clayTone=clayAvatarTone(text);if(typeof markUiAvatarInitial==='function'&&typeof text==='string')markUiAvatarInitial(e,text);return e;}
 // Menu history is local to the currently open dialog, never stored on disk.
 const modalHistory=[];
 function scrubReceiverSecretNodes(children){for(const child of children){if(child.tagName==='INPUT')child.value='';for(const input of child.querySelectorAll?.('input')||[])input.value='';}}
@@ -499,9 +542,9 @@ const avatarCache=new Map();
 let ownAvatarVersion=0,ownAvatarPresent=false,ownDetails={phone:'',email:'',links:[]};
 const avatarDataValid=x=>typeof x==='string'&&x.length<=18000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(x);
 async function cachedAvatar(contact,version){const slot=contact||'myself',cached=avatarCache.get(slot);if(cached?.version===version)return cached.promise;const promise=api('profile-avatar'+(contact?'?contact='+encodeURIComponent(contact):'')).then(d=>{if(d.version!==version||!avatarDataValid(d.avatar))throw Error(uiText('Фото изменилось'));return d.avatar;}).catch(e=>{if(avatarCache.get(slot)?.version===version)avatarCache.delete(slot);throw e;});avatarCache.set(slot,{version,promise});while(avatarCache.size>64)avatarCache.delete(avatarCache.keys().next().value);return promise;}
-function avatarImage(el,data,placeholder){el.replaceChildren();if(avatarDataValid(data)){const image=node('img',undefined,'avatar-photo');image.src=data;image.alt='';el.append(image);}else{el.textContent=placeholder;if(typeof placeholder==='string'&&/^[\p{L}\p{N}?]$/u.test(placeholder)&&el.classList?.contains('avatar')&&!el.dataset.clayTone)el.dataset.clayTone=clayAvatarTone(placeholder);}}
+function avatarImage(el,data,placeholder){el.replaceChildren();if(avatarDataValid(data)){delete el.dataset.uiInitial;const image=node('img',undefined,'avatar-photo');image.src=data;image.alt='';el.append(image);}else{el.textContent=placeholder;if(typeof markUiAvatarInitial==='function')markUiAvatarInitial(el,placeholder);if(typeof placeholder==='string'&&/^[\p{L}\p{N}?]$/u.test(placeholder)&&el.classList?.contains('avatar')&&!el.dataset.clayTone)el.dataset.clayTone=clayAvatarTone(placeholder);}}
 function paintAvatar(el,placeholder,contact,version,present){if(el.classList?.contains('avatar')&&typeof clayAvatarTone==='function')el.dataset.clayTone=clayAvatarTone(contact||placeholder);const marker=JSON.stringify([chatEpoch,contact,version,!!present,placeholder]);if(el.dataset.avatarMarker===marker)return;el.dataset.avatarMarker=marker;avatarImage(el,null,placeholder);if(present)cachedAvatar(contact,version).then(data=>{if(el.dataset.avatarMarker===marker)avatarImage(el,data,placeholder);}).catch(()=>{if(el.dataset.avatarMarker===marker){delete el.dataset.avatarMarker;contactRenderSig='';}});else avatarCache.delete(contact||'myself');}
-function setMyProfile(d){me=d.name||me;ownDetails=d.details||{phone:'',email:'',links:[]};ownAvatarVersion=d.profile_version??0;ownAvatarPresent=!!d.avatar_present;$('me').textContent=me;const mark=$('profile-logo');if(ownAvatarPresent){mark.classList.remove('brand-cloud');paintAvatar(mark,uiText('Связь').slice(0,1),null,ownAvatarVersion,true);}else if(!mark.classList.contains('brand-cloud')||!mark.querySelector('.brand-cloud-svg')){mark.classList.add('brand-cloud');delete mark.dataset.avatarMarker;mark.replaceChildren(brandCloudElement('logo mini').firstElementChild);}}
+function setMyProfile(d){me=d.name||me;ownDetails=d.details||{phone:'',email:'',links:[]};ownAvatarVersion=d.profile_version??0;ownAvatarPresent=!!d.avatar_present;$('me').textContent=me;const mark=$('profile-logo');if(ownAvatarPresent){mark.classList.remove('brand-cloud');paintAvatar(mark,uiText('Связь').slice(0,1),null,ownAvatarVersion,true);}else if(!mark.classList.contains('brand-cloud')||!mark.querySelector('.brand-cloud-svg')){mark.classList.add('brand-cloud');delete mark.dataset.avatarMarker;delete mark.dataset.uiInitial;mark.replaceChildren(brandCloudElement('logo mini').firstElementChild);}}
 function setPeerProfile(c){if(!c)return;$('peer-name').textContent=c.name||uiText('Приглашение');paintAvatar($('peer-avatar'),(c.name||'?').slice(0,1).toUpperCase(),c.id,c.profile_version,!!c.avatar_present);}
 async function compressAvatar(file,maxLength=18000){if(!file?.type.startsWith('image/')||!file.size||file.size>20*1024*1024)throw Error(uiText('Выбери изображение до 20 МБ'));const url=URL.createObjectURL(file);try{const image=new Image();image.src=url;await image.decode();if(!image.naturalWidth||!image.naturalHeight)throw Error(uiText('Не удалось открыть фото'));const canvas=node('canvas');const ctx=canvas.getContext('2d'),side=Math.min(image.naturalWidth,image.naturalHeight);for(const size of [160,128,96]){canvas.width=canvas.height=size;ctx.fillStyle='#ffffff';ctx.fillRect(0,0,size,size);ctx.drawImage(image,(image.naturalWidth-side)/2,(image.naturalHeight-side)/2,side,side,0,0,size,size);for(const quality of [.8,.65,.5]){const data=canvas.toDataURL('image/jpeg',quality);if(avatarDataValid(data)&&data.length<=maxLength)return data;}}throw Error(uiText('Не удалось уменьшить фото'));}finally{URL.revokeObjectURL(url);}}
 
@@ -563,7 +606,7 @@ let clayAiSpriteReady;
 function loadClayAiSprite(){
  if(!clayAiSpriteReady)clayAiSpriteReady=new Promise(resolve=>{
   if(typeof document==='undefined'||typeof document.createElement!=='function'||typeof Image!=='function'){resolve(false);return;}
-  const image=new Image();image.onload=()=>resolve(image.naturalWidth===2048&&image.naturalHeight===512);image.onerror=()=>resolve(false);image.src='/ai-clay-sprite-v1.jpeg';
+  const image=new Image();image.onload=()=>resolve(image.naturalWidth===2048&&image.naturalHeight===512);image.onerror=()=>resolve(false);image.src=typeof UI_ASSET_FILES!=='undefined'?UI_ASSET_FILES.ai:'/ai-clay-sprite-v1.jpeg';
  });return clayAiSpriteReady;
 }
 // Separate versioned Grok asset: do not mark the avatar ready until its own image
@@ -572,7 +615,7 @@ let blackGrokClayReady;
 function loadBlackGrokClay(){
  if(!blackGrokClayReady)blackGrokClayReady=new Promise(resolve=>{
   if(typeof document==='undefined'||typeof document.createElement!=='function'||typeof Image!=='function'){resolve(false);return;}
-  const image=new Image();image.onload=()=>resolve(image.naturalWidth===332&&image.naturalHeight===332);image.onerror=()=>resolve(false);image.src='/grok-clay-black-v1.png';
+  const image=new Image();image.onload=()=>resolve(image.naturalWidth===332&&image.naturalHeight===332);image.onerror=()=>resolve(false);image.src=typeof UI_ASSET_FILES!=='undefined'?UI_ASSET_FILES.grok:'/grok-clay-black-v1.png';
  });return blackGrokClayReady;
 }
 function paintDefaultAiLogo(a,provider){
@@ -795,6 +838,7 @@ async function showRepairConnection(c,oldLink){
 // icon has its own ID (including retained modal history), no hidden SVG dependency.
 let profileRecessSerial=0;
 function profileRecessIcon(name,source=null){
+ const shared=!source&&['phone','chat','video'].includes(name);
  const svg=source||uiIcon(name,23),ns='http://www.w3.org/2000/svg',fid='profile-recess-'+(++profileRecessSerial);
  const make=(tag,attrs={})=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;};
  const defs=make('defs'),filter=make('filter',{id:fid,x:0,y:0,width:24,height:24,filterUnits:'userSpaceOnUse',primitiveUnits:'userSpaceOnUse','color-interpolation-filters':'sRGB'});
@@ -807,13 +851,14 @@ function profileRecessIcon(name,source=null){
  };
  // The lower/right porcelain lip is lit outside the cavity; the cavity's
  // own upper/left wall is dark. No cast shadow outside the symbol.
- filter.append(make('feOffset',{in:'SourceAlpha',dx:.7,dy:.85,result:'lipOffset'}),
+ if(shared){const tone=typeof UI_NAV_RECESS!=='undefined'?UI_NAV_RECESS:{shade:[.75,.9,.55,'#15191f',.88],light:[-.55,-.65,.5,'#e4e9f0',.30]};inner('Shade',...tone.shade);inner('Light',...tone.light);}
+ else{filter.append(make('feOffset',{in:'SourceAlpha',dx:.7,dy:.85,result:'lipOffset'}),
    make('feGaussianBlur',{in:'lipOffset',stdDeviation:.23,result:'lipBlur'}),
    make('feComposite',{in:'lipBlur',in2:'SourceAlpha',operator:'out',result:'lipMask'}),
    make('feFlood',{class:'profile-recess-lip','flood-color':'#ffffff','flood-opacity':.8,result:'lipColor'}),
    make('feComposite',{in:'lipColor',in2:'lipMask',operator:'in',result:'porcelainLip'}));
- inner('Shade',1.05,1.15,.42,'#090d13',.97);inner('Light',-.45,-.6,.42,'#bcc6d2',.37);
- const merge=make('feMerge');for(const inName of ['porcelainLip','SourceGraphic','innerShade','innerLight'])merge.append(make('feMergeNode',{in:inName}));filter.append(merge);defs.append(filter);
+ inner('Shade',1.05,1.15,.42,'#090d13',.97);inner('Light',-.45,-.6,.42,'#bcc6d2',.37);}
+ const merge=make('feMerge');for(const inName of (shared?['SourceGraphic','innerShade','innerLight']:['porcelainLip','SourceGraphic','innerShade','innerLight']))merge.append(make('feMergeNode',{in:inName}));filter.append(merge);defs.append(filter);
  const glyph=make('g',{filter:'url(#'+fid+')'});glyph.append(...svg.children);svg.append(defs,glyph);return svg;
 }
 // Actual action glyphs use the same local recessed SourceAlpha filter.
@@ -1915,7 +1960,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.95';
+const CLIENT_VERSION='1.9.97';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -1962,6 +2007,7 @@ async function checkUpdates(){
 }
 // Settings uses the existing actions, with grouped native-style rows rather than large buttons.
 function settingsIcon(name,size=19){
+ if(typeof createUiGlyph==='function'){const glyph=createUiGlyph('settings.'+name,size);if(glyph)return glyph;}
  const paths={
   profile:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21v-2a8 8 0 0 1 16 0v2',
   ai:'M12 2 14.4 9.6 22 12 14.4 14.4 12 22 9.6 14.4 2 12 9.6 9.6 12 2Z M19 3v4M17 5h4',
@@ -2037,7 +2083,7 @@ function startSettingsClay(){
    const valid=()=>image.naturalWidth===96&&image.naturalHeight===960;
    timer=setTimeout(()=>finish(false),4000);
    image.onload=()=>{if(!valid()){finish(false);return;}try{if(typeof image.decode==='function')Promise.resolve(image.decode()).then(()=>finish(valid()),()=>finish(false));else finish(true);}catch{finish(false);}};
-   image.onerror=()=>finish(false);image.src='/settings-clay-sprite-v1.png';
+   image.onerror=()=>finish(false);image.src=typeof UI_ASSET_FILES!=='undefined'?UI_ASSET_FILES.settings:'/settings-clay-sprite-v1.png';
   }catch{finish(false);}
  });
  return settingsClaySpritePromise;
@@ -2523,6 +2569,7 @@ function showVerifiedMediaFile(contact,m,{blob,mime},sessionKey,decodeFailed=fal
  const preview=!decodeFailed&&mediaPreviewElement(blob,mime);if(preview)addMediaPlaybackControls(slot,preview);else slot.append(node('small',decodeFailed?uiText('Браузер не смог показать фото. Файл можно сохранить.'):uiText('Этот формат доступен для скачивания без встроенного просмотра.')));
 }
 function galleryActionIcon(share){
+ if(typeof createUiGlyph==='function'){const glyph=createUiGlyph(share?'gallery.share':'gallery.save');if(glyph)return typeof profileRecessIcon==='function'?profileRecessIcon(null,glyph):glyph;}
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
  for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:23,height:23,fill:'none',stroke:'currentColor','stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,String(v));
  path.setAttribute('d',share?'M12 16V3m-4 4 4-4 4 4M7 10H5v11h14V10h-2':'M12 3v13m-4-4 4 4 4-4M5 17v4h14v-4');svg.append(path);return typeof profileRecessIcon==='function'?profileRecessIcon(null,svg):svg;
@@ -2741,7 +2788,7 @@ function renderMediaBubble(item,contact,m){
 let recordingMode='audio',inlineRecord=null,recordUpload=null,recordOwnerEpoch=0,draftPlayer=null;
 const recordDrafts=new Map(),recordDownloads=new Map();
 try{if(localStorage.getItem('svyaz-record-mode')==='video')recordingMode='video';}catch{}
-function recordIcon(mode){const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg');for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:19,height:19,fill:'none',stroke:'currentColor','stroke-width':1.9,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))s.setAttribute(k,String(v));const add=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));s.append(el);};if(mode==='video'){add('rect',{x:3,y:6,width:13,height:12,rx:2});add('path',{d:'m16 10 5-3v10l-5-3'});}else if(mode==='trash'){add('path',{d:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5'});}else if(mode==='pause'){add('path',{d:'M9 5v14m6-14v14','stroke-width':3});}else if(mode==='send'){add('path',{d:'M12 20V4m-7 7 7-7 7 7'});}else if(mode==='stop'){add('rect',{x:6,y:6,width:12,height:12,rx:3,fill:'currentColor',stroke:'none'});}else if(mode==='play'){add('path',{d:'m9 5 11 7-11 7Z',fill:'currentColor',stroke:'none'});}else{add('rect',{x:9,y:2,width:6,height:12,rx:3});add('path',{d:'M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8'});}return typeof profileRecessIcon==='function'?profileRecessIcon(null,s):s;}
+function recordIcon(mode){if(typeof createUiGlyph==='function'){const glyph=createUiGlyph('record.'+mode,19);if(glyph)return typeof profileRecessIcon==='function'?profileRecessIcon(null,glyph):glyph;}const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg');for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:19,height:19,fill:'none',stroke:'currentColor','stroke-width':1.9,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))s.setAttribute(k,String(v));const add=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));s.append(el);};if(mode==='video'){add('rect',{x:3,y:6,width:13,height:12,rx:2});add('path',{d:'m16 10 5-3v10l-5-3'});}else if(mode==='trash'){add('path',{d:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5'});}else if(mode==='pause'){add('path',{d:'M9 5v14m6-14v14','stroke-width':3});}else if(mode==='send'){add('path',{d:'M12 20V4m-7 7 7-7 7 7'});}else if(mode==='stop'){add('rect',{x:6,y:6,width:12,height:12,rx:3,fill:'currentColor',stroke:'none'});}else if(mode==='play'){add('path',{d:'m9 5 11 7-11 7Z',fill:'currentColor',stroke:'none'});}else{add('rect',{x:9,y:2,width:6,height:12,rx:3});add('path',{d:'M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8'});}return typeof profileRecessIcon==='function'?profileRecessIcon(null,s):s;}
 function paintRecordMode(){
  const b=$('voice-record'),mode=$('record-mode'),voice=recordingMode==='audio';
  b.replaceChildren(recordIcon(recordingMode));b.title=voice?uiText('Записать голосовое сообщение'):uiText('Записать видеокружок');b.setAttribute('aria-label',b.title);
@@ -2989,7 +3036,7 @@ window.addEventListener('pagehide',()=>{mediaChosenContact=null;closeMediaViewIf
 paintRecordMode();
 // Recess existing action geometry once; avoid cloned composer SVGs and provider logos.
 for(const id of ['chat-call-audio','chat-call-video','chat-search-toggle','chat-menu','clear-search','chat-search-close']){
- const svg=$(id)?.querySelector('svg');if(typeof profileRecessIcon==='function'&&svg?.getAttribute?.('viewBox')==='0 0 24 24'&&!svg.querySelector('defs'))profileRecessIcon(null,svg);
+ const svg=$(id)?.querySelector('svg');if(typeof profileRecessIcon==='function'&&svg?.getAttribute?.('viewBox')==='0 0 24 24'&&!svg.querySelector('defs')){if(id==='chat-call-audio'||id==='chat-call-video')svg.replaceWith(profileRecessIcon(id==='chat-call-audio'?'phone':'video'));else profileRecessIcon(null,svg);}
 }
 
 $('modal').addEventListener('cancel',e=>{e.preventDefault();modalBack();});$('modal').addEventListener('close',()=>{if(!$('modal').open){clearModalHistory();cleanupMediaModal();$('modal-body').replaceChildren();}});
@@ -3392,7 +3439,7 @@ function appendHomeGroupCards(list,groups,q){
  if(!groupsMvpEntry)return;
  for(const g of groups){
   const row=node('div',undefined,'contact group-chat-row'),b=btn('',()=>groupsMvpView(g.id),'contact-main'),avatar=node('span',g.title.slice(0,1).toUpperCase(),'avatar'),desc=node('span',undefined,'desc');
-  if(typeof g.avatar==='string'&&g.avatar.length<=11500&&/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(g.avatar)){const img=node('img',undefined,'avatar-photo');img.src=g.avatar;img.alt='';avatar.replaceChildren(img);}
+  if(typeof g.avatar==='string'&&g.avatar.length<=11500&&/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(g.avatar)){const img=node('img',undefined,'avatar-photo');img.src=g.avatar;img.alt='';delete avatar.dataset.uiInitial;avatar.replaceChildren(img);}
   desc.append(node('strong',g.title),node('small',g.archived?uiText('Архив'):g.status?groupStatusLabel(g.status):uiText('Группа')));
   b.append(avatar,desc);if(homeGroupUnreadSupported&&g.unread>0)b.append(homeUnreadBadge(g.unread));row.append(b);list.append(row);
  }
@@ -3441,7 +3488,7 @@ function groupsMvpJoin(invite=null){
 }
 function groupChatAvatar(state){
  const avatar=node('span',state.title.slice(0,1).toUpperCase(),'avatar');
- if(typeof state.avatar==='string'&&state.avatar.length<=11500&&/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(state.avatar)){const image=node('img',undefined,'avatar-photo');image.src=state.avatar;image.alt='';avatar.replaceChildren(image);}
+ if(typeof state.avatar==='string'&&state.avatar.length<=11500&&/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(state.avatar)){const image=node('img',undefined,'avatar-photo');image.src=state.avatar;image.alt='';delete avatar.dataset.uiInitial;avatar.replaceChildren(image);}
  return avatar;
 }
 async function groupsMvpProfile(group){

@@ -53,7 +53,7 @@ test('real markup and style keep independent recording/attachment controls; all 
  assert.match(css,/#composer #message\{max-height:none;[^}]*overflow-x:hidden;[^}]*white-space:pre-wrap;overflow-wrap:anywhere/);
  assert.match(css,/#composer:not\(\.recording\) \.media-tool,#composer:not\(\.recording\) \.send\{align-self:flex-end/);
  assert.match(css,/#composer\.recording #message,#composer\.recording #attach-media[^}]*display:none/);
- assert.match(app,/const adjustViewport=\(\)=>\{syncViewport\(\);queueComposerResize\(\);\}/);assert.match(app,/addEventListener\('orientationchange',adjustViewport/);
+ assert.match(app,/const adjustViewport=\(\)=>\{syncViewport\(\);queueComposerResize\(\);\}/);assert.match(app,/addEventListener\('orientationchange',settleViewport/);
  assert.match(app,/window.visualViewport\?\.addEventListener\('resize',adjustViewport/);
  assert.match(app,/if\(open\)\$\('app'\)\.classList\.add\('chat-open'\);resizeComposerInput\(\)/);
  assert.match(app,/ordinarySending=operation;busy=true;setComposerText\(''\)/);assert.match(app,/ordinaryRestoreFailed\(operation,ambiguous\)/);

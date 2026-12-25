@@ -37,7 +37,7 @@ test('generated letters regain original convex palette; only real photos retain 
  assert.match(clay,/0 2px 4px #202b4230/);assert.doesNotMatch(clay,/filter:|background-image:|width:|height:|object-fit:/);
  assert.match(css,/\.avatar-photo\{display:block;width:100%;height:100%;object-fit:cover\}/);
  assert.match(app,/function groupChatAvatar\(state\)\{\s*const avatar=node\('span',state.title.slice\(0,1\).toUpperCase\(\),'avatar'\)/);
- assert.match(app,/function avatarImage\(el,data,placeholder\)\{el.replaceChildren\(\);if\(avatarDataValid\(data\)\)\{const image=node\('img',undefined,'avatar-photo'\);image.src=data;image.alt='';el.append\(image\);/);
+ assert.match(app,/function avatarImage\(el,data,placeholder\)\{el.replaceChildren\(\);if\(avatarDataValid\(data\)\)\{delete el.dataset.uiInitial;const image=node\('img',undefined,'avatar-photo'\);image.src=data;image.alt='';el.append\(image\);/);
  assert.match(css,/background-image:url\('\/grok-clay-black-v1.png'\)/);
  assert.match(css,/\.ai-avatar\[data-ai-default-provider="grok"\]\[data-ai-default-ready="true"\]:not\(\[data-local-ai-logo-present="true"\]\)/);
 });

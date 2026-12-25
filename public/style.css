@@ -572,14 +572,14 @@ dialog::backdrop{background:#0005}
  background:linear-gradient(90deg,#8a94a052,#9fa7b434 55%,#ffffffd9 70%);box-shadow:inset 1px 0 1px #78839030,1px 0 1px #fff9
 }
 #modal.detail-sheet .contact-profile-actions>.profile-action .profile-action-icon{width:30px;height:30px;border:0;border-radius:0;background:transparent}
-#modal.detail-sheet .contact-profile-actions>.profile-action .profile-action-icon svg{color:#56606c;stroke-width:2.85;fill:none}
+#modal.detail-sheet .contact-profile-actions>.profile-action .profile-action-icon svg{color:#545b65;stroke-width:2.4;fill:none}
 #modal.detail-sheet .contact-profile-actions>.profile-action:hover .profile-action-icon,
 #modal.detail-sheet .contact-profile-actions>.profile-action:active .profile-action-icon{background:transparent}
 #modal.detail-sheet .contact-profile-actions>.profile-action:disabled{opacity:.55;cursor:default}
 #modal.detail-sheet .contact-profile-actions>.profile-action:focus-visible{outline:2px solid var(--link);outline-offset:-3px}
 :root[data-theme="dark"] #modal.detail-sheet .contact-profile-actions{background:linear-gradient(150deg,#37393e 0%,#2b2d32 48%,#222429 100%);box-shadow:inset 0 1px 2px #ffffff19,0 4px 10px #0006}
 :root[data-theme="dark"] #modal.detail-sheet .contact-profile-actions>.profile-action{color:#e3e6eb}
-:root[data-theme="dark"] #modal.detail-sheet .contact-profile-actions>.profile-action .profile-action-icon svg{color:#bfc9d4}
+:root[data-theme="dark"] #modal.detail-sheet .contact-profile-actions>.profile-action .profile-action-icon svg{color:#dce2e9}
 :root[data-theme="dark"] #modal.detail-sheet .profile-action-icon .profile-recess-lip{flood-opacity:.23}
 :root[data-theme="dark"] #modal.detail-sheet .contact-profile-actions>.profile-action+.profile-action::before{background:linear-gradient(90deg,#0009,#0e111588 55%,#a8b5c32a 70%);box-shadow:inset 1px 0 1px #0005,1px 0 1px #ffffff14}
 @media(max-width:350px){#modal.detail-sheet .contact-profile-actions{padding-inline:4px;gap:1px}#modal.detail-sheet .contact-profile-actions>.profile-action{padding-inline:3px}}

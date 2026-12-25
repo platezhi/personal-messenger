@@ -25,24 +25,23 @@ test('profile action row keeps three existing accessible outline buttons and exa
  assert.equal([...app.matchAll(/'contact-profile-actions'/g)].length,1);
  assert.match(app,/function btn\([^\n]+b.disabled=true;[\s\S]*?finally\{b.disabled=false;\}/);
 });
-test('each glyph has unique local SourceAlpha masks and no changed shape/solid phone',()=>{
+test('shared phone/chat/video use unique local exact nav SourceAlpha masks and canonical filled phone',()=>{
  const f=fixture(),svg=f.actions.children.map(b=>b.children[0].children[0]);const ids=[];
  for(const icon of svg){
   const filter=find(icon,x=>x.tag==='filter'),group=find(icon,x=>x.tag==='g');ids.push(filter.attrs.id);
   assert.equal(group.attrs.filter,'url(#'+filter.attrs.id+')');assert.equal(filter.attrs.filterUnits,'userSpaceOnUse');
   const composites=filter.children.filter(x=>x.tag==='feComposite');
-  assert.equal(composites.length,6);
-  const lipMask=composites.find(x=>x.attrs.result==='lipMask');assert.equal(lipMask.attrs.in2,'SourceAlpha');assert.equal(lipMask.attrs.operator,'out');
+  assert.equal(composites.length,4);assert.equal(composites.find(x=>x.attrs.result==='lipMask'),undefined);
   for(const name of ['Shade','Light']){
    const out=composites.find(x=>x.attrs.result===name+'Mask'),inside=composites.find(x=>x.attrs.result==='inner'+name);
    assert.equal(out.attrs.in,'SourceAlpha');assert.equal(out.attrs.in2,name+'Blur');assert.equal(out.attrs.operator,'out');
    assert.equal(inside.attrs.in2,name+'Mask');assert.equal(inside.attrs.operator,'in');
   }
-  assert.equal(find(filter,x=>x.tag==='feMerge').children.map(x=>x.attrs.in).join(','),'porcelainLip,SourceGraphic,innerShade,innerLight');
+  assert.equal(find(filter,x=>x.tag==='feMerge').children.map(x=>x.attrs.in).join(','),'SourceGraphic,innerShade,innerLight');
   assert.ok(group.children.every(x=>['path','rect','circle'].includes(x.tag)));
  }
  const second=f.ctx.icon('phone');ids.push(find(second,x=>x.tag==='filter').attrs.id);assert.equal(new Set(ids).size,4);
- const phone=find(svg[1],x=>x.tag==='path');assert.match(phone.attrs.d,/^M22 16.9/);assert.equal(phone.attrs.fill,undefined);
+ const phone=find(svg[1],x=>x.tag==='path');assert.match(phone.attrs.d,/^M22 16.9/);assert.equal(phone.attrs.fill,'currentColor');assert.equal(phone.attrs.transform,'translate(0.2 -1.1)');assert.equal(phone.attrs['stroke-width'],'1.35');assert.ok(find(svg[0],x=>x.attrs.d==='M8 10h8M8 14h5'));
  assert.equal(find(svg[2],x=>x.tag==='rect').attrs.width,'13');
 });
 test('continuous pill has no individual cards, 44+ hit targets, keyboard, narrow and dark/forced colors',()=>{
@@ -50,10 +49,10 @@ test('continuous pill has no individual cards, 44+ hit targets, keyboard, narrow
  assert.match(block,/\.contact-profile-actions\{\s*gap:2px;padding:2px 6px;border:0;border-radius:999px;\s*background:linear-gradient/);
  assert.match(block,/\.contact-profile-actions>.profile-action\{\s*padding:3px 4px;background:transparent;border:0;border-radius:999px;[\s\S]*?min-width:44px;min-height:44px/);
  assert.match(block,/\.contact-profile-actions:has\(>\.profile-action:only-child\)\{grid-template-columns:minmax\(0,1fr\)\}/);
- assert.match(block,/\.profile-action-icon svg\{color:#56606c;stroke-width:2.85;fill:none\}/);
+ assert.match(block,/\.profile-action-icon svg\{color:#545b65;stroke-width:2.4;fill:none\}/);
  assert.match(block,/\.profile-action:disabled\{opacity:\.55;cursor:default\}/);
  assert.match(block,/\.profile-action:focus-visible\{outline:2px solid var\(--link\)/);
- assert.match(block,/:root\[data-theme="dark"\][\s\S]*?color:#bfc9d4/);
+ assert.match(block,/:root\[data-theme="dark"\][\s\S]*?color:#dce2e9/);
  assert.match(block,/@media\(forced-colors:active\)[\s\S]*?svg>g\[filter\]\{filter:none\}/);
  assert.match(block,/\.profile-action\+\.profile-action::before\{[\s\S]*?inset-block:10px;[\s\S]*?pointer-events:none/);
  assert.match(block,/@media\(max-width:350px\)/);
