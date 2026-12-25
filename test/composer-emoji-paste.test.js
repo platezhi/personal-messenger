@@ -1,3 +1,4 @@
+import {translateUi} from '../public/i18n.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -5,14 +6,14 @@ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=r
 const code=app.slice(app.indexOf('// Standard Unicode emoji stay plain text'),app.indexOf('// Inline @GPT:'))+app.slice(app.indexOf("$('composer').onsubmit=async e=>"),app.indexOf("$('messages').addEventListener('scroll'"));
 const emoji='👩🏽‍💻 🧑🏻‍🚀 🏳️‍🌈 ❤️ 🇷🇺 😄 👨‍👩‍👦';
 const image=(type='image/png',name='pic.png')=>new File([new Uint8Array([1,2,3,4])],name,{type});
-function harness(){
+function harness(language="ru"){
  let pasted=[],toasts=[],sent=[],gpt=[],resized=[],focused=0,key='owner',active='p',inlineRecord=null,recordUpload=null;
  const contacts=[{id:'p',peer:'fixture',archived:false,e2ee_secure:0}];
  const field={value:'Мой черновик',listeners:new Map(),addEventListener(t,fn){this.listeners.set(t,fn);},focus(){focused++;}};
  const composer={hidden:false,requestSubmit(){}};
  const $=id=>({message:field,composer})[id];
- const view=new Function('$','key','active','contacts','inlineRecord','recordUpload','photoSourceMax','showMediaPreview','toast','busy','gptMention','sendInlineGpt','id','setComposerText','prepareE2eeText','api','refresh','scrollLatest','composerComposing',code+'\nreturn {setKey:v=>key=v,setActive:v=>active=v,setRecording:v=>inlineRecord=v,setRecordUpload:v=>recordUpload=v};')(
-  $,key,active,contacts,inlineRecord,recordUpload,20*1024*1024,async(...args)=>{pasted.push(args);},t=>toasts.push(t),false,/@gpt/,async(...args)=>{gpt.push(args);},()=> 'id',v=>{field.value=v;resized.push(v);},async(c,id,t)=>t,async(path,b)=>{sent.push([path,b]);return {delivered:true};},async()=>{},()=>{},false);
+ const view=new Function('uiText','$','key','active','contacts','inlineRecord','recordUpload','photoSourceMax','showMediaPreview','toast','busy','gptMention','sendInlineGpt','id','setComposerText','prepareE2eeText','api','refresh','scrollLatest','composerComposing',code+'\nreturn {setKey:v=>key=v,setActive:v=>active=v,setRecording:v=>inlineRecord=v,setRecordUpload:v=>recordUpload=v};')(
+  x=>translateUi(language,x),$,key,active,contacts,inlineRecord,recordUpload,20*1024*1024,async(...args)=>{pasted.push(args);},t=>toasts.push(t),false,/@gpt/,async(...args)=>{gpt.push(args);},()=> 'id',v=>{field.value=v;resized.push(v);},async(c,id,t)=>t,async(path,b)=>{sent.push([path,b]);return {delivered:true};},async()=>{},()=>{},false);
  function paste({text='',files=[],items=[],types=[],html=''}={}){
   const event={clipboardData:{files,items,types,getData:t=>t==='text/plain'?text:t==='text/html'?html:''},defaultPrevented:false,preventDefault(){this.defaultPrevented=true;}};
   field.listeners.get('paste')(event);return event.defaultPrevented;
@@ -53,3 +54,5 @@ test('pasted files do not bypass protected/archived/recording guards or read ext
  assert.equal(h.paste({text:'обычный текст',types:['text/html'],html:'<img src="https://external.invalid/image.png">'}),false);assert.equal(h.pasted.length,0);assert.equal(h.sent.length,0);
  assert.doesNotMatch(code,/navigator\.clipboard|fetch\(|innerHTML|DOMParser/);
 });
+
+test('English clipboard warning does not submit a placeholder',async()=>{const h=harness('en');h.field.value='@gpt \uFFFC';await h.submit();assert.match(h.toasts.at(-1),/sticker/);assert.equal(h.sent.length,0);assert.equal(h.gpt.length,0);assert.equal(h.field.value,'@gpt \uFFFC');});

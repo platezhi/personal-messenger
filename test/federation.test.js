@@ -1,3 +1,4 @@
+import './ui-locale-fixture.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -134,7 +135,7 @@ test('chat storage size and selective local cleanup preserve contacts and remote
 test('home rows avoid technical actions; cleanup remains separate from active chat',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const from=app.indexOf('function contactConnections('),to=app.indexOf('\nfunction select(',from);
- const node=(tag,text,cls)=>({tag,text,cls,children:[],append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];},setAttribute(){}});
+ const node=(tag,text,cls)=>({tag,text,cls,dataset:{},children:[],append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];},setAttribute(){}});
  const list=node('nav'),contact={id:'b',name:'Вова',peer:'https://peer',last_message_at:1000},empty={id:'c',name:'Яна',peer:'https://peer2'},pending={id:'d',name:'Приглашение'};
  let opened=0,storage=0,profiles=0;
  const {render,setSection}=new Function('$','contacts','contactMatches','active','contactRenderSig','chatWeight','node','paintAvatar','select','showChatStorage','uiIcon','callUsageByContact','callBytes','callButton','homeSection','chatCache','storageByChat','showContactProfile','btn','setHomeSection',app.slice(from,to)+'\nreturn {render:renderContacts,setSection:v=>homeSection=v};')(id=>id==='contacts'?list:{value:''},[contact,empty,pending],()=>true,'a','',()=> '2 КБ',node,()=>{},()=>opened++,c=>{assert.equal(c.id,'b');storage++;},()=>node('svg'),{},()=> '0 Б',()=>node('button'),'chats',new Map(),{},()=>profiles++,()=>node('button'),()=>{});
@@ -206,7 +207,7 @@ test('grouped settings open even on style refresh failure and preserve every act
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const start=app.indexOf('function settingsIcon('),end=app.indexOf("$('profile-button').onclick=showProfile;",start);
  assert.ok(start>=0&&end>start);
- const node=(tag,text,cls)=>({tag,text,cls,children:[],attrs:{},append(...children){this.children.push(...children);},setAttribute(k,v){this.attrs[k]=v;}});
+ const node=(tag,text,cls)=>({tag,text,cls,dataset:{},children:[],attrs:{},append(...children){this.children.push(...children);},setAttribute(k,v){this.attrs[k]=v;}});
  const document={createElementNS:(ns,tag)=>node(tag)};
  let screen,action='';
  const btn=(text,fn,cls)=>({...node('button',text,cls),onclick:fn});

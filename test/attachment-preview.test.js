@@ -1,3 +1,4 @@
+import './ui-locale-fixture.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -102,7 +103,7 @@ test('close or switch while preview signature is pending cannot create stale obj
  await h.client.showMediaPreview(f,h.cid);await begun;h.close();assert.equal(h.urls.length,0);
  finish(bytes(50).buffer);await tick();assert.equal(h.urls.length,0);
  assert.ok(app.includes("classList.toggle('attachment-sheet',attachment)"));
- assert.ok(app.includes("title==='Отправить вложение'||previous==='Отправить вложение'"));
+ assert.ok(app.includes("title===uiText('Отправить вложение')||previous===uiText('Отправить вложение')"));
  assert.match(css,/#modal\.detail-sheet\.attachment-sheet::backdrop/);
 });
 

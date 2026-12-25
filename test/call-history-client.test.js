@@ -1,3 +1,4 @@
+import './ui-locale-fixture.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -56,7 +57,7 @@ test('personal composer/compact contacts remain isolated from the Calls tab',()=
  const elems=Object.fromEntries(['nav-chats','nav-calls','nav-contacts','contacts-title','home-search-input','sidebar','contacts','call-history-panel','call-history-list'].map(id=>[id,el('div')]));
  const classes=new Set();elems.sidebar.classList={toggle:(name,on)=>on?classes.add(name):classes.delete(name)};
  let refreshed=0;
- const f=new Function('$','homeSection','clearHomeSearch','refreshCallHistory',section+'\nreturn {setHomeSection};')(id=>elems[id],'chats',()=>{},()=>{refreshed++;});
+ const f=new Function('$','homeSection','clearHomeSearch','refreshCallHistory','aiDialogFilterBar','aiDialogEntry',section+'\nreturn {setHomeSection};')(id=>elems[id],'chats',()=>{},()=>{refreshed++;},()=>{},null);
  f.setHomeSection('calls');assert.equal(elems.contacts.hidden,true);assert.equal(elems['call-history-panel'].hidden,false);assert.equal(refreshed,1);assert.ok(classes.has('calls-section'));assert.ok(!classes.has('contacts-section'));
  f.setHomeSection('contacts');assert.equal(elems.contacts.hidden,false);assert.ok(classes.has('contacts-section'));
  f.setHomeSection('chats');assert.equal(elems['call-history-panel'].hidden,true);assert.equal(elems['nav-chats'].attrs['aria-pressed'],'true');

@@ -1,0 +1,64 @@
+import {translateUi,translateServerError,localeCode} from '../public/i18n.js';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import vm from 'node:vm';
+const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const code=src.slice(src.indexOf('// Optional group chat interface.'),src.indexOf("window.addEventListener('hashchange',()=>readGroupsMvpFragment"));
+assert.ok(code.length>3000);
+function element(tag,text='',className=''){return {tag,textContent:text||'',className,value:'',files:[],checked:false,open:false,childNodes:[],attrs:{},append(...items){this.childNodes.push(...items);},remove(){this.removed=true;},setAttribute(k,v){this.attrs[k]=v;},before(e){this.beforeEntry=e;},replaceChildren(...items){this.childNodes=items;}};}
+const find=(e,p)=>p(e)?e:e.childNodes.map(x=>find(x,p)).find(Boolean);
+function fixture(base,letter){
+ const timers=new Map();let seq=0;
+ const origin='https://'+letter+'.group-test.workers.dev',elements={'modal':element('dialog'),'modal-title':element('h2'),contacts:element('nav')},contacts=[],local={key:letter.repeat(32),me:letter.toUpperCase(),filter:'all'};
+ const logs=[],node=element,btn=(text,fn,cl)=>({...element('button',text,cl),onclick:fn});
+ async function api(path,body){
+  const res=await fetch(base+'/'+letter+'/api/'+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+local.key,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const data=await res.json();if(!res.ok)throw Error(data.error);if(local.dropAck===path){local.dropAck=null;throw Error('synthetic lost ACK');}return data;
+ }
+ const context=vm.createContext({uiText:x=>translateUi("ru",x),uiServerError:x=>translateServerError("ru",x),uiLocale:()=>localeCode("ru"),get key(){return local.key;},get me(){return local.me;},contacts,node,btn,$:id=>elements[id],api,aiDialogFilterAllows:source=>local.filter==='all'||local.filter===source,toast:s=>logs.push(s),sheetCard:(...items)=>{const e=node('div');e.append(...items);return e;},clearModalHistory(){},cleanupMediaModal(){},closeModal(){elements.modal.open=false;elements.modal.childNodes=[];},renderModalScreen(title,children){elements.modal.open=true;elements['modal-title'].textContent=title;elements.modal.childNodes=children;},location:{origin,pathname:'/'},history:{replaceState(_a,_b,path){logs.push(path);}},document:{hidden:false},setTimeout:fn=>{timers.set(++seq,fn);return seq;},clearTimeout:n=>timers.delete(n),workerOrigin:s=>{try{const u=new URL(s);return u.protocol==='https:'&&u.hostname.endsWith('.workers.dev')&&u.pathname==='/'&&u.origin===s?s:null;}catch{return null;}},id:()=>crypto.randomUUID().replaceAll('-',''),linkBox:link=>{const e=node('input');e.value=link;return [e];},confirm:()=>true,URL,Date,JSON,crypto});
+ vm.runInContext(code+'\n globalThis.ui={probe:probeGroupsMvp,reset:resetGroupsMvp,join:groupsMvpJoin,visibility:groupsMvpVisibility,decode:groupsMvpDecode,shape:groupsMvpInviteShape,link:readGroupsMvpFragment};',context);
+ return {context,local,contacts,origin,api,logs,timers,ui:context.ui,elements,get:(tag,text)=>{const e=find(elements.modal,x=>x.tag===tag&&(!text||x.textContent===text||x.attrs['aria-label']===text));assert.ok(e,'missing '+tag+' '+text);return e;},async click(text){return this.get('button',text).onclick();},async init(){contacts.push(...(await api('state')).contacts);this.ui.reset();await this.ui.probe();}};
+}
+test('gated production group UI operations traverse real synthetic Worker entrypoints',async t=>{
+ const proc=spawn(process.execPath,[new URL('../tools/groups-ui-test-server.mjs',import.meta.url).pathname],{stdio:['ignore','pipe','inherit']});t.after(async()=>{if(proc.exitCode===null){proc.kill('SIGTERM');await once(proc,'exit');}});const base=String((await once(proc.stdout,'data'))[0]).trim();assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
+ const a=fixture(base,'a'),b=fixture(base,'b'),c=fixture(base,'c');for(const n of [a,b,c])await n.init();
+ assert.equal(c.elements.contacts.beforeEntry,undefined);assert.equal(a.elements.contacts.beforeEntry.textContent,'Группы');a.local.filter='ai';a.ui.visibility();assert.equal(a.elements.contacts.beforeEntry.hidden,true);a.local.filter='personal';a.ui.visibility();assert.equal(a.elements.contacts.beforeEntry.hidden,false);
+ await a.elements.contacts.beforeEntry.onclick();await a.click('Создать группу');assert.match(a.get('p').textContent,/Без сквозного шифрования/);
+ a.get('input','Название группы').value='Семья';await assert.rejects(a.click('Создать'),/Подтверди предупреждение/);
+ a.get('input').checked=false;find(a.elements.modal,x=>x.tag==='input'&&x.type==='checkbox').checked=true;a.local.dropAck='groups/create';await assert.rejects(a.click('Создать'),/lost ACK/);await a.click('Создать');assert.equal((await a.api('groups/list',{})).hosted.length,1);
+ assert.equal(a.elements['modal-title'].textContent,'Группы · чат');
+ await a.click('Пригласить участника');a.get('select').value=a.contacts.find(x=>x.peer===b.origin).id;a.local.dropAck='groups/invite';await assert.rejects(a.click('Создать приглашение'),/lost ACK/);await a.click('Создать приглашение');
+ const originalLink=a.get('input').value;await a.click('Открыть чат');await a.click('Приглашения · 1');await a.click('Показать ссылку');assert.equal(a.get('input').value,originalLink);
+ await a.click('Открыть чат');await a.click('Приглашения · 1');await a.click('Отозвать приглашение');assert.ok(!find(a.elements.modal,x=>x.tag==='button'&&x.textContent==='Показать ссылку'));
+ await a.click('Пригласить участника');a.get('select').value=a.contacts.find(x=>x.peer===b.origin).id;await a.click('Создать приглашение');assert.notEqual(a.get('input').value,originalLink);
+ const link=a.get('input').value;assert.match(link,/^https:\/\/b\.group-test\.workers\.dev\/#groupJoin=/);
+ const raw=new URLSearchParams(new URL(link).hash.slice(1)).get('groupJoin');const invite=JSON.parse(raw);assert.equal(Object.hasOwn(invite,'secret'),false);assert.ok(invite.nonce);assert.equal(a.ui.shape({...invite,secret:'unexpected-bearer'},b.origin,a.origin),null);assert.equal(b.ui.decode(JSON.stringify({...invite,ownerKey:'must-not-pass'})),null);assert.equal(c.ui.decode(raw),null);assert.ok(b.ui.decode(raw));assert.ok(b.ui.link(new URLSearchParams(new URL(link).hash.slice(1))));assert.equal(b.logs.at(-1),'/');
+ await assert.rejects(b.click('Вступить'),/Подтверди предупреждение/);find(b.elements.modal,x=>x.tag==='input'&&x.type==='checkbox').checked=true;await b.click('Вступить');
+ assert.equal(b.elements['modal-title'].textContent,'Группы · чат');
+ await a.click('Открыть чат');a.get('textarea').value='Привет всем';await a.click('Отправить');assert.equal(a.get('p','Привет всем').textContent,'Привет всем');
+ await b.click('Обновить сообщения');assert.equal(b.get('p','Привет всем').textContent,'Привет всем');
+ b.get('textarea').value='Привет от Б';await b.click('Отправить');await a.click('Обновить сообщения');assert.equal(a.get('p','Привет от Б').textContent,'Привет от Б');
+ // Auto-refresh group view despite unchanged personal sync revision, preserving textarea object and draft.
+ const ar=await a.api('sync');const draft=a.get('textarea');draft.value='Мой черновик';draft.oninput();
+ b.get('textarea').value='Новое без ручного обновления';await b.click('Отправить');
+ const callback=[...a.timers.values()].at(-1);assert.ok(callback);await callback();
+ assert.equal(a.get('p','Новое без ручного обновления').textContent,'Новое без ручного обновления');assert.equal(a.get('textarea'),draft);assert.equal(draft.value,'Мой черновик');assert.equal((await a.api('sync?since='+ar.token)).unchanged,true);
+ // A hidden app skips a group polling request; returning to view does not drop its draft.
+ a.context.document.hidden=true;await [...a.timers.values()].at(-1)();assert.equal(a.get('textarea').value,'Мой черновик');a.context.document.hidden=false;
+ // No group data is written to the ordinary personal chat table, and gate remains fail-closed.
+ const ordinary=await a.api('messages?contact='+a.contacts.find(x=>x.peer===b.origin).id);assert.deepEqual(ordinary.messages,[]);
+ // Admin uses the actual group panel to revoke membership, then member refresh sees no send action.
+ const memberSelect=a.get('select','Участник для управления');const member=memberSelect.childNodes.find(x=>x.textContent==='B');assert.ok(member);memberSelect.value=member.value;
+ await a.click('Удалить участника');await b.click('Обновить сообщения');assert.ok(!find(b.elements.modal,x=>x.tag==='button'&&x.textContent==='Отправить'));
+ // User-facing recovery of a damaged rejoin nonce: existing history remains visible after explicit rejection.
+ await a.click('Пригласить участника');a.get('select').value=a.contacts.find(x=>x.peer===b.origin).id;await a.click('Создать приглашение');
+ const second=JSON.parse(new URLSearchParams(new URL(a.get('input').value).hash.slice(1)).get('groupJoin')),wrong={...second,nonce:(second.nonce[0]==='0'?'1':'0')+second.nonce.slice(1)};
+ b.ui.join(wrong);const checks=b.elements.modal.childNodes.filter(x=>x.tag==='label').map(x=>x.childNodes[0]);assert.equal(checks.length,2);checks.forEach(x=>x.checked=true);
+ await assert.rejects(b.click('Вступить'),/Новое вступление отклонено/);
+ const state=await b.api('groups/state',{group:second.group});assert.ok(state.events.some(e=>e.body.text==='Привет всем'));assert.equal(state.status,'revoked');
+ b.ui.join(second);b.elements.modal.childNodes.filter(x=>x.tag==='label').map(x=>x.childNodes[0]).forEach(x=>x.checked=true);await b.click('Вступить');assert.equal(b.elements['modal-title'].textContent,'Группы · чат');
+ assert.ok(find(b.elements.modal,x=>x.tag==='button'&&x.textContent==='Отправить'));assert.ok(!find(b.elements.modal,x=>x.tag==='p'&&x.textContent==='Привет всем'));
+ const oldButton=a.elements.contacts.beforeEntry;a.local.key='wrong-but-long-0000000000000000000000';await assert.rejects(oldButton.onclick(),/Сеанс изменился/);a.ui.reset();assert.ok(oldButton.removed);
+});

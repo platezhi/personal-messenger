@@ -1,3 +1,4 @@
+import './ui-locale-fixture.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -17,7 +18,7 @@ test('header audio and video are separate from recording, block duplicates, pend
  ids['chat-call-audio'].onclick();ids['chat-call-video'].onclick();assert.deepEqual(calls.map(([c,m])=>[c.id,m]),[['a','audio'],['a','video']]);
  f.setCall({});ids['chat-call-audio'].onclick();assert.equal(toasts.length,1);f.setCall(null);
  for(const c of [contacts[1],contacts[2],undefined]){f.setActive(c?.id||'gone');f.updateChatCallActions(c);assert.equal(ids['chat-call-actions'].hidden,true);ids['chat-call-video'].onclick();}
- assert.equal(calls.length,2);assert.match(html,/id="chat-call-actions"[^>]+hidden/);assert.ok(html.indexOf('id="chat-call-video"')<html.indexOf('id="composer"'));assert.match(html,/id="voice-record"/);assert.match(html,/id="e2ee-toggle"/);assert.match(html,/id="chat-menu"/);assert.match(css,/#chat-search-toggle\{display:none\}/);assert.match(app,/btn\('Поиск в переписке',\(\)=>\{if\(active!==c.id\)return;closeModal\(\);clearChatSearch\(\);toggleChatSearch\(\);\}\)/);
+ assert.equal(calls.length,2);assert.match(html,/id="chat-call-actions"[^>]+hidden/);assert.ok(html.indexOf('id="chat-call-video"')<html.indexOf('id="composer"'));assert.match(html,/id="voice-record"/);assert.match(html,/id="e2ee-toggle"/);assert.match(html,/id="chat-menu"/);assert.match(css,/#chat-search-toggle\{display:none\}/);assert.match(app,/btn\(uiText\('Поиск в переписке'\),\(\)=>\{if\(active!==c.id\)return;closeModal\(\);clearChatSearch\(\);toggleChatSearch\(\);\}\)/);
 });
 function el(tag,text,cls){return {tag,cls,textContent:text,children:[],attrs:{},isConnected:true,get childNodes(){return this.children;},append(...x){this.children.push(...x)},setAttribute(k,v){this.attrs[k]=v;}}}
 test('memory overview uses actual stored counts and bytes, leaves archived/other data read only, never deletes on opening',async()=>{

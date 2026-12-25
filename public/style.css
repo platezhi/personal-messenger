@@ -439,7 +439,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-27;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-29;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 .bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid var(--nav-edge);border-radius:999px;background:var(--nav-glass);box-shadow:var(--nav-shadow);-webkit-backdrop-filter:blur(20px) saturate(155%);backdrop-filter:blur(20px) saturate(155%)}
@@ -794,3 +794,23 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 .gpt-inline-error{color:var(--danger,#b52d36);font-size:12px}
 .gpt-photo-option{display:flex;gap:10px;align-items:center;padding:8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .gpt-photo-option input[type=checkbox]{width:20px;height:20px;flex:none}
+
+/* Private AI dialogs: scoped additions, no changes to the ordinary chat composer. */
+.ai-chat-filters{display:flex;gap:6px;padding:2px 12px 8px;align-items:center;flex-shrink:0}
+.ai-chat-filters[hidden]{display:none}
+.ai-chat-filter{flex:1;border:0;border-radius:999px;padding:7px 10px;background:transparent;color:inherit;font:inherit;font-size:.85rem}
+.ai-chat-filter[aria-pressed="true"]{background:var(--blue-soft,#e5f1fa);color:var(--blue,#246899);font-weight:600}
+:root[data-theme="dark"] .ai-chat-filter[aria-pressed="true"]{background:#26394a;color:#9ccdf3}
+.ai-dialog-row .ai-avatar.avatar{display:grid;place-items:center;flex-shrink:0;}
+.ai-dialog-history{display:flex;flex-direction:column;gap:8px;min-width:0}
+.ai-dialog-bubble{max-width:91%;padding:10px 12px;border-radius:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ai-dialog-out{align-self:flex-end;background:var(--blue-soft,#e5f1fa)}
+.ai-dialog-in{align-self:flex-start;background:var(--card,#fff)}
+:root[data-theme="dark"] .ai-dialog-out{background:#26394a}
+:root[data-theme="dark"] .ai-dialog-in{background:#303036}
+.ai-dialog-status{align-self:flex-start;overflow-wrap:anywhere}
+
+.ai-dialog-bubble,.ai-dialog-history~textarea{font-family:"Svyaz Sans",Roboto,"Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji","Noto Sans","Helvetica Neue",Arial,"Segoe UI","Liberation Sans",sans-serif}
+
+/* Interface language choices in My profile. */
+.language-choices{grid-template-columns:1fr 1fr}
