@@ -2,9 +2,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {inflateSync} from 'node:zlib';
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
-const png=readFileSync(new URL('../public/composer-clay-defined-v2.png',import.meta.url));
+const png=readFileSync(new URL('../public/composer-clay-unified-v3.png',import.meta.url));
 const preload=app.slice(app.indexOf('/* composer-clay-preload */'),app.indexOf('/* end composer-clay-preload */'));
 const exact=css.slice(css.indexOf('/* Original supplied composer discs'),css.indexOf('/* Minimal, coherent action language'));
 function fixture(w,h,decode){
@@ -14,7 +15,7 @@ function fixture(w,h,decode){
 }
 test('user supplied sprite is real 432x144 RGBA PNG; preload validates dimensions and decode',async()=>{
  assert.equal(png.subarray(1,4).toString(),'PNG');assert.equal(png.readUInt32BE(16),432);assert.equal(png.readUInt32BE(20),144);assert.equal(png[25],6);
- let f=fixture(432,144,()=>Promise.resolve());assert.equal(f.instance.src,'/composer-clay-defined-v2.png');assert.equal(f.root.dataset.composerClayReady,undefined);f.instance.onload();await new Promise(r=>setImmediate(r));assert.equal(f.root.dataset.composerClayReady,'true');
+ let f=fixture(432,144,()=>Promise.resolve());assert.equal(f.instance.src,'/composer-clay-unified-v3.png');assert.equal(f.root.dataset.composerClayReady,undefined);f.instance.onload();await new Promise(r=>setImmediate(r));assert.equal(f.root.dataset.composerClayReady,'true');
  f=fixture(1,1);f.instance.onload();assert.equal(f.root.dataset.composerClayReady,undefined);
  f=fixture(432,144,()=>Promise.reject(Error('decode failed')));f.instance.onload();await new Promise(r=>setImmediate(r));assert.equal(f.root.dataset.composerClayReady,undefined);
  f=fixture(432,144);f.instance.onerror();assert.equal(f.root.dataset.composerClayReady,undefined);
@@ -24,3 +25,30 @@ test('same exact reference buttons in all three composers, no recording selector
 });
 
 test('record and attachment send reuse only decoded sprite with native fallback',()=>{const deep=css.slice(css.indexOf('/* SourceAlpha interior filter'));assert.match(deep,/@media\(forced-colors:none\)/);assert.match(deep,/data-composer-clay-ready=\"true\".*#record-send/);assert.match(deep,/background-position:100% 50%!important/);assert.doesNotMatch(deep,/display:none/);});
+
+// Minimal decoding of these two local 8-bit noninterlaced RGBA PNG fixture
+// assets. Pixel assertions distinguish the actual material from filename tests.
+function rgba(bytes){
+ const width=bytes.readUInt32BE(16),height=bytes.readUInt32BE(20),stride=width*4,parts=[];
+ assert.deepEqual([...bytes.subarray(24,29)],[8,6,0,0,0]);
+ for(let i=8;i<bytes.length;){const n=bytes.readUInt32BE(i),tag=bytes.toString('ascii',i+4,i+8);if(tag==='IDAT')parts.push(bytes.subarray(i+8,i+8+n));i+=12+n;}
+ const raw=inflateSync(Buffer.concat(parts)),out=Buffer.alloc(stride*height);
+ assert.equal(raw.length,(stride+1)*height);
+ const paeth=(a,b,c)=>{const p=a+b-c,pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-c);return pa<=pb&&pa<=pc?a:pb<=pc?b:c;};
+ for(let y=0;y<height;y++){const f=raw[y*(stride+1)];assert.ok(f<=4);for(let x=0;x<stride;x++){
+  const i=y*stride+x,a=x<4?0:out[i-4],b=y?out[i-stride]:0,c=y&&x>=4?out[i-stride-4]:0;
+  out[i]=(raw[y*(stride+1)+1+x]+[0,a,b,Math.floor((a+b)/2),paeth(a,b,c)][f])&255;
+ }}
+ return out;
+}
+test('approved arrow pixel-exact; all three discs share the same transparency and exact rim/body pixels',()=>{
+ const before=rgba(readFileSync(new URL('../public/composer-clay-defined-v2.png',import.meta.url))),after=rgba(png);
+ for(let y=0;y<144;y++)for(let x=0;x<144;x++){
+  const i=(y*432+288+x)*4;assert.deepEqual(after.subarray(i,i+4),before.subarray(i,i+4));
+  const r=Math.hypot((x-71.5)/72,(y-71.5)/72);
+  for(const offset of [0,144]){const j=(y*432+offset+x)*4;assert.equal(after[j+3],after[i+3]);if(r>=.79)assert.deepEqual(after.subarray(j,j+4),after.subarray(i,i+4));}
+ }
+ assert.notDeepEqual(after.subarray(0,144*4*432),before.subarray(0,144*4*432));
+ assert.match(exact,/background-image:url\('\/composer-clay-unified-v3.png'\)/);
+ assert.match(css,/data-composer-clay-ready="true"\] :is\(#record-send,.attachment-sheet-actions .attachment-send\)\{[\s\S]*?background-image:url\('\/composer-clay-unified-v3.png'\)/);
+});
