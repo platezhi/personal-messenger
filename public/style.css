@@ -482,7 +482,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-127;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-129;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -1126,11 +1126,11 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 #modal .group-chat-compose>.group-chat-send:disabled{
  color:var(--compose-disabled-ink);background:var(--compose-disabled-bg);opacity:1;box-shadow:none;text-shadow:none;
 }
-#composer:not(.recording)>.send:disabled,#composer.recording #record-send:disabled,#modal .ai-chat-compose>.ai-chat-send:disabled,#modal .group-chat-compose>.group-chat-send:disabled{color:var(--compose-tool-ink)}
+#composer:not(.recording)>.send:disabled,#composer.recording #record-send:disabled,#modal .ai-chat-compose>.ai-chat-send:disabled,#modal .group-chat-compose>.group-chat-send:disabled{color:var(--compose-tool-ink);background:var(--compose-tool-bg)}
 @supports selector(form:has(textarea:placeholder-shown)){
  #composer:not(.recording):has(>#message:placeholder-shown)>.send,
  #modal .group-chat-compose:has(>.group-chat-field:placeholder-shown)>.group-chat-send{
-  color:var(--compose-tool-ink);background:var(--compose-disabled-bg);opacity:1;box-shadow:none;text-shadow:none;
+  color:var(--compose-tool-ink);background:var(--compose-tool-bg);opacity:1;box-shadow:none;text-shadow:none;
  }
 }
 @media(forced-colors:active){

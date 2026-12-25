@@ -50,12 +50,12 @@ test('ordinary, AI and group send use one existing SVG arrow at the same size, w
  assert.match(app,/send.setAttribute\('aria-label',uiText\('Отправить'\)\);send.textContent='↑';send.title=uiText\('Отправить'\);aiChatUseIcon\(send,'#composer \.send svg'\);compose.onsubmit/);
 });
 
-test('AI creation plus and clip share 23px native outline geometry, idle send uses tool ink and active send keeps inverse palette',()=>{
+test('AI creation plus and clip share 23px native outline geometry, idle send uses exactly tool ink and background and active send keeps inverse palette',()=>{
  assert.match(html,/<button id="new-compose"[^>]*><svg[^>]*aria-hidden="true">/);
  assert.match(app,/plus.hidden=true;aiChatUseIcon\(plus,'#new-compose svg'\)/);
  assert.match(css,/#modal \.ai-chat-compose>:is\(\.ai-chat-plus,\.ai-chat-attach,\.ai-chat-send\) svg,\s*#modal \.group-chat-compose>\.group-chat-send svg\{stroke-width:2;filter:none;opacity:1\}/);
- assert.match(css,/#composer:not\(\.recording\)>\.send:disabled,#composer.recording #record-send:disabled,#modal \.ai-chat-compose>\.ai-chat-send:disabled,#modal \.group-chat-compose>\.group-chat-send:disabled\{color:var\(--compose-tool-ink\)\}/);
- assert.match(css,/\.group-chat-compose:has\(>\.group-chat-field:placeholder-shown\)>\.group-chat-send\{\s*color:var\(--compose-tool-ink\);background:var\(--compose-disabled-bg\)/);
+ assert.match(css,/#composer:not\(\.recording\)>\.send:disabled,#composer.recording #record-send:disabled,#modal \.ai-chat-compose>\.ai-chat-send:disabled,#modal \.group-chat-compose>\.group-chat-send:disabled\{color:var\(--compose-tool-ink\);background:var\(--compose-tool-bg\)\}/);
+ assert.match(css,/\.group-chat-compose:has\(>\.group-chat-field:placeholder-shown\)>\.group-chat-send\{\s*color:var\(--compose-tool-ink\);background:var\(--compose-tool-bg\)/);
  assert.match(css,/color:var\(--compose-send-ink\);background:var\(--compose-send-bg\)/);
  assert.match(css,/color:GrayText!important;background:ButtonFace!important/);
 });
