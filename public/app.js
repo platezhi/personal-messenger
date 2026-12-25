@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.87-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.89-i18n1';
 /* composer-clay-preload */
 (function preloadComposerClay(){
  const root=typeof document!=='undefined'?document.documentElement:null;
@@ -1912,7 +1912,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.87';
+const CLIENT_VERSION='1.9.89';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -2569,8 +2569,30 @@ async function loadInlineRecorded(contact,m,kind){
  if(inlineRecordedPending.has(slot))return inlineRecordedPending.get(slot).promise;
  if(inlineRecordedPending.size>=2)throw Error(uiText('Дождись загрузки другой записи'));
  const sessionKey=key,epoch=inlineMediaEpoch,controller=new AbortController(),job={controller};
- job.promise=(async()=>{const {blob,mime}=await fetchVerifiedMedia(contact,m,sessionKey,controller.signal);if(!validInlineContext(contact,sessionKey,epoch))throw Error(uiText('Чат изменился'));if(!mime.startsWith(kind==='circle'?'video/':'audio/'))throw Error(uiText('Формат записи недоступен. Открой файл для скачивания.'));const url=URL.createObjectURL(blob),player={...inlinePlayerFor(kind,url),size:blob.size};inlineRecordedPlayers.set(slot,player);while(inlineRecordedPlayers.size>8||[...inlineRecordedPlayers.values()].reduce((n,v)=>n+v.size,0)>inlineAttachmentBytes){const old=inlineRecordedPlayers.keys().next().value;disposeInlineMedia(inlineRecordedPlayers.get(old));inlineRecordedPlayers.delete(old);}return player;})();
+ job.promise=(async()=>{const {blob,mime}=await fetchVerifiedMedia(contact,m,sessionKey,controller.signal);if(!validInlineContext(contact,sessionKey,epoch))throw Error(uiText('Чат изменился'));if(!mime.startsWith(kind==='circle'?'video/':'audio/'))throw Error(uiText('Формат записи недоступен. Открой файл для скачивания.'));const url=URL.createObjectURL(blob),player={...inlinePlayerFor(kind,url),size:blob.size,contact,m,kind,sessionKey,epoch};inlineRecordedPlayers.set(slot,player);
+ while(inlineRecordedPlayers.size>8||[...inlineRecordedPlayers.values()].reduce((n,v)=>n+v.size,0)>inlineAttachmentBytes){
+  const candidates=[...inlineRecordedPlayers.entries()].filter(([id])=>id!==slot);
+  const [old,removed]=candidates.find(([,v])=>v.media?.paused!==false)||candidates[0]||[slot,player];
+  inlineRecordedPlayers.delete(old);
+  if(removed.node?.isConnected&&validInlineContext(removed.contact,removed.sessionKey,removed.epoch))removed.node.replaceWith(recordedPlayTrigger(removed.contact,removed.m,removed.kind));
+  disposeInlineMedia(removed);
+ }
+ return player;})();
  inlineRecordedPending.set(slot,job);try{return await job.promise;}finally{if(inlineRecordedPending.get(slot)===job)inlineRecordedPending.delete(slot);}
+}
+// An evicted recording returns to the same explicit play action, never an automatic reload.
+function recordedPlayTrigger(contact,m,kind){
+ const sessionKey=key,epoch=inlineMediaEpoch,slot=mediaSlot(contact,m);
+ const play=node('button',undefined,kind==='circle'?'circle-message-trigger':'voice-message-trigger');play.type='button';play.setAttribute('aria-label',kind==='circle'?uiText('Воспроизвести видеокружок'):uiText('Воспроизвести голосовое'));play.append(recordIcon('play'),node('span',kind==='circle'?uiText('Кружок'):uiText('Голосовое')));
+ const current=()=>validInlineContext(contact,sessionKey,epoch);
+ play.onclick=async()=>{if(play.disabled||!play.isConnected||!current())return;play.disabled=true;try{
+  const player=await loadInlineRecorded(contact,m,kind);
+  // Two completed downloads can race; never mount a player already evicted/revoked.
+  if(!current()||inlineRecordedPlayers.get(slot)!==player)return;
+  if(play.isConnected){play.replaceWith(player.node);Promise.resolve(player.media.play()).catch(()=>{if(current()&&inlineRecordedPlayers.get(slot)===player)toast(uiText('Нажми Play или сохрани запись'));});}
+  else renderMessages(true);
+ }catch(e){if(current())toast(e.message);}finally{play.disabled=false;}};
+ return play;
 }
 function inlineVisualNode(contact,m,blob,mime){
  const wrap=node('div',undefined,'media-inline-preview'),url=URL.createObjectURL(blob),isImage=mime.startsWith('image/');
@@ -2697,7 +2719,7 @@ function inlineVisualPlaceholder(contact,m,observe=true,prior=null){
 function renderMediaBubble(item,contact,m){
  if(!validMediaDescriptor(m)){item.append(node('small',uiText('Файл недоступен')));return;}
  const kind=recordedKind(m),slot=mediaSlot(contact,m),open=btn(uiText('Открыть / сохранить · ')+mediaSize(m.media.size),()=>openMediaMessage(contact,m),'media-open');
- if(kind){const cached=inlineRecordedPlayers.get(slot);if(cached)item.append(cached.node);else{const play=node('button',undefined,kind==='circle'?'circle-message-trigger':'voice-message-trigger');play.type='button';play.setAttribute('aria-label',kind==='circle'?uiText('Воспроизвести видеокружок'):uiText('Воспроизвести голосовое'));play.append(recordIcon('play'),node('span',kind==='circle'?uiText('Кружок'):uiText('Голосовое')));play.onclick=async()=>{play.disabled=true;try{const player=await loadInlineRecorded(contact,m,kind);if(play.isConnected&&active===contact){play.replaceWith(player.node);player.media.play().catch(()=>toast(uiText('Нажми Play или сохрани запись')));}else if(active===contact)renderMessages(true);}catch(e){toast(e.message);}finally{play.disabled=false;}};item.append(play);}item.append(open,node('small',uiText('Без сквозного шифрования')));return;}
+ if(kind){const cached=inlineRecordedPlayers.get(slot);item.append(cached?cached.node:recordedPlayTrigger(contact,m,kind));item.append(open,node('small',uiText('Без сквозного шифрования')));return;}
  const mime=safeMediaMime(m.media.mime);item.append(node('span',mediaTitle(m.media)+': '+safeMediaName(m.media.name),'media-file-label'));
  if(mime.startsWith('image/')||mime.startsWith('video/')){const cached=inlineAttachmentCache.get(slot);if(cached){item.append(cached.node);watchInlinePreview(makeInlinePreviewView(cached.node,contact,m),true);}else item.append(inlineVisualPlaceholder(contact,m));}
  item.append(open,node('small',uiText('Без сквозного шифрования'),'media-security-note'));
