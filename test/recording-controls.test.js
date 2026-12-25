@@ -15,7 +15,7 @@ function fixture(opts={}){
  let time=1000,next=1,amplitude=0,rec=null,wave=[],mediaCalls=[],uploadCalls=[],cancelCalls=[],toasts=[],tracks=[],urls=new Set(),revoked=[],contexts=[],elements=new Map(),previewCleanup=[],pagehideListeners=[],timers=new Map(),frames=new Map();
  const classes=()=>{const set=new Set();return {add:(...xs)=>xs.forEach(x=>set.add(x)),remove:(...xs)=>xs.forEach(x=>set.delete(x)),contains:x=>set.has(x)};};
  class Element{
-  constructor(tag='div'){this.tag=tag;this.hidden=false;this.classList=classes();this.children=[];this.listeners=new Map();this.attrs={};this.style={};this.width=160;this.height=36;this.videoWidth=480;this.videoHeight=480;}
+  constructor(tag='div'){this.tag=tag;this.hidden=false;this.classList=classes();this.children=[];this.listeners=new Map();this.attrs={};this.dataset={};this.style={};this.width=160;this.height=36;this.videoWidth=480;this.videoHeight=480;}
   addEventListener(name,fn){this.listeners.set(name,fn);}
   emit(name){this.listeners.get(name)?.();}
   setAttribute(k,v){this.attrs[k]=v;}

@@ -62,7 +62,7 @@ test('new white porcelain material preserves prior blue and gray source files, a
  assert.equal(createHash('sha256').update(grayPng).digest('hex'),'80138be91e2bd36529979a3975243cd5ee094514d3edabc4172e2f46f39ff998');
  assert.equal(createHash('sha256').update(png).digest('hex'),'7478abe662d8df89d69efbbebe0d947c7a69b75c5e103f44260f870955a2ff62');
  assert.equal(UI_ASSET_FILES.composer,'/composer-clay-white-v7.png');
- assert.match(app,/ui-assets.js\?v=5/);
+ assert.match(app,/ui-assets.js\?v=6/);
  const bytes=rgba(bluePng),gray=rgba(grayPng),porcelain=rgba(png);
  let material=0,lightGray=0,whiteUnchanged=0,milk=0;const shadows=[0,0,0];
  for(let i=0;i<bytes.length;i+=4){
@@ -88,4 +88,47 @@ test('new white porcelain material preserves prior blue and gray source files, a
  assert.match(exact,/@media\(forced-colors:none\)/);
  assert.match(exact,/data-composer-clay-ready="true"/);
  assert.doesNotMatch(exact,/composer-clay-(?:user-v1|defined-v2|unified-v3|blue-v4|gray-v5|lavender-v6)/);
+});
+
+test('idle recording sprite uses exact v7 shell and white raised glyphs, without chromatic artifacts',()=>{
+ const record=readFileSync(new URL('../public/composer-record-white-v1.png',import.meta.url));
+ assert.equal(record.readUInt32BE(16),288);assert.equal(record.readUInt32BE(20),144);
+ assert.equal(createHash('sha256').update(record).digest('hex'),'f42fab9a693c70a1a49cf1e75179c57e14bce829b1592163e45d0856e0ba9c4c');
+ assert.equal(UI_ASSET_FILES.recordComposer,'/composer-record-white-v1.png');
+ const bytes=rgba(record),source=rgba(png);
+ for(let cell=0;cell<2;cell++){
+  let white=0,relief=0;
+  for(let y=0;y<144;y++)for(let x=0;x<144;x++){
+   const i=(y*288+cell*144+x)*4,j=(y*432+x)*4,r=Math.hypot(x-71.5,y-71.5);
+   assert.equal(bytes[i+3],source[j+3]);
+   if(r>=47)assert.deepEqual(bytes.subarray(i,i+4),source.subarray(j,j+4));
+   if(r<47&&bytes[i+3]===255){
+    const p=bytes.subarray(i,i+3);assert.ok(Math.max(...p)-Math.min(...p)<=25,'no magenta or colored edge');
+    if(Math.min(...p)>240)white++;if(Math.max(...p)<170)relief++;
+   }
+  }
+  assert.ok(white>250);assert.ok(relief>20);
+ }
+});
+test('recording sprite independently preloads with decode/dimensions, fails safely and preserves native SVG fallback',async()=>{
+ const code=app.slice(app.indexOf('/* record-composer-clay-preload */'),app.indexOf('/* end record-composer-clay-preload */'));
+ function f(w,h,decode){const root={dataset:{}};let img;class FakeImage{constructor(){img=this;this.naturalWidth=w;this.naturalHeight=h;this.decode=decode;}}vm.runInNewContext(code,{document:{documentElement:root},Image:FakeImage,Promise});return {root,img};}
+ let x=f(288,144,()=>Promise.resolve());assert.equal(x.img.src,'/composer-record-white-v1.png');x.img.onload();await new Promise(r=>setImmediate(r));assert.equal(x.root.dataset.recordComposerClayReady,'true');
+ x=f(432,144,()=>Promise.resolve());x.img.onload();assert.equal(x.root.dataset.recordComposerClayReady,undefined);
+ x=f(288,144,()=>Promise.reject(Error('decode')));x.img.onload();await new Promise(r=>setImmediate(r));assert.equal(x.root.dataset.recordComposerClayReady,undefined);
+ const block=css.slice(css.indexOf('/* Idle recording tools'),css.indexOf('#composer{padding-inline:max(14px'));
+ assert.match(block,/@media\(forced-colors:none\)/);assert.match(block,/#composer:not\(\.recording\)>:is\(#record-mode,#voice-record\)/);
+ assert.match(block,/background-size:200% 100%!important/);assert.match(block,/\[data-record-glyph="audio"\]\{background-position:0% 50%!important/);assert.match(block,/\[data-record-glyph="video"\]\{background-position:100% 50%!important/);
+ assert.match(block,/svg\{opacity:0\}/);assert.match(block,/:disabled\{opacity:\.88;box-shadow:none!important\}/);assert.doesNotMatch(block,/#record-pause|#record-send|chat-call|display:none/);
+});
+test('actual recording mode painter keeps audio/video icon, sprite cell and aria label in sync',()=>{
+ const code=app.slice(app.indexOf('function paintRecordMode('),app.indexOf('function liveRecord('));
+ const e={};for(const k of ['voice-record','record-mode'])e[k]={dataset:{},replaceChildren(x){this.icon=x;},setAttribute(k,v){this[k]=v;}};
+ const ctx=vm.createContext({$:k=>e[k],recordIcon:k=>k,uiText:s=>s,recordingMode:'audio',inlineRecord:null,recordUpload:null,localStorage:{setItem(){}}});
+ vm.runInContext(code+';globalThis.ui={paintRecordMode,toggleRecordMode}',ctx);
+ ctx.ui.paintRecordMode();
+ assert.equal(e['voice-record'].dataset.recordGlyph,'audio');assert.equal(e['voice-record'].icon,'audio');assert.equal(e['voice-record']['aria-label'],'Записать голосовое сообщение');
+ assert.equal(e['record-mode'].dataset.recordGlyph,'video');assert.equal(e['record-mode']['aria-label'],'Переключить на видеокружок');
+ ctx.ui.toggleRecordMode();assert.equal(e['voice-record'].dataset.recordGlyph,'video');assert.equal(e['voice-record']['aria-label'],'Записать видеокружок');assert.equal(e['record-mode'].dataset.recordGlyph,'audio');assert.equal(e['record-mode']['aria-label'],'Переключить на голосовое');
+ ctx.inlineRecord={};ctx.ui.toggleRecordMode();assert.equal(e['voice-record'].dataset.recordGlyph,'video');
 });

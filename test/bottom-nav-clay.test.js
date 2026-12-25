@@ -12,8 +12,8 @@ test('one continuous porcelain capsule, labels in correct horizontal DOM order, 
  assert.match(clay,/border:1px solid transparent;border-radius:999px;background:linear-gradient\(150deg,#fff/);
  assert.match(clay,/\.bottom-nav-button\{[^}]+flex-direction:row/);
  assert.match(clay,/\.bottom-nav-button\[aria-pressed="true"\]\{background:linear-gradient\(155deg,#e2e6eb,#f5f7fa\)/);
- assert.match(clay,/#nav-calls svg path\{fill:currentColor/);
- assert.match(clay,/#nav-contacts svg circle\{fill:currentColor/);
+ assert.match(clay,/#nav-calls svg path\{fill:none/);
+ assert.match(clay,/#nav-contacts svg circle\{fill:none/);
  assert.match(app,/\$\('nav-chats'\).onclick=\(\)=>setHomeSection\('chats'\);\$\('nav-contacts'\).onclick=\(\)=>setHomeSection\('contacts'\);\$\('nav-calls'\).onclick=\(\)=>setHomeSection\('calls'\)/);
  assert.match(html,/<button id="server-status"/);
  assert.doesNotMatch(html,/<footer>[^<]*<span class="dot"/);

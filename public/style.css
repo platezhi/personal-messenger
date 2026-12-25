@@ -358,7 +358,7 @@ dialog::backdrop{background:#0005}
 .contact-profile-hero{display:grid;justify-items:center;text-align:center;gap:5px;padding:4px 0 8px;min-width:0}
 .contact-profile-avatar{width:88px;height:88px;flex:0 0 88px;font-size:36px;border-radius:50%;margin:0 auto 6px}
 .contact-profile-hero h2{margin:0;font-size:24px;line-height:1.2;overflow-wrap:anywhere}
-.contact-profile-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.contact-profile-actions{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
 .profile-action{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-width:0;padding:4px 0 8px;background:transparent;color:var(--button-ink,var(--accent));border:0;border-radius:14px;font-size:12px;font-weight:550;line-height:1.25}
 .profile-action-icon{display:grid;place-items:center;width:54px;height:54px;aspect-ratio:1;flex:none;border-radius:50%;background:var(--button-soft,var(--surface));border:1px solid var(--button-border,var(--line));color:inherit}
 .profile-action-icon svg{display:block;width:23px;height:23px;flex:none}
@@ -482,7 +482,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-113;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-115;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -493,8 +493,8 @@ dialog::backdrop{background:#0005}
 .bottom-nav-button svg{width:23px;height:23px}
 /* The inline SVG filter shades only the glyph interior, never the porcelain outside. */
 .bottom-nav-button svg{stroke-width:2.4;color:#545b65}
-#nav-contacts svg circle{fill:currentColor}
-#nav-calls svg path{fill:currentColor;stroke-width:1.35}
+#nav-contacts svg circle{fill:none}
+#nav-calls svg path{fill:none;stroke-width:1.8}
 .bottom-nav-button:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
 .nav-unread{top:-2px;left:auto;right:1px;height:17px;min-width:17px;border:1px solid var(--panel);background:#c42638;color:#fff;padding:0 4px;font-size:10px;line-height:1}
 :root[data-theme="dark"] #sidebar>.bottom-nav{background:linear-gradient(150deg,#37393e 0%,#2b2d32 48%,#222429 100%);box-shadow:inset 0 1px 2px #ffffff19,0 4px 10px #0006}
@@ -1419,6 +1419,19 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 :is(#record-mode,#voice-record,#record-pause,.photo-gallery-action,.deep-info-action,.ai-contact-add,#clear-search,#chat-search-close,.attachment-send){background:var(--deep-disc);color:var(--deep-ink);border:0;box-shadow:var(--deep-shadow);border-radius:50%;min-width:44px;min-height:44px;width:44px;height:44px;padding:0}
 #composer:not(.recording)>:is(#record-mode,#voice-record,#attach-media,.send),#composer.recording>.record-action{flex:0 0 44px;min-width:44px;min-height:44px;width:44px;height:44px}
 #composer:not(.recording)>:is(#record-mode,#voice-record){background:var(--deep-disc);color:var(--deep-ink);border:0;box-shadow:var(--deep-shadow)}
+/* Idle recording tools: exact v7 porcelain shell and raised white record
+   glyphs, decoded independently; mode/voice buttons keep native actions. */
+@media(forced-colors:none){
+ :root[data-record-composer-clay-ready="true"] #composer:not(.recording)>:is(#record-mode,#voice-record):is([data-record-glyph="audio"],[data-record-glyph="video"]){
+  color:transparent!important;background-color:transparent!important;background-image:url('/composer-record-white-v1.png')!important;
+  background-repeat:no-repeat!important;background-size:200% 100%!important;background-origin:border-box;background-clip:border-box;border:0;box-shadow:0 2px 4px #25364a22
+ }
+ :root[data-record-composer-clay-ready="true"] #composer:not(.recording)>:is(#record-mode,#voice-record)[data-record-glyph="audio"]{background-position:0% 50%!important}
+ :root[data-record-composer-clay-ready="true"] #composer:not(.recording)>:is(#record-mode,#voice-record)[data-record-glyph="video"]{background-position:100% 50%!important}
+ :root[data-record-composer-clay-ready="true"] #composer:not(.recording)>:is(#record-mode,#voice-record):is([data-record-glyph="audio"],[data-record-glyph="video"]) svg{opacity:0}
+ :root[data-theme="dark"][data-record-composer-clay-ready="true"] #composer:not(.recording)>:is(#record-mode,#voice-record):is([data-record-glyph="audio"],[data-record-glyph="video"]){box-shadow:0 2px 5px #0006}
+ :root[data-record-composer-clay-ready="true"] #composer:not(.recording)>:is(#record-mode,#voice-record):disabled{opacity:.88;box-shadow:none!important}
+}
 #composer{padding-inline:max(14px,env(safe-area-inset-left,0px)) max(14px,env(safe-area-inset-right,0px))}
 #composer #message{min-width:0}
 #modal .ai-chat-compose>:is(.ai-chat-icon,.ai-chat-send),#modal .group-chat-compose>.group-chat-send{min-width:44px;min-height:44px;width:44px;height:44px;flex:0 0 44px}

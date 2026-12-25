@@ -36,10 +36,10 @@ test('catalog clones existing shapes independently; molded filter IDs unique and
 });
 test('actual profile phone/chat share nav contour, fill, stroke and SourceAlpha shadow parameters; no key mutation',()=>{
  for(const [action,shell] of [['phone','nav-calls'],['chat','nav-chats']])assert.deepEqual(UI_ICON_SPECS['action.'+action].children,UI_ICON_SPECS['shell.'+shell].children[0].children);
- assert.deepEqual(UI_ICON_SPECS['action.phone'].children,UI_ICON_SPECS['shell.chat-call-audio'].children);assert.equal(UI_ICON_SPECS['action.phone'].children[0].attrs.fill,'currentColor');assert.equal(UI_ICON_SPECS['action.phone'].children[0].attrs.transform,'translate(0.2 -1.1)');assert.equal(UI_ICON_SPECS['action.chat'].children[1].attrs.d,'M8 10h8M8 14h5');
+ assert.deepEqual(UI_ICON_SPECS['action.phone'].children,UI_ICON_SPECS['shell.chat-call-audio'].children);assert.equal(UI_ICON_SPECS['action.phone'].children[0].attrs.fill,'none');assert.equal(UI_ICON_SPECS['action.phone'].children[0].attrs['stroke-width'],'1.8');assert.equal(UI_ICON_SPECS['shell.nav-contacts'].children[0].children[0].attrs.fill,'none');assert.equal(UI_ICON_SPECS['action.phone'].children[0].attrs.transform,'translate(0.2 -1.1)');assert.equal(UI_ICON_SPECS['action.chat'].children[1].attrs.d,'M8 10h8M8 14h5');
  const ctx=vm.createContext({document,createUiGlyph:(key,size)=>createUiGlyph(key,size,document),UI_NAV_RECESS});
  vm.runInContext(app.split('\n').find(x=>x.startsWith('function uiIcon('))+'\n'+app.slice(app.indexOf('let profileRecessSerial=0;'),app.indexOf('// Actual action glyphs')),ctx);
- for(const icon of ['phone','chat','video']){const svg=ctx.profileRecessIcon(icon),f=find(svg,x=>x.tag==='filter');assert.ok(f);assert.equal(find(f,x=>x.attrs.result==='ShadeOffset').attrs.dx,'0.75');assert.equal(find(f,x=>x.attrs.result==='LightOffset').attrs.dy,'-0.65');assert.equal(find(f,x=>x.attrs.result==='lipMask'),undefined);assert.equal(find(f,x=>x.tag==='feMerge').children.length,3);}
+ for(const icon of ['phone','chat','video','search']){const svg=ctx.profileRecessIcon(icon),f=find(svg,x=>x.tag==='filter');assert.equal(svg.attrs.fill,'none');const group=find(svg,x=>x.tag==='g'&&x.attrs.filter);assert.ok(group.children.every(shape=>shape.attrs.fill===undefined||shape.attrs.fill==='none'));assert.ok(f);assert.equal(find(f,x=>x.attrs.result==='ShadeOffset').attrs.dx,'0.75');assert.equal(find(f,x=>x.attrs.result==='LightOffset').attrs.dy,'-0.65');assert.equal(find(f,x=>x.attrs.result==='lipMask'),undefined);assert.equal(find(f,x=>x.tag==='feMerge').children.length,3);}
 });
 test('real node/avatarImage path marks only local initials, real photo and provider brand unaffected, deterministic tone unchanged',()=>{
  const ctx=vm.createContext({document,markUiAvatarInitial,avatarDataValid:x=>x==='photo'});
@@ -62,4 +62,13 @@ test('personal key row uses one reusable standalone molded lock with original ac
  assert.equal(tile.children[0].attrs['aria-hidden'],'true');assert.equal(tile.children[1].attrs.class,'settings-molded-icon');assert.equal(tile.children[1].attrs.width,'30');
  assert.equal(row.children[1].textContent,'Personal key');row.onclick();assert.equal(clicks,1);
  assert.match(css,/@media\(forced-colors:active\)\{[\s\S]*?\[data-settings-molded="true"\]>svg:not\(\.settings-molded-icon\)\{display:block\}[\s\S]*?\[data-settings-molded="true"\]>\.settings-molded-icon\{display:none\}/);
+});
+
+test('profile magnifier uses the existing exact shell search circle and handle',()=>{
+ const ctx=vm.createContext({document,createUiGlyph:(key,size)=>createUiGlyph(key,size,document),UI_NAV_RECESS});
+ vm.runInContext(app.split('\n').find(x=>x.startsWith('function uiIcon('))+'\n'+app.slice(app.indexOf('let profileRecessSerial=0;'),app.indexOf('// Actual action glyphs')),ctx);
+ const plain=ctx.uiIcon('search'),source=createUiGlyph('shell.chat-search-toggle',19,document);
+ assert.deepEqual(plain.children.map(x=>x.attrs),source.children.map(x=>x.attrs));
+ const engraved=ctx.profileRecessIcon('search');const g=find(engraved,x=>x.tag==='g'&&x.attrs.filter);
+ assert.deepEqual(g.children.map(x=>x.attrs),source.children.map(x=>x.attrs));
 });

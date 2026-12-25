@@ -1,5 +1,5 @@
-import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=5';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.113-i18n1';
+import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=6';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.115-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -11,6 +11,16 @@ void preloadUiAvatarAtlas(document.documentElement);
  img.src=typeof UI_ASSET_FILES!=='undefined'?UI_ASSET_FILES.composer:'/composer-clay-white-v7.png';
 })();
 /* end composer-clay-preload */
+/* record-composer-clay-preload */
+(function preloadRecordComposerClay(){
+ const root=typeof document!=='undefined'?document.documentElement:null;
+ if(!root?.dataset||typeof Image!=='function')return;
+ const img=new Image();
+ img.onload=()=>{if(img.naturalWidth===288&&img.naturalHeight===144){const ready=()=>{root.dataset.recordComposerClayReady='true';};if(typeof img.decode==='function')Promise.resolve().then(()=>img.decode()).then(ready,()=>{});else ready();}};
+ img.onerror=()=>{};
+ img.src=typeof UI_ASSET_FILES!=='undefined'?UI_ASSET_FILES.recordComposer:'/composer-record-white-v1.png';
+})();
+/* end record-composer-clay-preload */
 let uiLanguage=initialLanguage(localStorage);
 const uiText=source=>translateUi(uiLanguage,source);
 const uiLocale=()=>localeCode(uiLanguage);
@@ -138,7 +148,7 @@ async function prepareE2eeText(contact,messageId,text){const c=contacts.find(x=>
  const st=await api('e2ee-state?contact='+encodeURIComponent(contact));if(!record||!st.local_confirmed||st.local_public!==record.publicKey||!hasE2eePin(record,st.remote_public))throw Error(uiText('Защищённый чат: ключи не проверены или изменились. Открой настройки шифрования.'));
  if(st.peer_status==='upgrade-needed'&&!st.legacy_allowed)throw Error(uiText('У собеседника старая версия. Открой настройки шифрования для выбора безопасной отправки.'));
  return encryptE2ee(contact,messageId,text,record,st.remote_public);}
-function uiIcon(name,size=19){if(typeof createUiGlyph==='function'){const glyph=createUiGlyph('action.'+name,size);if(glyph)return glyph;}const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');for(const [k,v] of Object.entries({width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.9','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,String(v));const add=(tag,attrs)=>{const child=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))child.setAttribute(k,String(v));svg.append(child);};if(name==='lock'||name==='unlock'){add('rect',{x:5,y:10,width:14,height:11,rx:2});add('path',{d:name==='lock'?'M8 10V7a4 4 0 0 1 8 0v3M12 14v3':'M8 10V7a4 4 0 0 1 7.5-2M12 14v3'});}else if(name==='check')add('path',{d:'m5 12 4 4 10-10'});else if(name==='phone')add('path',{fill:'currentColor','stroke-width':1.35,transform:'translate(0.2 -1.1)',d:'M22 16.9v3a2 2 0 0 1-2.18 2A19.8 19.8 0 0 1 3 5.18 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.72l.6 3a2 2 0 0 1-.57 1.75l-1.27 1.27a16 16 0 0 0 5.5 5.5l1.27-1.27a2 2 0 0 1 1.75-.57l3 .6A2 2 0 0 1 22 16.9z'});else if(name==='chat'){add('path',{d:'M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.7-.8L3 21l1.8-5.8A8.5 8.5 0 1 1 21 11.5z'});add('path',{d:'M8 10h8M8 14h5'});}else if(name==='video'){add('rect',{x:3,y:6,width:13,height:12,rx:3});add('path',{d:'m16 10 5-3v10l-5-3'});}else if(name==='pencil')add('path',{d:'m14 5 5 5M4 20l4-1 12-12a2 2 0 0 0-4-4L4 15z'});else if(name==='plus')add('path',{d:'M12 5v14M5 12h14'});else if(name==='close')add('path',{d:'m6 6 12 12M18 6 6 18'});else if(name==='back')add('path',{d:'m15 5-7 7 7 7'});else if(name==='info'){add('circle',{cx:12,cy:12,r:9});add('path',{d:'M12 11v6m0-10v.1'});}return svg;}
+function uiIcon(name,size=19){if(typeof createUiGlyph==='function'){const glyph=createUiGlyph(name==='search'?'shell.chat-search-toggle':'action.'+name,size);if(glyph)return glyph;}const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');for(const [k,v] of Object.entries({width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.9','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,String(v));const add=(tag,attrs)=>{const child=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))child.setAttribute(k,String(v));svg.append(child);};if(name==='lock'||name==='unlock'){add('rect',{x:5,y:10,width:14,height:11,rx:2});add('path',{d:name==='lock'?'M8 10V7a4 4 0 0 1 8 0v3M12 14v3':'M8 10V7a4 4 0 0 1 7.5-2M12 14v3'});}else if(name==='check')add('path',{d:'m5 12 4 4 10-10'});else if(name==='phone')add('path',{fill:'none','stroke-width':1.8,transform:'translate(0.2 -1.1)',d:'M22 16.9v3a2 2 0 0 1-2.18 2A19.8 19.8 0 0 1 3 5.18 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.72l.6 3a2 2 0 0 1-.57 1.75l-1.27 1.27a16 16 0 0 0 5.5 5.5l1.27-1.27a2 2 0 0 1 1.75-.57l3 .6A2 2 0 0 1 22 16.9z'});else if(name==='chat'){add('path',{d:'M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.7-.8L3 21l1.8-5.8A8.5 8.5 0 1 1 21 11.5z'});add('path',{d:'M8 10h8M8 14h5'});}else if(name==='video'){add('rect',{x:3,y:6,width:13,height:12,rx:3});add('path',{d:'m16 10 5-3v10l-5-3'});}else if(name==='search'){add('circle',{cx:10.5,cy:10.5,r:6.5});add('path',{d:'m16 16 5 5'});}else if(name==='pencil')add('path',{d:'m14 5 5 5M4 20l4-1 12-12a2 2 0 0 0-4-4L4 15z'});else if(name==='plus')add('path',{d:'M12 5v14M5 12h14'});else if(name==='close')add('path',{d:'m6 6 12 12M18 6 6 18'});else if(name==='back')add('path',{d:'m15 5-7 7 7 7'});else if(name==='info'){add('circle',{cx:12,cy:12,r:9});add('path',{d:'M12 11v6m0-10v.1'});}return svg;}
 function drawLock(button,verified){const icon=verified?'lock':'unlock';if(button.dataset.lockIcon===icon)return;button.dataset.lockIcon=icon;button.replaceChildren(uiIcon(icon));}
 let e2eeHeaderCheck;
 function readinessLabel(st){
@@ -949,7 +959,7 @@ async function showRepairConnection(c,oldLink){
 // icon has its own ID (including retained modal history), no hidden SVG dependency.
 let profileRecessSerial=0;
 function profileRecessIcon(name,source=null){
- const shared=!source&&['phone','chat','video'].includes(name);
+ const shared=!source&&['phone','chat','video','search'].includes(name);
  const svg=source||uiIcon(name,23),ns='http://www.w3.org/2000/svg',fid='profile-recess-'+(++profileRecessSerial);
  const make=(tag,attrs={})=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;};
  const defs=make('defs'),filter=make('filter',{id:fid,x:0,y:0,width:24,height:24,filterUnits:'userSpaceOnUse',primitiveUnits:'userSpaceOnUse','color-interpolation-filters':'sRGB'});
@@ -978,9 +988,10 @@ function showContactProfile(c){
  c=contacts.find(x=>x.id===c.id)||c;if(!c.peer)return;
  const hero=node('div',undefined,'contact-profile-hero'),nameRow=node('div',undefined,'contact-profile-name');nameRow.append(node('h2',c.name||uiText('Контакт')));if(!c.archived){const status=node('span',undefined,'contact-connected-dot');status.setAttribute('role','img');status.setAttribute('aria-label',uiText('Подключён'));status.title=uiText('Подключён');nameRow.append(status);}hero.append(contactProfileAvatar(c),nameRow);if(c.archived)hero.append(node('small',uiText('Архив · только для чтения')));
  const actions=node('div',undefined,'contact-profile-actions');
- const action=(icon,label,fn)=>{const b=btn('',fn,'profile-action');const glyph=node('span',undefined,'profile-action-icon');glyph.append(profileRecessIcon(icon));b.setAttribute('aria-label',label);b.title=label;b.append(glyph);if(c.archived)b.append(node('span',label,'profile-action-label'));return b;};
+ const action=(icon,label,fn)=>{const b=btn('',fn,'profile-action');const glyph=node('span',undefined,'profile-action-icon');glyph.append(profileRecessIcon(icon));b.setAttribute('aria-label',label);b.title=label;b.append(glyph);if(c.archived&&icon==='chat')b.append(node('span',label,'profile-action-label'));return b;};
  const call=mode=>{if(currentCall){toast(uiText('Звонок уже идёт'));return;}return startCall(c,mode);};
  actions.append(action('chat',c.archived?uiText('Архив'):uiText('Чат'),()=>{closeModal();select(c,true);}));if(!c.archived)actions.append(action('phone',uiText('Звонок'),()=>call('audio')),action('video',uiText('Видео'),()=>call('video')));
+ if(c.id===active)actions.append(action('search',uiText('Поиск в переписке'),()=>{if(active!==c.id)return;closeModal();clearChatSearch();toggleChatSearch();}));
  const info=node('div',undefined,'contact-profile-info');
  function infoRow(label,value,href){const row=node('div',undefined,'contact-profile-row'),v=node(href?'a':'span',value);if(href){v.href=href;if(/^https?:/.test(href)){v.target='_blank';v.rel='noopener noreferrer';}}row.append(node('small',label),v);info.append(row);}
  const details=c.details||{};
@@ -995,8 +1006,7 @@ function showContactProfile(c){
  const related=contactConnections(contacts,c.peer).filter(x=>x.id!==c.id);
  const otherChats=node('details',undefined,'contact-profile-more');
  if(related.length){otherChats.append(node('summary',uiText('Другие подключения (')+related.length+')'),node('small',uiText('Старые переписки и ключи шифрования сохранены.')));for(const x of related){const stamp=Number(x.last_message_at)||Number(x.created)||0,label=(x.name||uiText('Контакт'))+(stamp?' · '+new Date(stamp).toLocaleString(uiLocale(),{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'')+(x.e2ee_secure?uiText(' · защищённый'):'')+(x.archived?uiText(' · архив'):'');otherChats.append(btn(label,()=>{closeModal();select(x,true);}));}}
- const search=c.id===active?btn(uiText('Поиск в переписке'),()=>{if(active!==c.id)return;closeModal();clearChatSearch();toggleChatSearch();}):null;
- modal(uiText('Профиль контакта'),hero,actions,...(search?[search]:[]),info,...(related.length?[otherChats]:[]),more);
+ modal(uiText('Профиль контакта'),hero,actions,info,...(related.length?[otherChats]:[]),more);
 }
 function confirmRemoveContact(c){modal(uiText('Удалить контакт?'),node('p',uiText('Сообщения исчезнут только с твоего сервера. У собеседника история сохранится.')),btn(uiText('Удалить'),async()=>{if(currentCall?.contact===c.id)void endCall(currentCall,true);await api('remove',{id:c.id});ordinaryDropDraft(c.id);removeRecordContact(c.id);discardMediaUploadDraft(c.id);renderMediaUploadDraft();chatCache.delete(c.id);chatFetches.delete(c.id);if(active===c.id){clearInlineRecordedPlayers();active=null;messages=[];clearChatSearch();$('composer').hidden=true;updateChatCallActions(null);$('chat-search-toggle').hidden=true;$('e2ee-toggle').hidden=true;$('chat-menu').hidden=true;$('peer-name').textContent=uiText('Переписка');$('app').classList.remove('chat-open');} closeModal();await refresh();renderMessages(true);},'danger'));}
 const CALL_DIAGNOSTICS=Object.freeze({
@@ -2079,7 +2089,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.113';
+const CLIENT_VERSION='1.9.115';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -2912,8 +2922,8 @@ try{if(localStorage.getItem('svyaz-record-mode')==='video')recordingMode='video'
 function recordIcon(mode){if(typeof createUiGlyph==='function'){const glyph=createUiGlyph('record.'+mode,19);if(glyph)return typeof profileRecessIcon==='function'?profileRecessIcon(null,glyph):glyph;}const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg');for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:19,height:19,fill:'none',stroke:'currentColor','stroke-width':1.9,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))s.setAttribute(k,String(v));const add=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));s.append(el);};if(mode==='video'){add('rect',{x:3,y:6,width:13,height:12,rx:2});add('path',{d:'m16 10 5-3v10l-5-3'});}else if(mode==='trash'){add('path',{d:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5'});}else if(mode==='pause'){add('path',{d:'M9 5v14m6-14v14','stroke-width':3});}else if(mode==='send'){add('path',{d:'M12 20V4m-7 7 7-7 7 7'});}else if(mode==='stop'){add('rect',{x:6,y:6,width:12,height:12,rx:3,fill:'currentColor',stroke:'none'});}else if(mode==='play'){add('path',{d:'m9 5 11 7-11 7Z',fill:'currentColor',stroke:'none'});}else{add('rect',{x:9,y:2,width:6,height:12,rx:3});add('path',{d:'M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8'});}return typeof profileRecessIcon==='function'?profileRecessIcon(null,s):s;}
 function paintRecordMode(){
  const b=$('voice-record'),mode=$('record-mode'),voice=recordingMode==='audio';
- b.replaceChildren(recordIcon(recordingMode));b.title=voice?uiText('Записать голосовое сообщение'):uiText('Записать видеокружок');b.setAttribute('aria-label',b.title);
- mode.replaceChildren(recordIcon(voice?'video':'audio'));mode.title=voice?uiText('Переключить на видеокружок'):uiText('Переключить на голосовое');mode.setAttribute('aria-label',mode.title);
+ b.replaceChildren(recordIcon(recordingMode));b.dataset.recordGlyph=recordingMode;b.title=voice?uiText('Записать голосовое сообщение'):uiText('Записать видеокружок');b.setAttribute('aria-label',b.title);
+ mode.replaceChildren(recordIcon(voice?'video':'audio'));mode.dataset.recordGlyph=voice?'video':'audio';mode.title=voice?uiText('Переключить на видеокружок'):uiText('Переключить на голосовое');mode.setAttribute('aria-label',mode.title);
 }
 function toggleRecordMode(){if(inlineRecord||recordUpload)return;recordingMode=recordingMode==='audio'?'video':'audio';try{localStorage.setItem('svyaz-record-mode',recordingMode);}catch{}paintRecordMode();}
 function liveRecord(s){return inlineRecord===s&&!s.cancelled&&key===s.key&&active===s.contact&&recordOwnerEpoch===s.epoch;}

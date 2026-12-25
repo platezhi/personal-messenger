@@ -23,8 +23,8 @@ test('three real bottom-nav SVGs have distinct local inner-shade filters confine
 test('glyph graphite contrast, no outer shadow, dark/high-contrast native shape fallback and geometry unaffected',()=>{
  assert.match(capsule,/\.bottom-nav-button svg\{width:23px;height:23px\}/);
  assert.match(capsule,/\.bottom-nav-button svg\{stroke-width:2.4;color:#545b65\}/);
- assert.match(capsule,/#nav-contacts svg circle\{fill:currentColor\}/);
- assert.match(capsule,/#nav-calls svg path\{fill:currentColor;stroke-width:1.35\}/);
+ assert.match(capsule,/#nav-contacts svg circle\{fill:none\}/);
+ assert.match(capsule,/#nav-calls svg path\{fill:none;stroke-width:1.8\}/);
  assert.doesNotMatch(capsule,/drop-shadow\(/);
  assert.match(capsule,/:root\[data-theme="dark"\] \.bottom-nav-button svg\{color:#dce2e9\}/);
  assert.match(capsule,/@media\(forced-colors:active\)[\s\S]*?\.bottom-nav-button svg>g\[filter\]\{filter:none\}/);
