@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.73-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.75-i18n1';
 /* composer-clay-preload */
 (function preloadComposerClay(){
  const root=typeof document!=='undefined'?document.documentElement:null;
@@ -746,8 +746,15 @@ function profileRecessIcon(name){
     make('feFlood',{'flood-color':color,'flood-opacity':opacity,result:key+'Color'}),
     make('feComposite',{in:key+'Color',in2:key+'Mask',operator:'in',result:'inner'+key}));
  };
- inner('Shade',.75,.9,.55,'#15191f',.88);inner('Light',-.55,-.65,.5,'#e4e9f0',.30);
- const merge=make('feMerge');for(const inName of ['SourceGraphic','innerShade','innerLight'])merge.append(make('feMergeNode',{in:inName}));filter.append(merge);defs.append(filter);
+ // The lower/right porcelain lip is lit outside the cavity; the cavity's
+ // own upper/left wall is dark. No cast shadow outside the symbol.
+ filter.append(make('feOffset',{in:'SourceAlpha',dx:.7,dy:.85,result:'lipOffset'}),
+   make('feGaussianBlur',{in:'lipOffset',stdDeviation:.23,result:'lipBlur'}),
+   make('feComposite',{in:'lipBlur',in2:'SourceAlpha',operator:'out',result:'lipMask'}),
+   make('feFlood',{class:'profile-recess-lip','flood-color':'#ffffff','flood-opacity':.8,result:'lipColor'}),
+   make('feComposite',{in:'lipColor',in2:'lipMask',operator:'in',result:'porcelainLip'}));
+ inner('Shade',1.05,1.15,.42,'#090d13',.97);inner('Light',-.45,-.6,.42,'#bcc6d2',.37);
+ const merge=make('feMerge');for(const inName of ['porcelainLip','SourceGraphic','innerShade','innerLight'])merge.append(make('feMergeNode',{in:inName}));filter.append(merge);defs.append(filter);
  const glyph=make('g',{filter:'url(#'+fid+')'});glyph.append(...svg.children);svg.append(defs,glyph);return svg;
 }
 function showContactProfile(c){
@@ -1753,7 +1760,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openNewCompose;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.73';
+const CLIENT_VERSION='1.9.75';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}

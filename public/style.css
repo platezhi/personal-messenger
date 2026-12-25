@@ -541,8 +541,8 @@ dialog::backdrop{background:#0005}
 #modal.detail-sheet .contact-profile-hero{padding:5px 0 10px;gap:7px}
 #modal.detail-sheet .contact-profile-avatar{width:104px;height:104px;flex-basis:104px;margin:0 auto 4px}
 #modal.detail-sheet .contact-profile-hero h2{font-size:25px;letter-spacing:-.45px}
-/* One porcelain action capsule, three actual separate native buttons.
-   Existing outline glyphs are recessed by their local SVG inner masks. */
+/* One porcelain action capsule with engraved, noninteractive separators.
+   Existing outline glyphs have dark cavity walls and a light porcelain lip. */
 #modal.detail-sheet .contact-profile-actions{
  gap:2px;padding:4px 6px;border:0;border-radius:999px;
  background:linear-gradient(150deg,#fff 0%,#f6f7f9 48%,#e8eaee 100%);
@@ -551,23 +551,30 @@ dialog::backdrop{background:#0005}
 #modal.detail-sheet .contact-profile-actions:has(>.profile-action:only-child){grid-template-columns:minmax(0,1fr)}
 #modal.detail-sheet .contact-profile-actions>.profile-action{
  padding:10px 4px;background:transparent;border:0;border-radius:999px;gap:5px;color:#353b43;
- min-width:44px;min-height:68px;font-weight:600;box-shadow:none
+ min-width:44px;min-height:68px;font-weight:600;box-shadow:none;position:relative
+}
+#modal.detail-sheet .contact-profile-actions>.profile-action+.profile-action::before{
+ content:"";position:absolute;inset-block:13px;inset-inline-start:-2px;width:2px;pointer-events:none;border-radius:2px;
+ background:linear-gradient(90deg,#8a94a052,#9fa7b434 55%,#ffffffd9 70%);box-shadow:inset 1px 0 1px #78839030,1px 0 1px #fff9
 }
 #modal.detail-sheet .contact-profile-actions>.profile-action .profile-action-icon{width:30px;height:30px;border:0;border-radius:0;background:transparent}
-#modal.detail-sheet .contact-profile-actions>.profile-action .profile-action-icon svg{color:#545b65;stroke-width:2.35;fill:none}
+#modal.detail-sheet .contact-profile-actions>.profile-action .profile-action-icon svg{color:#56606c;stroke-width:2.85;fill:none}
 #modal.detail-sheet .contact-profile-actions>.profile-action:hover .profile-action-icon,
 #modal.detail-sheet .contact-profile-actions>.profile-action:active .profile-action-icon{background:transparent}
 #modal.detail-sheet .contact-profile-actions>.profile-action:disabled{opacity:.55;cursor:default}
 #modal.detail-sheet .contact-profile-actions>.profile-action:focus-visible{outline:2px solid var(--link);outline-offset:-3px}
 :root[data-theme="dark"] #modal.detail-sheet .contact-profile-actions{background:linear-gradient(150deg,#37393e 0%,#2b2d32 48%,#222429 100%);box-shadow:inset 0 1px 2px #ffffff19,0 4px 10px #0006}
 :root[data-theme="dark"] #modal.detail-sheet .contact-profile-actions>.profile-action{color:#e3e6eb}
-:root[data-theme="dark"] #modal.detail-sheet .contact-profile-actions>.profile-action .profile-action-icon svg{color:#dce2e9}
+:root[data-theme="dark"] #modal.detail-sheet .contact-profile-actions>.profile-action .profile-action-icon svg{color:#bfc9d4}
+:root[data-theme="dark"] #modal.detail-sheet .profile-action-icon .profile-recess-lip{flood-opacity:.23}
+:root[data-theme="dark"] #modal.detail-sheet .contact-profile-actions>.profile-action+.profile-action::before{background:linear-gradient(90deg,#0009,#0e111588 55%,#a8b5c32a 70%);box-shadow:inset 1px 0 1px #0005,1px 0 1px #ffffff14}
 @media(max-width:350px){#modal.detail-sheet .contact-profile-actions{padding-inline:4px;gap:1px}#modal.detail-sheet .contact-profile-actions>.profile-action{padding-inline:3px}}
 @media(forced-colors:active){
  #modal.detail-sheet .contact-profile-actions,:root[data-theme="dark"] #modal.detail-sheet .contact-profile-actions{background:Canvas;box-shadow:none}
  #modal.detail-sheet .contact-profile-actions>.profile-action,:root[data-theme="dark"] #modal.detail-sheet .contact-profile-actions>.profile-action{color:ButtonText}
  #modal.detail-sheet .contact-profile-actions>.profile-action .profile-action-icon svg,:root[data-theme="dark"] #modal.detail-sheet .contact-profile-actions>.profile-action .profile-action-icon svg{color:inherit}
  #modal.detail-sheet .contact-profile-actions .profile-action-icon svg>g[filter]{filter:none}
+ #modal.detail-sheet .contact-profile-actions>.profile-action+.profile-action::before,:root[data-theme="dark"] #modal.detail-sheet .contact-profile-actions>.profile-action+.profile-action::before{background:ButtonText;box-shadow:none;width:1px}
 }
 #modal.detail-sheet .contact-profile-info,#modal.detail-sheet .contact-profile-more,#modal.detail-sheet .profile-storage-action{border:0;border-radius:19px;background:var(--panel);padding:0 15px}
 #modal.detail-sheet .contact-profile-row{padding:14px 0;border-color:var(--sheet-rule)}
