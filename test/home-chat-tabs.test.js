@@ -11,7 +11,8 @@ function element(tag,text='',cl=''){
 }
 const find=(e,p)=>p(e)?e:e.children.map(x=>find(x,p)).find(Boolean);
 const dots=e=>e.children[0].children;
-const dotCount=e=>find(e,x=>x.className==='home-unread-count')?.textContent;
+const dotCount=e=>{const filters=dots(e);for(const [i,button] of filters.entries()){assert.equal(button.textContent,'');assert.equal(button.children.length,1);assert.equal(button.children[0].className,'home-unread-sphere '+(i?'red':'green'));assert.equal(button.children[0].attrs['aria-hidden'],'true');assert.doesNotMatch(button.title||'',/\d/);}return filters[1].attrs['aria-label'].match(/^(?:Unread: |Непрочитанных: )(\d+)/)?.[1];};
+const rowCount=(container,name)=>{const row=container.children.find(r=>find(r,e=>e.tag==='strong'&&e.textContent===name));return row&&find(row,e=>e.className==='unread-badge')?.textContent;};
 const sourceSelect=e=>find(e,x=>x.tag==='select');
 const sourceOptions=e=>sourceSelect(e).children.map(x=>x.textContent);
 function selectSource(e,value){const select=sourceSelect(e);select.value=value;select.onchange();}
@@ -100,10 +101,10 @@ test('All mixes actual AI and human conversations in one sorted, searchable list
 
 test('real unread dots retain per-folder selection, mix AI and personal counts, and never fabricate old-schema counts',async()=>{
  const f=fixture('en'),{es}=f;f.ui.bar();f.ui.render();f.setAi([{provider:'gpt',source:'ai',configured:true,updated:4,unread:3},{provider:'grok',source:'ai',configured:true,updated:1,unread:0}],true);await f.ui.ai();
- assert.equal(dotCount(es['home-chat-filters']),'5');assert.deepEqual(dots(es['home-chat-filters']).map(x=>x.attrs['aria-pressed']),['true','false']);
+ assert.equal(dotCount(es['home-chat-filters']),'5');assert.equal(rowCount(es.contacts,'GPT'),'3');assert.equal(rowCount(es.contacts,'Unread fixture'),'2');assert.equal(rowCount(es.contacts,'Read fixture'),undefined);assert.deepEqual(dots(es['home-chat-filters']).map(x=>x.attrs['aria-pressed']),['true','false']);
  await f.click(es['home-chat-filters'],'Unread');assert.deepEqual(f.rows(),['GPT','Unread fixture']);
  f.ui.groups({unreadSupported:true,hosted:[{id:ids.g,title:'Unread group',unread:4},{id:ids.source,title:'Read group',unread:0}],memberships:[]});
- await f.click(es['home-chat-tabs'],'Groups');assert.equal(dotCount(es['home-chat-filters']),'4');await f.click(es['home-chat-filters'],'Unread');assert.deepEqual(f.rows(),['Unread group']);
+ await f.click(es['home-chat-tabs'],'Groups');assert.equal(dotCount(es['home-chat-filters']),'4');assert.equal(rowCount(es.contacts,'Unread group'),'4');assert.equal(rowCount(es.contacts,'Read group'),undefined);await f.click(es['home-chat-filters'],'Unread');assert.deepEqual(f.rows(),['Unread group']);
  await f.click(es['home-chat-tabs'],'AI');assert.equal(dotCount(es['home-chat-filters']),'3');await f.click(es['home-chat-filters'],'Unread');assert.deepEqual(f.rows(),['GPT']);
  await f.click(es['home-chat-tabs'],'Chats');assert.equal(dots(es['home-chat-filters'])[1].attrs['aria-pressed'],'true');assert.deepEqual(f.rows(),['GPT','Unread fixture']);
  f.contacts[0].unread=0;f.ui.render();assert.equal(dotCount(es['home-chat-filters']),'3');assert.deepEqual(f.rows(),['GPT']);
@@ -120,3 +121,5 @@ test('old group catalog serial cannot overwrite newer read acknowledgement count
  const data={unreadSupported:true,hosted:[{id:ids.g,title:'Group',unread:4}],memberships:[]};f.ui.groups(data);await f.click(es['home-chat-tabs'],'Groups');
  const serial=f.ui.groupSeq();assert.equal(dotCount(es['home-chat-filters']),'4');f.ui.readGroup(ids.g,1);assert.equal(dotCount(es['home-chat-filters']),'1');assert.equal(f.ui.groups(data,serial),false);assert.equal(dotCount(es['home-chat-filters']),'1');
 });
+
+test('dot filters are symmetrical fixed-size touch targets without numeric visual styles',()=>{assert.match(css,/\.home-unread-filter\{[^}]*flex:0 0 44px;width:44px;min-width:44px;height:44px;padding:0/);assert.match(css,/\.home-unread-sphere\{width:12px;height:12px/);assert.doesNotMatch(css,/\.home-unread-count/);assert.match(css,/\.home-unread-filter\[aria-pressed=\"true\"\] \.home-unread-sphere/);});

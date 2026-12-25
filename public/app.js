@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.79-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.81-i18n1';
 /* composer-clay-preload */
 (function preloadComposerClay(){
  const root=typeof document!=='undefined'?document.documentElement:null;
@@ -1334,9 +1334,8 @@ function aiDialogFilterBar(){
   const dots=node('div',undefined,'home-unread-dots');
   for(const [value,label] of [['all','Все'],['unread','Непрочитанные']]){
    const unread=value==='unread',source=aiDialogFilter,partial=source==='personal'&&aiDialogEntry&&!homeAiUnreadSupported,button=btn('',()=>{if(source!==aiDialogFilter||unread&&!homeUnreadKnown(source))return;homeSetUnreadFilter(source,value);contactRenderSig='';aiDialogFilterBar();renderContacts();$('contacts').scrollTop=0;},'home-unread-filter');
-   button.dataset.filter=value;button.setAttribute('aria-pressed',String(value===homeUnreadFilter()));button.setAttribute('aria-label',unread?(unreadKnown?homeUnreadLabel(unreadCount)+(partial?' · '+uiText('Только личные сообщения; ИИ пока недоступен'):''):uiText('Непрочитанные пока недоступны')):uiText(label));button.title=unread?button.getAttribute?.('aria-label')||(unreadKnown?homeUnreadLabel(unreadCount)+(partial?' · '+uiText('Только личные сообщения; ИИ пока недоступен'):''):uiText('Непрочитанные пока недоступны')):uiText(label);
+   button.dataset.filter=value;button.setAttribute('aria-pressed',String(value===homeUnreadFilter()));button.setAttribute('aria-label',unread?(unreadKnown?homeUnreadLabel(unreadCount)+(partial?' · '+uiText('Только личные сообщения; ИИ пока недоступен'):''):uiText('Непрочитанные пока недоступны')):uiText(label));button.title=unread&&!unreadKnown?uiText('Непрочитанные пока недоступны'):uiText(label);
    const sphere=node('span',undefined,'home-unread-sphere '+(unread?'red':'green'));sphere.setAttribute('aria-hidden','true');button.append(sphere);
-   if(unread&&unreadKnown){const count=node('span',String(unreadCount),'home-unread-count');count.setAttribute('aria-hidden','true');button.append(count);}
    if(unread&&!unreadKnown)button.disabled=true;
    dots.append(button);
   }
@@ -1830,7 +1829,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openNewCompose;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.79';
+const CLIENT_VERSION='1.9.81';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}

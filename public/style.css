@@ -959,18 +959,16 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 .home-chat-filters{margin-top:6px;gap:6px;height:44px;min-height:44px;max-height:44px;flex:0 0 44px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .home-chat-filters::-webkit-scrollbar{display:none}
 .home-unread-dots{display:flex;align-items:center;gap:0;flex:none}
-.home-unread-filter{display:flex;align-items:center;justify-content:center;gap:4px;flex:none;min-width:44px;height:44px;padding:0 7px;border:0;background:transparent;color:var(--muted);border-radius:0}
+.home-unread-filter{display:flex;align-items:center;justify-content:center;gap:0;flex:0 0 44px;width:44px;min-width:44px;height:44px;padding:0;border:0;background:transparent;color:var(--muted);border-radius:0}
 .home-unread-sphere{width:12px;height:12px;flex:0 0 12px;border-radius:50%;box-shadow:0 1px 2px #23303c28;opacity:.76}
 .home-unread-sphere.green{background:radial-gradient(circle at 29% 24%,#77d69c,#269b5e 62%,#197341)}
 .home-unread-sphere.red{background:radial-gradient(circle at 29% 24%,#fa908f,#da454d 60%,#ab2c35)}
 .home-unread-filter[aria-pressed="true"] .home-unread-sphere{opacity:1;transform:scale(1.15)}
 .home-unread-filter:disabled .home-unread-sphere{opacity:.35}
-.home-unread-count{color:#bb303b;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums}
-:root[data-theme="dark"] .home-unread-count{color:#ff9ba0}
 :root[data-theme="dark"] .home-unread-sphere{box-shadow:0 1px 3px #0005}
 .home-unread-filter:focus-visible,.home-source-filter:focus-visible{outline:2px solid var(--link);outline-offset:-3px}
 .home-source-filter{flex:0 1 auto;min-width:0;max-width:calc(100% - 108px);height:44px;padding:6px 10px;background:transparent;color:var(--text);border:0;border-radius:0;font-size:12px}
-@media(forced-colors:active){.home-unread-sphere{background:ButtonText!important;box-shadow:none}.home-unread-sphere.red{background:Canvas!important;border:2px solid ButtonText}.home-unread-filter[aria-pressed="true"] .home-unread-sphere{outline:1px solid ButtonText;outline-offset:2px}.home-unread-count{color:ButtonText}}
+@media(forced-colors:active){.home-unread-sphere{background:ButtonText!important;box-shadow:none}.home-unread-sphere.red{background:Canvas!important;border:2px solid ButtonText}.home-unread-filter[aria-pressed="true"] .home-unread-sphere{outline:1px solid ButtonText;outline-offset:2px}}
 
 #sidebar.home-nonpersonal #unread-total{display:none!important}
 @media(max-width:350px){.home-tab-toolbar,.home-chat-filters{margin-inline:12px}.home-chat-tab{padding-inline:5px;font-size:12px}}
