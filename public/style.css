@@ -431,7 +431,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-53;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-55;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 .bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid var(--nav-edge);border-radius:999px;background:var(--nav-glass);box-shadow:var(--nav-shadow);-webkit-backdrop-filter:blur(20px) saturate(155%);backdrop-filter:blur(20px) saturate(155%)}
@@ -990,3 +990,31 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 #modal.detail-sheet.group-picker-screen .new-compose-choice input[type="checkbox"]{width:22px;height:22px;min-width:22px;margin:0 1px;border-color:var(--muted)}
 #modal.detail-sheet.group-picker-screen .new-compose-choice input[type="checkbox"]:checked{background:var(--link);border-color:var(--link)}
 #modal.detail-sheet.group-picker-screen .new-compose-choice input[type="checkbox"]:checked::after{border-color:white}
+
+/* Group dialog shares personal/AI chat proportions; settings are a separate profile. */
+#modal.group-chat-modal[open]{width:min(580px,calc(100% - 24px));height:min(760px,92dvh);max-height:92dvh;overflow:hidden}
+#modal.group-chat-modal .modal-head{grid-template-columns:36px minmax(0,1fr);gap:8px}
+#modal.group-chat-modal #modal-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#modal.group-chat-modal #group-chat-heading{min-width:0;grid-column:2;grid-row:1}
+#modal.group-chat-modal #close{grid-column:1;grid-row:1}
+#modal.group-chat-modal #modal-body{display:flex;flex:1;min-height:0;overflow:hidden;padding:0;gap:0;background:var(--bg)}
+.group-chat-screen{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;width:100%;overflow:hidden}
+#modal .group-chat-profile{display:flex;align-items:center;gap:9px;padding:0;min-height:44px;width:100%;min-width:0;background:transparent;color:var(--text);border:0;text-align:left}
+.group-chat-profile .avatar{width:38px;height:38px;flex:0 0 38px}
+.group-chat-description{display:grid;gap:3px;min-width:0;flex:1}
+.group-chat-description strong,.group-chat-description small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.group-chat-description strong{font-size:16px}.group-chat-description small{font-size:11px;font-weight:400}
+.group-chat-more{font-size:24px;padding:0 7px;color:var(--muted)}
+.group-chat-history{flex:1;overflow-y:auto;min-height:0;overscroll-behavior:contain;padding:14px max(13px,5%)}
+.group-chat-pages,.group-chat-events{display:flex;flex-direction:column;gap:8px}
+.group-message-row{display:flex;justify-content:flex-start}.group-message-row.out{justify-content:flex-end}
+.group-message-bubble{max-width:min(84%,620px);min-width:0;background:var(--incoming);border-radius:20px 20px 20px 7px;padding:10px 14px;color:var(--text)}
+.group-message-row.out .group-message-bubble{background:var(--outgoing);border-radius:20px 20px 7px 20px}
+.group-message-author{display:block;font-size:12px;font-weight:650;color:var(--link);margin-bottom:3px;overflow-wrap:anywhere}
+.group-message-text{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text);font-size:16px;line-height:1.45}
+.group-message-time{display:block;text-align:right;font-size:11px;color:var(--muted);margin-top:4px}
+.group-chat-pending{display:block;padding:5px 13px;font-size:12px;color:var(--muted)}
+.group-chat-compose{display:flex;gap:8px;align-items:flex-end;padding:9px 12px max(12px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--panel)}
+#modal.detail-sheet .group-chat-field{flex:1;width:auto;min-width:0;min-height:46px;max-height:120px;border-radius:26px;border:1px solid var(--input-line);background:var(--input);padding:12px 13px;font:inherit;overflow:auto;resize:none}
+#modal .group-chat-send{flex:0 0 42px;width:42px;height:42px;min-height:42px;border-radius:50%;padding:0;font-size:25px;color:var(--dark);background:var(--accent);border:0}
+@media(max-width:680px){#modal.group-chat-modal[open]{position:fixed;inset:var(--app-vtop,0px) 0 auto;margin:0;width:100%;max-width:none;height:var(--app-vh,100dvh);max-height:none;border:0;border-radius:0;box-shadow:none}#modal.group-chat-modal .modal-head{min-height:calc(var(--svyaz-head-row) + var(--svyaz-head-top) + var(--svyaz-head-bottom));padding-top:var(--svyaz-head-top);padding-bottom:var(--svyaz-head-bottom);padding-inline:12px}}

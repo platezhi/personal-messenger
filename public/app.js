@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.53-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.55-i18n1';
 let uiLanguage=initialLanguage(localStorage);
 const uiText=source=>translateUi(uiLanguage,source);
 const uiLocale=()=>localeCode(uiLanguage);
@@ -296,10 +296,16 @@ function syncGroupPickerHeader(children){
  count.textContent=enabled?picked.textContent:'';next.textContent=enabled?action.textContent:'';
  next.disabled=!enabled||action.disabled;next.onclick=enabled?()=>action.onclick():null;
 }
+function syncGroupChatHeader(children){
+ const slot=$('group-chat-heading');if(!slot)return;
+ const screen=children.find(child=>child.className==='group-chat-screen');
+ slot.replaceChildren();slot.hidden=!screen;$('modal').classList.toggle('group-chat-modal',!!screen);
+ if(screen?.groupHeader)slot.append(screen.groupHeader);
+}
 function renderModalScreen(title,children,scroll=0){
  const dialog=$('modal'),body=$('modal-body'),attachment=title===uiText('Отправить вложение');dialog.classList.add('detail-sheet');dialog.classList.toggle('settings-screen',title===uiText('Настройки'));dialog.classList.toggle('attachment-sheet',attachment);dialog.classList.toggle('photo-gallery',title===uiText('Фото'));dialog.classList.toggle('gallery-chrome-hidden',false);dialog.classList.toggle('compact-sheet',attachment||title.endsWith('?'));
  $('modal-title').textContent=title;const close=$('close');close.setAttribute('aria-label',attachment?uiText('Закрыть и сохранить черновик'):title.endsWith('?')?uiText('Отмена'):uiText('Назад'));close.querySelector('path')?.setAttribute('d',attachment?'M6 6l12 12M18 6 6 18':'m15 18-6-6 6-6');
- body.replaceChildren(...children);syncGroupPickerHeader(children);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;body.scrollTop=scroll;
+ body.replaceChildren(...children);syncGroupPickerHeader(children);syncGroupChatHeader(children);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;body.scrollTop=scroll;
 }
 function modal(title,...children){
  const dialog=$('modal'),body=$('modal-body'),previous=$('modal-title').textContent;
@@ -321,10 +327,10 @@ function modal(title,...children){
 function closeModal(){
  if($('modal-title').textContent===uiText('Ключ источника'))scrubReceiverSecretNodes([...$('modal-body').childNodes]);
  if(typeof refreshHomeGroups==='function'&&homeSection==='chats'&&aiDialogFilter==='groups')void refreshHomeGroups();
- clearModalHistory();cleanupMediaModal();const dialog=$('modal');if(dialog.open)dialog.close();$('modal-body').replaceChildren();
+ clearModalHistory();cleanupMediaModal();const dialog=$('modal');if(dialog.open)dialog.close();$('modal-body').replaceChildren();syncGroupChatHeader([]);if(typeof groupsMvpBackGroup!=='undefined')groupsMvpBackGroup=null;
 }
 function modalBack(){
- if(typeof groupsMvpOpen==='function'&&groupsMvpOpen()){groupsMvpScreen++;clearTimeout(groupsMvpTimer);}
+ if(typeof groupsMvpOpen==='function'&&groupsMvpOpen()){groupsMvpScreen++;clearTimeout(groupsMvpTimer);if(groupsMvpBackGroup&&$('modal-title').textContent!==uiText('Группы · чат')){const g=groupsMvpBackGroup;groupsMvpBackGroup=null;void groupsMvpView(g).catch(e=>toast(e.message));return;}}
  const dialog=$('modal');if(!dialog.open)return;if([uiText('Отправить вложение'),uiText('Фото'),uiText('Ключ источника')].includes($('modal-title').textContent)){closeModal();return;}
  const previous=modalHistory.pop();if(!previous){closeModal();return;}
  const previousReceiver=previous.children.find(child=>child.dataset?.receiverView);
@@ -1661,7 +1667,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openNewCompose;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.53';
+const CLIENT_VERSION='1.9.55';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -1906,6 +1912,7 @@ function showSettings(){
   settingsGroup(settingsRow(uiText('Мой профиль'),'profile','coral',showProfile)),
   settingsGroup(
    settingsRow(uiText('Мои ИИ'),'ai','purple',showAgentList),
+   ...(typeof groupsMvpEntry!=='undefined'&&groupsMvpEntry?[settingsRow(uiText('Вступить по приглашению'),'link','green',()=>groupsMvpJoin())]:[]),
    ...(typeof receiverAvailable!=='undefined'&&receiverAvailable?[settingsRow(uiText('API-приёмник'),'link','blue',showReceiverFeed)]:[]),
    settingsRow(uiText('Моя личная ссылка'),'link','green',()=>modal(uiText('Личная ссылка'),node('p',uiText('Никому не передавай эту ссылку. В ней есть ключ доступа к твоей истории.')),...linkBox(location.origin+'/#key='+encodeURIComponent(key)))),
    settingsRow(uiText('На главный экран'),'install','orange',()=>modal(uiText('Установить на телефон'),node('p',uiText('iPhone: открой страницу в Safari → Поделиться → На экран «Домой». Android: открой в Chrome → меню → Добавить на главный экран.'))))
@@ -2893,15 +2900,15 @@ const loginInviteButton=btn(uiText('У меня есть приглашение'
 // Optional group chat interface. No control is shown unless the owner's server explicitly
 // enables the group routes and the authenticated listing works; personal chats are separate.
 const groupsMvpWarning='Без сквозного шифрования: сервер создателя видит открытые тексты. Удаление участника не удаляет его прошлые копии.';
-let groupsMvpEpoch=0,groupsMvpScreen=0,groupsMvpKey='',groupsMvpEntry=false,groupsMvpRows=[],groupsMvpDraft=null,groupsMvpInvite=null,groupsMvpTimer=0,groupsMvpBusy=0;
+let groupsMvpEpoch=0,groupsMvpScreen=0,groupsMvpKey='',groupsMvpEntry=false,groupsMvpRows=[],groupsMvpDraft=null,groupsMvpInvite=null,groupsMvpTimer=0,groupsMvpBusy=0,groupsMvpBackGroup=null;
 const groupsMvpCurrent=(epoch,screen)=>epoch===groupsMvpEpoch&&!!key&&key===groupsMvpKey&&me&&screen===groupsMvpScreen;
-function resetGroupsMvp(){if(groupsMvpOpen()||['Написать сообщение','Выбор участников','Группа','Новая группа','Приглашения в группу'].some(t=>$('modal-title').textContent===uiText(t)))closeModal();groupsComposeDraft=null;clearTimeout(groupsMvpTimer);groupsMvpTimer=0;groupsMvpBusy=0;groupsMvpEpoch++;groupsMvpScreen++;groupsMvpKey=key;groupsMvpEntry=false;groupsMvpRows=[];groupsMvpDraft=null;}
+function resetGroupsMvp(){if(groupsMvpOpen()||['Написать сообщение','Выбор участников','Группа','Новая группа','Приглашения в группу'].some(t=>$('modal-title').textContent===uiText(t)))closeModal();groupsComposeDraft=null;groupsComposeOutstanding.clear();groupsMvpBackGroup=null;clearTimeout(groupsMvpTimer);groupsMvpTimer=0;groupsMvpBusy=0;groupsMvpEpoch++;groupsMvpScreen++;groupsMvpKey=key;groupsMvpEntry=false;groupsMvpRows=[];groupsMvpDraft=null;}
 function groupsMvpDialog(title,...children){clearTimeout(groupsMvpTimer);groupsMvpTimer=0;clearModalHistory();cleanupMediaModal();renderModalScreen(title,children);}
 function groupStatusLabel(status){
  const labels={active:'Активно',joining:'Вступление',leaving:'Выход',rejected:'Отклонено',revoked:'Отозвано',unsupported:'Не поддерживается',queued:'В очереди',failed:'Ошибка',sent:'Отправлено',invited:'Приглашён',archived:'Архив',expired:'Истекло',host:'На твоём сервере',left:'Участник вышел',refused:'Отказано','refused-locally':'Отказано локально','local-unconfirmed':'Локально не подтверждено','rejoin-waiting':'Ожидается повторное вступление',ready:'Готово',synced:'Синхронизировано',waiting:'Ожидает'};
  return uiText(Object.hasOwn(labels,status)?labels[status]:'Неизвестный статус');
 }
-function groupsMvpOpen(){return $('modal').open&&$('modal-title').textContent.startsWith(uiText('Группы'));}
+function groupsMvpOpen(){return $('modal').open&&($('modal-title').textContent.startsWith(uiText('Группы'))||!!groupsMvpBackGroup&&$('modal-title').textContent===uiText('Приглашения в группу'));}
 async function groupsMvpCall(op,body,epoch,screen){
  if(!groupsMvpCurrent(epoch,screen))throw Error(uiText('Сеанс изменился'));
  groupsMvpBusy++;
@@ -2941,7 +2948,7 @@ function appendHomeGroupCards(list,groups,q){
   b.append(avatar,desc);row.append(b);list.append(row);
  }
  if(!groups.length)list.append(node('p',uiText(q?'Группы не найдены':'Пока нет групп'),'pending'));
- if(!q)list.append(btn(uiText('Управление группами'),groupsMvpList,'home-empty-action'));
+
 }
 async function refreshHomeGroups(){
  if(!groupsMvpEntry||homeSection!=='chats'||aiDialogFilter!=='groups'||groupsMvpBusy)return;
@@ -2956,6 +2963,7 @@ async function probeGroupsMvp(){
  }catch{if(groupsMvpInvite&&groupsMvpCurrent(epoch,screen)){groupsMvpInvite=null;toast(uiText('Групповые чаты пока недоступны на твоём сервере.'));}}
 }
 async function groupsMvpList(){
+ groupsMvpBackGroup=null;
  const epoch=groupsMvpEpoch,screen=++groupsMvpScreen,data=await groupsMvpCall('list',{},epoch,screen);
  updateHomeGroups(data);const rows=[...data.hosted,...data.memberships];
  const list=rows.length?rows.map(g=>btn(g.title+(g.archived?uiText(' · архив'):g.status&&g.status!=='active'?' · '+groupStatusLabel(g.status):''),()=>groupsMvpView(g.id),'secondary')):[node('small',uiText('Пока нет групп'))];
@@ -2969,6 +2977,7 @@ function groupsMvpCreate(){
   btn(uiText('Список групп'),groupsMvpList));
 }
 function groupsMvpJoin(invite=null){
+ groupsMvpBackGroup=null;
  const epoch=groupsMvpEpoch,screen=++groupsMvpScreen,field=node('textarea'),consent=groupsMvpConsent(uiText('Согласен вступить в группу без сквозного шифрования.')),rejoin=groupsMvpConsent(uiText('При повторе согласен заменить точно отклонённую попытку; при новом участии старая история меняется только после успеха.'));
  field.setAttribute('aria-label',uiText('Вставить ссылку-приглашение'));field.placeholder=uiText('Ссылка-приглашение в группу');field.maxLength=3000;
  function readInvite(){
@@ -2981,47 +2990,81 @@ function groupsMvpJoin(invite=null){
  }
  groupsMvpDialog(uiText('Группы · приглашение'),node('p',uiText(groupsMvpWarning)),invite?node('h3',invite.title):field,consent.box,rejoin.box,btn(uiText('Вступить'),()=>decide(true),'primary'),btn(uiText('Отказаться'),()=>decide(false),'danger'),btn(uiText('Список групп'),groupsMvpList));
 }
-async function groupsMvpView(group,after=null){
- const epoch=groupsMvpEpoch,screen=++groupsMvpScreen;
- const request=arg=>groupsMvpCall('state',{group,after:arg},epoch,screen);
- const latest=after===null;
- async function readPage(start){let page=await request(start??0),offset=start??0;if(start===null&&page.more){offset=Math.max(page.clearSeq,page.cursor-20);page=await request(offset);}return {page,offset};}
- let snapshot=await readPage(after),data=snapshot.page;
+function groupChatAvatar(state){
+ const avatar=node('span',state.title.slice(0,1).toUpperCase(),'avatar');
+ if(typeof state.avatar==='string'&&state.avatar.length<=11500&&/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(state.avatar)){const image=node('img',undefined,'avatar-photo');image.src=state.avatar;image.alt='';avatar.replaceChildren(image);}
+ return avatar;
+}
+async function groupsMvpProfile(group){
+ const epoch=groupsMvpEpoch,screen=++groupsMvpScreen,data=await groupsMvpCall('state',{group,after:0},epoch,screen);
  const state=data.group,admin=data.members.some(m=>m.id===data.member&&m.role==='admin'),joined=data.hosted||data.status==='active',canSend=joined&&!state.archived;
- const children=[node('p',uiText(groupsMvpWarning)),node('h3',state.title),node('small',(data.hosted?uiText('На твоём сервере'):uiText('На сервере создателя'))+(state.archived?uiText(' · архив'):!joined?' · '+groupStatusLabel(data.status):''))];
- if(state.avatar&&/^data:image\/(png|jpeg);base64,/.test(state.avatar)){const avatar=node('img');avatar.src=state.avatar;avatar.alt=uiText('Аватар группы');avatar.width=64;avatar.height=64;children.push(avatar);}
+ const children=[groupChatAvatar(state),node('h3',state.title),node('small',(data.hosted?uiText('На твоём сервере'):uiText('На сервере создателя'))+(state.archived?uiText(' · архив'):!joined?' · '+groupStatusLabel(data.status):'')),node('p',uiText(groupsMvpWarning))];
  const members=node('details');members.append(node('summary',uiText('Участники · ')+data.members.length),...data.members.map(m=>node('p',m.name+(m.role==='admin'?uiText(' · администратор'):''))));children.push(members);
- const eventBox=node('div'),paging=node('div'),pendingStatus=node('small');
- function paintPage(page,start){
-  eventBox.replaceChildren();paging.replaceChildren();
-  for(const e of page.events){const author=page.members.find(m=>m.id===e.actor)?.name||uiText('Участник');if(e.kind==='message')eventBox.append(sheetCard(node('small',author),node('p',e.body.text)));}
-  if(!eventBox.childNodes.length)eventBox.append(node('small',uiText('Сообщений на этой странице нет')));
-  const first=page.events[0]?.seq??page.cursor+1,last=page.events.at(-1)?.seq??start;
-  if(first>page.clearSeq+1&&start>page.clearSeq)paging.append(btn(uiText('Предыдущие'),()=>groupsMvpView(group,Math.max(page.clearSeq,start-20))));
-  if(page.more)paging.append(btn(uiText('Следующие'),()=>groupsMvpView(group,last)),btn(uiText('Последние'),()=>groupsMvpView(group)));
-  pendingStatus.textContent=page.pending?.length?uiText('Очередь: ')+page.pending.map(e=>e.kind==='message'?(e.status==='failed'?uiText('Ошибка отправки'):uiText('Ожидает доставки')):groupStatusLabel(e.status)).join(' · '):'';
- }
- paintPage(data,snapshot.offset);children.push(eventBox,paging,pendingStatus);
  const refresh=async()=>{if(!data.hosted)await groupsMvpCall('sync',{group},epoch,screen);if(groupsMvpOpen())await groupsMvpView(group);};
  children.push(btn(uiText('Обновить сообщения'),refresh));
  async function event(kind,body={},target=null,clientId=id()){const result=await groupsMvpCall('event',{group,clientId,kind,body,target},epoch,screen);toast(uiText('Статус: ')+(result.status?groupStatusLabel(result.status):uiText('сохранено')));return result;}
- let message=null;if(canSend){message=node('textarea');message.setAttribute('aria-label',uiText('Сообщение в группу'));message.placeholder=uiText('Сообщение…');message.maxLength=2000;message.value=groupsMvpDraft?.group===group?groupsMvpDraft.text:'';
-  message.oninput=()=>{if(!message.value.trim())groupsMvpDraft=null;else if(!groupsMvpDraft||groupsMvpDraft.group!==group||groupsMvpDraft.text!==message.value)groupsMvpDraft={group,text:message.value,id:id()};};
-  children.push(message,btn(uiText('Отправить'),async()=>{const text=message.value;if(!text.trim())return;if(!groupsMvpDraft||groupsMvpDraft.group!==group||groupsMvpDraft.text!==text)groupsMvpDraft={group,text,id:id()};await event('message',{text},null,groupsMvpDraft.id);groupsMvpDraft=null;if(groupsMvpOpen())await groupsMvpView(group);},'primary'));}
+ const unfinished=groupsComposeOutstanding.get(group);
+ if(data.hosted&&admin&&canSend&&unfinished&&groupsComposeCurrent(unfinished))children.push(btn(uiText('Повторить незавершённое'),()=>groupsComposeIssueFromProfile(unfinished)));
  if(admin&&canSend){
   if(data.hosted){children.push(btn(uiText('Пригласить участника'),()=>groupsMvpInviteScreen(group)));if(data.invitations?.length)children.push(btn(uiText('Приглашения · ')+data.invitations.length,()=>groupsMvpPendingInvites(group)));}
   children.push(btn(uiText('Название и аватар'),()=>groupsMvpEdit(group,state)));
   const target=node('select');target.setAttribute('aria-label',uiText('Участник для управления'));const empty=node('option',uiText('Выбери участника'));empty.value='';target.append(empty,...data.members.filter(m=>m.id!==data.member).map(m=>{const o=node('option',m.name);o.value=m.id;return o;}));
   children.push(target,btn(uiText('Передать роль администратора'),async()=>{if(!target.value||!confirm(uiText('Передать роль администратора этому участнику?')))return;await event('transfer',{},target.value);if(groupsMvpOpen())await groupsMvpView(group);}),btn(uiText('Удалить участника'),async()=>{if(!target.value||!confirm(uiText('Отозвать доступ? Уже полученные копии останутся.')))return;await event('kick',{},target.value);if(groupsMvpOpen())await groupsMvpView(group);},'danger'));
  }
- if(!data.hosted&&!admin&&joined)children.push(btn(uiText('Выйти из группы'),async()=>{if(!confirm(uiText('Выйти из группы?')))return;await event('leave');if(groupsMvpOpen())await groupsMvpList();},'danger'));
+ if(!data.hosted&&!admin&&joined)children.push(btn(uiText('Выйти из группы'),async()=>{if(!confirm(uiText('Выйти из группы?')))return;await event('leave');if(groupsMvpOpen()){groupsMvpBackGroup=null;await groupsMvpList();}},'danger'));
  if(data.hosted&&!state.archived)children.push(btn(uiText('Архивировать'),async()=>{if(!confirm(uiText('Архивировать эту группу?')))return;await event('archive');if(groupsMvpOpen())await groupsMvpView(group);},'danger'));
  if(data.rejoinExpired)children.push(btn(uiText('Восстановить истёкшую попытку'),async()=>{if(!confirm(uiText('Проверить прежнее вступление? При подтверждённом новом участии старая локальная история будет заменена, как уже согласовано; иначе она сохранится.')))return;const answer=await groupsMvpCall('recover-rejoin',{group,confirm:true},epoch,screen);toast(answer.warning||'Участие восстановлено');if(groupsMvpOpen())await groupsMvpView(group);}));
  if(data.status==='unsupported')children.push(btn(uiText('Повторить после обновления хоста'),async()=>{await groupsMvpCall('resume',{group,confirm:true},epoch,screen);if(groupsMvpOpen())await groupsMvpView(group);}));
- children.push(btn(uiText('Очистить у себя'),async()=>{if(!confirm(uiText('Очистить только своё представление? Другие копии останутся.')))return;await groupsMvpCall('clear',{group,confirm:true},epoch,screen);if(groupsMvpOpen())await groupsMvpView(group);},'danger'),btn(uiText('Список групп'),groupsMvpList));
- groupsMvpDialog(uiText('Группы · чат'),...children);
- // Group state is deliberately independent of the personal /api/sync invalidation token.
- // A visible group polls at a bounded cadence; remote work uses server-side lease/backoff.
+ children.push(btn(uiText('Очистить у себя'),async()=>{if(!confirm(uiText('Очистить только своё представление? Другие копии останутся.')))return;await groupsMvpCall('clear',{group,confirm:true},epoch,screen);if(groupsMvpOpen())await groupsMvpView(group);},'danger'),btn(uiText('Открыть чат'),()=>groupsMvpView(group)));
+
+ groupsMvpBackGroup=group;groupsMvpDialog(uiText('Группы · профиль'),...children);
+}
+async function groupsMvpView(group,after=null){
+ const epoch=groupsMvpEpoch,screen=++groupsMvpScreen;
+ const request=arg=>groupsMvpCall('state',{group,after:arg},epoch,screen);
+ const latest=after===null;
+ async function readPage(start){let page=await request(start??0),offset=start??0;if(start===null&&page.more){offset=Math.max(page.clearSeq,page.cursor-20);page=await request(offset);}return {page,offset};}
+ let snapshot=await readPage(after),data=snapshot.page;
+ const state=data.group,joined=data.hosted||data.status==='active',canSend=joined&&!state.archived;
+ groupsMvpBackGroup=null;
+ const body=node('section',undefined,'group-chat-screen'),header=btn('',()=>groupsMvpProfile(group),'group-chat-profile');
+ header.setAttribute('aria-label',uiText('Настройки группы'));const description=node('span',undefined,'group-chat-description');
+ description.append(node('strong',state.title),node('small',uiText('Участники · ')+data.members.length+' · '+uiText('Без сквозного шифрования')));header.append(groupChatAvatar(state),description,node('span','⋯','group-chat-more'));body.groupHeader=header;
+ const eventBox=node('div',undefined,'group-chat-history'),paging=node('div',undefined,'group-chat-pages'),events=node('div',undefined,'group-chat-events'),pendingStatus=node('small',undefined,'group-chat-pending');
+ eventBox.setAttribute('role','log');eventBox.append(paging,events);pendingStatus.setAttribute('role','status');
+ function paintPage(page,start){
+  const near=eventBox.scrollHeight-eventBox.scrollTop-eventBox.clientHeight<120;
+  paging.replaceChildren();events.replaceChildren();let day='';
+  for(const e of page.events){
+   if(e.kind!=='message')continue;
+   const outgoing=e.actor===page.member,author=page.members.find(m=>m.id===e.actor)?.name||uiText('Участник'),stamp=new Date(e.created);
+   const label=stamp.toLocaleDateString(uiLocale(),{day:'numeric',month:'long',year:'numeric'});if(label!==day){day=label;events.append(node('div',day,'day'));}
+   const row=node('div',undefined,'group-message-row '+(outgoing?'out':'in')),bubble=node('div',undefined,'group-message-bubble');
+   if(!outgoing)bubble.append(node('small',author,'group-message-author'));
+   bubble.append(node('p',e.body.text,'group-message-text'),node('small',stamp.toLocaleTimeString(uiLocale(),{hour:'2-digit',minute:'2-digit'}),'group-message-time'));row.append(bubble);events.append(row);
+  }
+  if(!events.childNodes.length)events.append(node('small',uiText('Сообщений на этой странице нет'),'pending'));
+  const first=page.events[0]?.seq??page.cursor+1,last=page.events.at(-1)?.seq??start,step=20;
+  if(first>page.clearSeq+1&&start>page.clearSeq)paging.append(btn(uiText('Предыдущие'),()=>groupsMvpView(group,Math.max(page.clearSeq,start-step)),'older'));
+  if(page.more)paging.append(btn(uiText('Следующие'),()=>groupsMvpView(group,last),'older'),btn(uiText('Последние'),()=>groupsMvpView(group),'older'));
+  pendingStatus.textContent=page.pending?.length?uiText('Очередь: ')+page.pending.map(e=>e.kind==='message'?(e.status==='failed'?uiText('Ошибка отправки'):uiText('Ожидает доставки')):groupStatusLabel(e.status)).join(' · '):'';
+  pendingStatus.hidden=!pendingStatus.textContent;
+  if(near)eventBox.scrollTop=eventBox.scrollHeight;
+ }
+ paintPage(data,snapshot.offset);body.append(header,eventBox,pendingStatus);
+ if(!canSend)body.append(node('small',state.archived?uiText('Архив · только для чтения'):groupStatusLabel(data.status),'group-chat-pending'));
+ let message=null;
+ if(canSend){
+  message=node('textarea',undefined,'group-chat-field');message.rows=1;message.setAttribute('aria-label',uiText('Сообщение в группу'));message.placeholder=uiText('Сообщение…');message.maxLength=2000;message.value=groupsMvpDraft?.group===group?groupsMvpDraft.text:'';
+  const compose=node('form',undefined,'group-chat-compose');
+  const send=btn(uiText('Отправить'),async()=>{const text=message.value;if(!text.trim())return;if(!groupsMvpDraft||groupsMvpDraft.group!==group||groupsMvpDraft.text!==text)groupsMvpDraft={group,text,id:id()};const sent=groupsMvpDraft;await groupsMvpCall('event',{group,clientId:sent.id,kind:'message',body:{text},target:null},epoch,screen);if(groupsMvpDraft===sent)groupsMvpDraft=null;if(groupsMvpOpen())await groupsMvpView(group);},'group-chat-send');
+  send.setAttribute('aria-label',uiText('Отправить'));send.textContent='↑';send.title=uiText('Отправить');compose.onsubmit=e=>{e.preventDefault();if(!send.disabled)void send.onclick();};
+  const resize=()=>{if(message.style){message.style.height='auto';message.style.height=Math.min(120,Math.max(46,message.scrollHeight||46))+'px';}};
+  message.oninput=()=>{if(!message.value.trim())groupsMvpDraft=null;else if(!groupsMvpDraft||groupsMvpDraft.group!==group||groupsMvpDraft.text!==message.value)groupsMvpDraft={group,text:message.value,id:id()};resize();};
+  compose.append(message,send);body.append(compose);
+ }
+ groupsMvpDialog(uiText('Группы · чат'),body);
+ if(latest)eventBox.scrollTop=eventBox.scrollHeight;
  const metadata=d=>JSON.stringify([d.group,d.status,d.role,d.members,d.member,d.invitations,d.rejoinExpired]);
  function schedule(){if(groupsMvpCurrent(epoch,screen)&&groupsMvpOpen())groupsMvpTimer=setTimeout(poll,10000);}
  async function poll(){
@@ -3068,12 +3111,12 @@ async function groupsMvpPendingInvites(group){
 }
 
 // New-message picker uses only connected human contacts. No automatic sends.
-let groupsComposeDraft=null;
+let groupsComposeDraft=null;const groupsComposeOutstanding=new Map();
 function groupsComposeContacts(){
  const linked=contacts.filter(c=>c.peer&&!c.archived&&workerOrigin(c.peer)===c.peer&&c.peer!==location.origin);
  return uniqueContactCards(linked,'',()=>true).sort((a,b)=>(a.name||'').localeCompare(b.name||'',uiLocale())||a.id.localeCompare(b.id));
 }
-function groupsComposeCurrent(d){return groupsComposeDraft===d&&d.epoch===groupsMvpEpoch&&key===d.session&&!!key&&!!me&&groupsMvpEntry;}
+function groupsComposeCurrent(d){return (groupsComposeDraft===d||groupsComposeOutstanding.get(d.group)===d)&&d.epoch===groupsMvpEpoch&&key===d.session&&!!key&&!!me&&groupsMvpEntry;}
 function groupsComposeAvatar(c){const a=node('span',undefined,'avatar');paintAvatar(a,(c.name||'?').slice(0,1).toUpperCase(),c.id,c.profile_version,!!c.avatar_present);return a;}
 function groupsComposeSearch(list,draw){
  const field=node('input');field.type='search';field.placeholder=uiText('Поиск контактов');field.setAttribute('aria-label',field.placeholder);field.maxLength=120;
@@ -3141,14 +3184,21 @@ function groupsComposeResult(d){
   if(!d.group)children.push(node('p',uiText('Создание не подтверждено. Повтори ту же операцию.')));
   for(const c of d.selected.values()){
    const items=[node('strong',c.name||uiText('Контакт'))],link=d.links.get(c.id);
-   if(link)items.push(...linkBox(link));else items.push(node('small',uiText('Ссылка ещё не подтверждена')));
+   if(link)items.push(node('small',uiText('Ссылка в настройках группы')));else items.push(node('small',uiText('Ссылка ещё не подтверждена')));
    children.push(sheetCard(...items));
   }
   if(!d.group||d.links.size!==d.selected.size)children.push(btn(uiText('Повторить незавершённое'),()=>groupsComposeIssue(d),'primary'));
-  if(d.group)children.push(btn(uiText('Открыть чат'),()=>{groupsComposeDraft=null;return groupsMvpView(d.group);},'primary'));
+  if(d.group)children.push(btn(uiText('Открыть чат'),()=>groupsComposeOpenChat(d),'primary'));
  }
  clearModalHistory();cleanupMediaModal();renderModalScreen(uiText('Приглашения в группу'),children);
 }
+async function groupsComposeOpenChat(d){
+ if(!groupsComposeCurrent(d)||!d.group)throw Error(uiText('Сеанс изменился'));
+ if(d.links.size<d.selected.size)groupsComposeOutstanding.set(d.group,d);else groupsComposeOutstanding.delete(d.group);
+ if(groupsComposeDraft===d)groupsComposeDraft=null;
+ await groupsMvpView(d.group);
+}
+async function groupsComposeIssueFromProfile(d){groupsComposeResult(d);return groupsComposeIssue(d);}
 function groupsComposeVisible(d){return groupsComposeCurrent(d)&&$('modal').open&&$('modal-title').textContent===uiText('Приглашения в группу');}
 async function groupsComposeIssue(d){
  if(!groupsComposeVisible(d)||d.busy)return;
@@ -3168,11 +3218,11 @@ async function groupsComposeIssue(d){
     const result=await groupsMvpCall('invite',{group:d.group,contact:c.id,requestId:c.requestId},epoch,screen);
     const invite=groupsMvpInviteShape(result.invite,c.peer,location.origin);
     if(!invite||invite.contact!==c.id||invite.group!==d.group)throw Error(uiText('Некорректное приглашение или адрес получателя'));
-    d.links.set(c.id,invite.recipient+'/#groupJoin='+encodeURIComponent(JSON.stringify(invite)));
+    d.links.set(c.id,true);
    }catch{/* retry only after explicit action, with the same request ID */}
   }
  }catch{/* creation remains ambiguous until the same request ID succeeds */}
- finally{d.busy=false;if(groupsComposeVisible(d))groupsComposeResult(d);}
+ finally{d.busy=false;if(groupsComposeVisible(d)){if(d.group)await groupsComposeOpenChat(d);else groupsComposeResult(d);}else if(groupsComposeCurrent(d)&&d.group){if(d.links.size<d.selected.size)groupsComposeOutstanding.set(d.group,d);else groupsComposeOutstanding.delete(d.group);if(groupsComposeDraft===d)groupsComposeDraft=null;}}
 }
 
 function readGroupsMvpFragment(fragment){

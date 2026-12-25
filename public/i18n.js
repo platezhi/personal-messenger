@@ -1,5 +1,8 @@
 // Interface strings only. Do not pass message bodies, contact names, or identifiers here.
 const english=Object.freeze({
+ "Ссылка в настройках группы": "Link in group settings",
+ "Группы · профиль": "Group profile",
+ "Настройки группы": "Group settings",
  "Приглашения в группу": "Group invitations",
  "Повторить незавершённое": "Retry unfinished steps",
  "Ссылка ещё не подтверждена": "Link not yet confirmed",
