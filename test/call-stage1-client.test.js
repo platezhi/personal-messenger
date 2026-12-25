@@ -122,7 +122,7 @@ test('1.9.8 production lifecycle preserves recording/gallery cleanup when calls 
  const login=app.slice(app.indexOf('async function login(value)'),app.indexOf("$('login-form')"));
  assert.match(login,/catch\(e\)\{if\(loginSession!==syncSession\|\|key!==value\)return;resetSyncSession\(\);resetCalls\(\);resetRecordingOwnerSession\(\);closeMediaViewIfOpen\(\);clearMediaUploadDrafts\(\)/);
  const refresh=app.slice(app.indexOf('async function refresh(force=true){'),app.indexOf('async function pasteInvitation'));
- assert.match(refresh,/contacts=d.contacts;\s*if\(currentCall&&!contacts.some.*endCall\(currentCall,false\);\s*for\(const cid of recordDrafts.keys/);
+ assert.match(refresh,/contacts=d.contacts;ordinaryPruneDrafts\(\);\s*if\(currentCall&&!contacts.some.*endCall\(currentCall,false\);\s*for\(const cid of recordDrafts.keys/);
  assert.match(app,/resetCalls\(\);resetRecordingOwnerSession\(\);cleanupMediaModal\(\)/);
 });
 

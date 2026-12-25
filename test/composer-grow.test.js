@@ -56,9 +56,9 @@ test('real markup and style keep independent recording/attachment controls; all 
  assert.match(app,/const adjustViewport=\(\)=>\{syncViewport\(\);queueComposerResize\(\);\}/);assert.match(app,/addEventListener\('orientationchange',adjustViewport/);
  assert.match(app,/window.visualViewport\?\.addEventListener\('resize',adjustViewport/);
  assert.match(app,/if\(open\)\$\('app'\)\.classList\.add\('chat-open'\);resizeComposerInput\(\)/);
- assert.match(app,/const messageId=id\(\);setComposerText\(''\)/);assert.match(app,/catch\(e\)\{setComposerText\(text\)/);
+ assert.match(app,/ordinarySending=operation;busy=true;setComposerText\(''\)/);assert.match(app,/ordinaryRestoreFailed\(operation,ambiguous\)/);
  assert.match(app,/if\(active===contact&&\$\('message'\)\.value\.trim\(\)===text\)setComposerText\(''\)/);
- assert.equal((app.match(/\$\('message'\)\.value=/g)||[]).length,1);
+ assert.equal((app.match(/\$\('message'\)\.value=(?!=)/g)||[]).length,1);
 });
 
 test('composer focus keeps one neutral border on touch and preserves keyboard focus affordances',()=>{

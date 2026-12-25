@@ -61,7 +61,7 @@ function client(){
  let key='owner',me='me',active='a',mediaChosenContact=null,inlineRecord=null,contacts=[{id:'a',peer:'p',history_revision:0}],refreshing=false,messages=[],more=false,lastSignature='',currentCall=null;
  const chatCache=new Map(),chatFetches=new Map(),avatarCache=new Map(),recordDrafts=new Map(),mediaUploadDrafts=new Map();
  const removeRecordContact=noop,discardMediaUploadDraft=noop,clearChatCache=()=>discard(),clearInlineRecordedPlayers=noop,closeMediaViewIfOpen=noop,renderMessages=noop,cancelInlineRecording=noop,clearChatSearch=noop,endCall=noop,renderMediaUploadDraft=noop,renderRecordDraft=noop,refreshStorage=noop,markRead=noop,status=noop,updateUnread=noop,setMyProfile=noop,renderContacts=noop,setPeerProfile=noop,updateE2eeHeader=noop,updateChatCallActions=noop,select=noop,chatTag=c=>c.history_revision,loadMessages=async()=>{loaded();return true;};
- `+app.slice(from,to)+`
+ `+app.slice(app.indexOf('// Ordinary text drafts'),app.indexOf('// End ordinary draft helpers.'))+`\nconst setComposerText=noop;\n`+app.slice(from,to)+`
  return {refresh,resetSyncSession,validSync,syncRollback,pollDelay,invalidateSyncMutation,setActive:v=>active=v,setKey:v=>{key=v;syncTransition=false;},getToken:()=>syncToken,getContacts:()=>contacts,mutate:()=>invalidateSyncMutation('remove')};`;
  const c=new Function('api','$','document','Date','setTimeout','clearTimeout','noop','discard','loaded',code)(api,element,mockDoc,fakeDate,(fn,delay)=>{timerDelay=delay;return 1;},noop,noop,()=>discard++,()=>load++);
  return {...c,get,setRev:v=>rev=v,setNow:v=>now=v,advance:v=>now+=v,setHidden:v=>hidden=v,setUnsupported:v=>unsupported=v,setOffline:v=>offline=v,stateHook:v=>stateHook=v,afterHook:v=>afterHook=v};

@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
-const code=app.slice(app.indexOf('// Standard Unicode emoji stay plain text'),app.indexOf('// Inline @GPT:'))+app.slice(app.indexOf("$('composer').onsubmit=async e=>"),app.indexOf("$('messages').addEventListener('scroll'"));
+const code=app.slice(app.indexOf('// Ordinary text drafts'),app.indexOf('// End ordinary draft helpers.'))+'\n'+app.slice(app.indexOf('// Standard Unicode emoji stay plain text'),app.indexOf('// Inline @GPT:'))+app.slice(app.indexOf("$('composer').onsubmit=async e=>"),app.indexOf("$('messages').addEventListener('scroll'"));
 const emoji='👩🏽‍💻 🧑🏻‍🚀 🏳️‍🌈 ❤️ 🇷🇺 😄 👨‍👩‍👦';
 const image=(type='image/png',name='pic.png')=>new File([new Uint8Array([1,2,3,4])],name,{type});
 function harness(language="ru"){
@@ -12,8 +12,9 @@ function harness(language="ru"){
  const field={value:'Мой черновик',listeners:new Map(),addEventListener(t,fn){this.listeners.set(t,fn);},focus(){focused++;}};
  const composer={hidden:false,requestSubmit(){}};
  const $=id=>({message:field,composer})[id];
- const view=new Function('uiText','$','key','active','contacts','inlineRecord','recordUpload','photoSourceMax','showMediaPreview','toast','busy','gptMention','sendInlineGpt','id','setComposerText','prepareE2eeText','api','refresh','scrollLatest','composerComposing',code+'\nreturn {setKey:v=>key=v,setActive:v=>active=v,setRecording:v=>inlineRecord=v,setRecordUpload:v=>recordUpload=v};')(
-  x=>translateUi(language,x),$,key,active,contacts,inlineRecord,recordUpload,20*1024*1024,async(...args)=>{pasted.push(args);},t=>toasts.push(t),false,/@gpt/,async(...args)=>{gpt.push(args);},()=> 'id',v=>{field.value=v;resized.push(v);},async(c,id,t)=>t,async(path,b)=>{sent.push([path,b]);return {delivered:true};},async()=>{},()=>{},false);
+ const view=new Function('uiText','$','key','active','contacts','inlineRecord','recordUpload','photoSourceMax','showMediaPreview','toast','busy','gptMention','sendInlineGpt','id','setComposerText','prepareE2eeText','api','refresh','scrollLatest','composerComposing','currentChatTag',code+'\nordinarySelect(contacts[0]);$(\'message\').value=\'Мой черновик\';return {setKey:v=>key=v,setActive:v=>active=v,setRecording:v=>inlineRecord=v,setRecordUpload:v=>recordUpload=v};')(
+  x=>translateUi(language,x),$,key,active,contacts,inlineRecord,recordUpload,20*1024*1024,async(...args)=>{pasted.push(args);},t=>toasts.push(t),false,/@gpt/,async(...args)=>{gpt.push(args);},()=> 'id',v=>{field.value=v;resized.push(v);},async(c,id,t)=>t,async(path,b)=>{sent.push([path,b]);return {delivered:true};},async()=>{},()=>{},false,c=>contacts.find(x=>x.id===c)?.peer);
+ resized.length=0;
  function paste({text='',files=[],items=[],types=[],html=''}={}){
   const event={clipboardData:{files,items,types,getData:t=>t==='text/plain'?text:t==='text/html'?html:''},defaultPrevented:false,preventDefault(){this.defaultPrevented=true;}};
   field.listeners.get('paste')(event);return event.defaultPrevented;

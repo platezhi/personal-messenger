@@ -1304,6 +1304,8 @@ const english=Object.freeze({
  "Нужен API-ключ": "API key required",
  "Обновить историю": "Refresh history",
  "Ответ не получен. Запрос мог быть оплачен.": "No reply received. API usage may have been charged.",
+ "Отправка не подтверждена. Проверь переписку перед повтором.": "Sending was not confirmed. Check the chat before retrying.",
+ "Контакт или ключи изменились.": "The contact or keys changed.",
  "Ответ пока не подтверждён. Повтор автоматически не выполняется.": "The reply is not yet confirmed. No automatic retry.",
  "Сообщение для ": "Message for ",
  "Только твой диалог, без передачи контактам. Текст хранится на твоём сервере без сквозного шифрования; выбранный ИИ получит вопрос и недавнюю историю только этого диалога.": "This chat is yours only, not shared with contacts. Text is stored on your server without end-to-end encryption; the chosen AI receives your question and recent history of this chat only.",
