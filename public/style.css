@@ -482,7 +482,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-115;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-117;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -1263,6 +1263,23 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
  #app>#modal.desktop-chat-docked .group-chat-compose,#app>#modal.desktop-chat-docked .ai-chat-footer{padding-inline:max(18px,5%)}
 }
 
+
+/* Owner-only channel feed, no fabricated messages or extra global navigation. */
+.channel-create-screen{display:grid;gap:12px;min-width:0}
+.channel-create-screen textarea{min-height:76px;max-height:140px}
+#modal.detail-sheet:has(.channel-chat-screen)[open]{width:min(580px,calc(100% - 24px));height:min(760px,92dvh);max-height:92dvh;overflow:hidden}
+#modal.detail-sheet:has(.channel-chat-screen) #modal-body{display:flex;flex:1;min-height:0;padding:0;overflow:hidden;background:var(--bg)}
+.channel-chat-screen{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;width:100%;overflow:hidden}
+.channel-feed-heading{display:grid;gap:4px;padding:12px 15px;background:var(--panel);overflow-wrap:anywhere}
+.channel-feed-notice{padding:6px 15px}
+.channel-feed-history{flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:10px;padding:14px max(14px,5%);overscroll-behavior:contain}
+.channel-feed-post{background:var(--panel);border-radius:16px;padding:12px;overflow-wrap:anywhere}
+.channel-feed-post p{white-space:pre-wrap;color:var(--text)}
+.channel-feed-post small{display:block;text-align:right;margin-top:6px}
+.channel-feed-compose{display:flex;gap:8px;padding:10px max(14px,5%) max(12px,env(safe-area-inset-bottom,0px));align-items:flex-end;background:var(--panel)}
+.channel-feed-compose textarea{flex:1;min-width:0;max-height:120px;font-size:16px}
+.channel-feed-compose button{flex:none;max-width:44%;min-height:44px;padding:8px;white-space:normal}
+@media(max-width:680px){#modal.detail-sheet:has(.channel-chat-screen)[open]{position:fixed;inset:var(--app-vtop,0px) 0 auto;margin:0;width:100%;height:var(--app-vh,100dvh);max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}}
 /* Approved clay accents: existing controls only, no dimensions or layout changes. */
 :is(#notification-button,#update-button,#settings,#new-compose,#back),
 #modal.detail-sheet:is(.settings-screen,.attachment-sheet,.photo-gallery,.group-chat-modal,:has(.ai-chat-screen)) #close,

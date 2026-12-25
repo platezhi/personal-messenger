@@ -672,6 +672,100 @@ async function aiDialogOwner(r,env,url){
  return err('Неизвестный запрос',404);
 }
 
+// Owner-private channel implementation is bundled in worker.js so the existing
+// repository update and legacy offline Workerd module lists need no new import.
+const channelsOwner=(()=>{
+// Personal, owner-local channel storage. Called only after the Worker's owner
+// Bearer check. This module has no provider, scheduling, federation or fetch path.
+const channelsEnabled=env=>env.SVYAZ_AI_CHANNELS==='1';
+const ID=/^[a-f0-9]{32}$/;
+const providers=new Set(['gpt','grok','claude','gemini','deepseek']);
+const limits={channels:30,channelPosts:200,posts:1000,title:60,topic:500,text:4000,page:40,request:18000};
+const id=x=>typeof x==='string'&&ID.test(x);
+const exact=(value,keys)=>Object.keys(value).sort().join(',')===keys;
+const encoder=new TextEncoder();
+function safeText(value,max,oneLine=false){
+ if(typeof value!=='string')return null;
+ const text=value.trim(),bytes=encoder.encode(text);
+ if(!text||text!==new TextDecoder().decode(bytes)||text.length>max||bytes.byteLength>max*4||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(text)||(oneLine&&/[\r\n\t]/u.test(text))||text.includes('SVYAZ_E2EE1:'))return null;
+ return text;
+}
+const channelProjection='c.id,c.title,c.topic,c.provider,c.created,COALESCE(max(p.created),c.created) AS updated,count(p.id) AS posts';
+const postProjection="id,channel,text,created,'owner' AS source";
+return async function channelsOwner(r,env,url,{json,err,first,rows,run,payload}){
+ const unavailable=()=>err('Личные каналы пока недоступны',404);
+ if(!channelsEnabled(env))return unavailable();
+ const db=env.DB,path=url.pathname,method=r.method;
+ if(!((method==='GET'&&(path==='/api/channels/list'||path==='/api/channels/posts'))||(method==='POST'&&(path==='/api/channels/create'||path==='/api/channels/post'))))return err('Неизвестный запрос',404);
+ // Only the exact absent schema may be set up on explicit valid Create.
+ // Partial migration fails closed; never touch an existing object's structure.
+ const schemaState=async()=>{
+  const shape=await first(db,"SELECT count(*) AS objects,count(CASE WHEN type='table' AND name IN ('personal_channels','personal_channel_posts') THEN 1 END) AS tables,count(CASE WHEN type='index' AND name='personal_channel_posts_order' AND tbl_name='personal_channel_posts' THEN 1 END) AS indexes FROM sqlite_master WHERE name IN ('personal_channels','personal_channel_posts','personal_channel_posts_order')");
+  return shape?.objects===3&&shape?.tables===2&&shape?.indexes===1?'ready':shape?.objects===0?'absent':'partial';
+ };
+ const schema=await schemaState();
+ if(schema==='partial')return unavailable();
+ const list=()=>rows(db,'SELECT '+channelProjection+' FROM personal_channels c LEFT JOIN personal_channel_posts p ON p.channel=c.id GROUP BY c.id ORDER BY updated DESC,c.id DESC LIMIT '+limits.channels);
+ const channel=channelId=>first(db,'SELECT '+channelProjection+' FROM personal_channels c LEFT JOIN personal_channel_posts p ON p.channel=c.id WHERE c.id=? GROUP BY c.id',channelId);
+ const post=postId=>first(db,'SELECT '+postProjection+' FROM personal_channel_posts WHERE id=?',postId);
+ const query=url.searchParams;
+ if(method==='GET'&&path==='/api/channels/list'){
+  if([...query].length)return err('Неверный запрос');
+  if(schema==='absent')return json({version:1,channels:[],manualOnly:true,setupRequired:true});
+  return json({version:1,channels:await list(),manualOnly:true});
+ }
+ if(method==='GET'){
+  if(schema!=='ready')return unavailable();
+  if([...query.keys()].some(k=>k!=='channel'&&k!=='before')||query.getAll('channel').length!==1||query.getAll('before').length>1)return err('Неверный запрос');
+  const channelId=query.get('channel'),before=query.get('before');
+  if(!id(channelId)||(before!==null&&!id(before)))return err('Неверный канал или курсор');
+  const info=await channel(channelId);
+  if(!info)return err('Канал не найден',404);
+  let page;
+  if(before!==null){
+   const cursor=await first(db,'SELECT id,created FROM personal_channel_posts WHERE channel=? AND id=?',channelId,before);
+   if(!cursor)return err('Неверный курсор');
+   page=await rows(db,'SELECT '+postProjection+' FROM personal_channel_posts WHERE channel=? AND (created<? OR (created=? AND id<?)) ORDER BY created DESC,id DESC LIMIT '+(limits.page+1),channelId,cursor.created,cursor.created,cursor.id);
+  }else page=await rows(db,'SELECT '+postProjection+' FROM personal_channel_posts WHERE channel=? ORDER BY created DESC,id DESC LIMIT '+(limits.page+1),channelId);
+  const more=page.length>limits.page;page=page.slice(0,limits.page).reverse();
+  return json({channel:info,posts:page,more,nextBefore:more?page[0].id:null});
+ }
+ if([...query].length)return err('Неверный запрос');
+ const length=r.headers.get('content-length');
+ if(length!==null&&(!/^\d{1,12}$/.test(length)||Number(length)>limits.request))return err('Слишком большой запрос',413);
+ let b;try{b=await payload(r,limits.request);}catch(e){return e?.message==='Слишком большой запрос'?err('Слишком большой запрос',413):err('Неверный запрос');}
+ if(path==='/api/channels/create'){
+  if(!exact(b,'action,consent,id,provider,title,topic')||b.action!=='create-channel'||b.consent!==true||!id(b.id)||!providers.has(b.provider))return err('Неверное действие создания канала');
+  const title=safeText(b.title,limits.title,true),topic=safeText(b.topic,limits.topic);
+  if(!title||!topic)return err('Укажи название и тему канала');
+  if(schema==='absent'){
+   // Same fixed additive DDL as migration 0032. No interpolation or other tables.
+   const createSchema=["CREATE TABLE IF NOT EXISTS personal_channels(\n id TEXT PRIMARY KEY NOT NULL CHECK(length(id)=32 AND id NOT GLOB '*[^0-9a-f]*'),\n title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 60 AND length(CAST(title AS BLOB))<=240),\n topic TEXT NOT NULL CHECK(length(topic) BETWEEN 1 AND 500 AND length(CAST(topic AS BLOB))<=2000),\n provider TEXT NOT NULL CHECK(provider IN('gpt','grok','claude','gemini','deepseek')),\n created INTEGER NOT NULL CHECK(created>0)\n)","CREATE TABLE IF NOT EXISTS personal_channel_posts(\n id TEXT PRIMARY KEY NOT NULL CHECK(length(id)=32 AND id NOT GLOB '*[^0-9a-f]*'),\n channel TEXT NOT NULL REFERENCES personal_channels(id) ON DELETE CASCADE,\n text TEXT NOT NULL CHECK(length(text) BETWEEN 1 AND 4000 AND length(CAST(text AS BLOB))<=16000),\n created INTEGER NOT NULL CHECK(created>0)\n)","CREATE INDEX IF NOT EXISTS personal_channel_posts_order ON personal_channel_posts(channel,created,id)"];
+   try{await db.batch(createSchema.map(sql=>db.prepare(sql)));if(await schemaState()!=='ready')return unavailable();}
+   catch{return err('Не удалось подготовить личные каналы',503);}
+  }
+  // Single SQL statement: concurrent clients cannot race past the cap.
+  await run(db,'INSERT INTO personal_channels(id,title,topic,provider,created) SELECT ?,?,?,?,? WHERE (SELECT count(*) FROM personal_channels)<? ON CONFLICT(id) DO NOTHING',b.id,title,topic,b.provider,Date.now(),limits.channels);
+  const saved=await channel(b.id);
+  if(!saved)return err('Достигнут лимит личных каналов',409);
+  if(saved.title!==title||saved.topic!==topic||saved.provider!==b.provider)return err('Этот идентификатор уже используется',409);
+  return json({channel:saved});
+ }
+ if(schema!=='ready')return unavailable();
+ if(!exact(b,'channel,consent,id,text')||b.consent!==true||!id(b.id)||!id(b.channel))return err('Неверное действие публикации');
+ const text=safeText(b.text,limits.text);
+ if(!text)return err('Введите текст публикации до 4000 символов');
+ if(!await first(db,'SELECT id FROM personal_channels WHERE id=?',b.channel))return err('Канал не найден',404);
+ // Both counters tested within the serialized INSERT; never overwrite a post
+ // or expose another channel's content when a request id is reused.
+ await run(db,'INSERT INTO personal_channel_posts(id,channel,text,created) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM personal_channels WHERE id=?) AND (SELECT count(*) FROM personal_channel_posts WHERE channel=?)<? AND (SELECT count(*) FROM personal_channel_posts)<? ON CONFLICT(id) DO NOTHING',b.id,b.channel,text,Date.now(),b.channel,b.channel,limits.channelPosts,limits.posts);
+ const saved=await post(b.id);
+ if(!saved)return err('Достигнут лимит публикаций',409);
+ if(saved.channel!==b.channel||saved.text!==text)return err('Этот идентификатор уже используется',409);
+ return json({post:saved});
+}
+})();
+
 async function flushReadReceiptContact(db,origin,c){const now=Date.now();const claim=await run(db,'UPDATE contacts SET receipt_retry_after=? WHERE id=? AND receipt_retry_after<=? AND peer IS NOT NULL AND archived=0',now+30000,c.id,now);if(!(claim.meta?.changes??claim.changes))return;const pending=await rows(db,"SELECT id,read_at FROM messages WHERE contact=? AND direction='in' AND receipt_pending=1 AND read_at IS NOT NULL ORDER BY read_at,created LIMIT 100",c.id);if(!pending.length){await run(db,'UPDATE contacts SET receipt_retry_after=0 WHERE id=?',c.id);return;}try{await remote(c.peer,'/federation/read',c.secret,{id:c.id,from:origin,receipts:pending.map(m=>({id:m.id,at:m.read_at}))});for(let i=0;i<pending.length;i+=70){const ids=pending.slice(i,i+70).map(m=>m.id);await run(db,"UPDATE messages SET receipt_pending=0 WHERE contact=? AND direction='in' AND id IN ("+ids.map(()=>'?').join(',')+")",c.id,...ids);}await run(db,'UPDATE contacts SET receipt_retry_after=0 WHERE id=?',c.id);}catch(e){await run(db,'UPDATE contacts SET receipt_retry_after=? WHERE id=?',Date.now()+(e.message?.includes('(404)')?300000:30000),c.id);}}
 async function flushReadReceipts(db,origin,contact=null){const now=Date.now();const peers=contact?await rows(db,"SELECT id,peer,secret FROM contacts WHERE id=? AND peer IS NOT NULL AND archived=0 AND receipt_retry_after<=? AND EXISTS(SELECT 1 FROM messages m WHERE m.contact=contacts.id AND receipt_pending=1)",contact,now):await rows(db,"SELECT id,peer,secret FROM contacts WHERE peer IS NOT NULL AND archived=0 AND receipt_retry_after<=? AND EXISTS(SELECT 1 FROM messages m WHERE m.contact=contacts.id AND receipt_pending=1) ORDER BY receipt_retry_after,created LIMIT 5",now);await Promise.allSettled(peers.map(c=>flushReadReceiptContact(db,origin,c)));}
 async function receiveReadReceipts(db,c,peer,b){if(c.peer!==peer||!Array.isArray(b.receipts)||b.receipts.length<1||b.receipts.length>100||b.receipts.some(x=>!x||!validId(x.id)||!Number.isSafeInteger(x.at)||x.at<=0||x.at>Date.now()+300000))return err('Неверные подтверждения прочтения',403);const received=Date.now();for(let i=0;i<b.receipts.length;i+=30){const batch=b.receipts.slice(i,i+30),cases=batch.map(()=> 'WHEN ? THEN ?').join(' '),ids=batch.map(x=>x.id),values=batch.flatMap(x=>[x.id,Math.min(x.at,received)]);await run(db,"UPDATE messages SET peer_read_at=COALESCE(peer_read_at,max(created,CASE id "+cases+" END)),delivered=1 WHERE contact=? AND direction='out' AND id IN ("+ids.map(()=>'?').join(',')+")",...values,c.id,...ids);}return json({ok:true});}
@@ -1799,6 +1893,7 @@ export default {async scheduled(_event,env,ctx){if(receiverEnabled(env)&&Number.
  if(p.startsWith('/api/group-ai/'))return await groupAiOwner(r,env,url,{json,err,first,rows,run,payload,config:aiDialogConfig,validModel:(p,m)=>p==='gpt'?gptModels.has(m):otherProvider(p)&&otherAgentModels[p].includes(m),openKey:openGptKey,validKey:(p,s)=>p==='gpt'?validGptKey(s):validOtherAgentKey(p,s),redact:redactAgentText,call:callConfiguredAgent});
  if(p.startsWith('/api/groups/'))return await gmOwner(r,env,url);
  if(p.startsWith('/api/ai-dialogs/'))return await aiDialogOwner(r,env,url);
+ if(p.startsWith('/api/channels/'))return await channelsOwner(r,env,url,{json,err,first,rows,run,payload});
  if(r.method==='POST'&&p==='/api/media-part')return await mediaOwnerPart(r,env,url);
  if(r.method==='GET'&&p==='/api/media')return await mediaOwnerGet(db,url.searchParams.get('contact'),url.searchParams.get('id'));
  if(r.method==='GET'&&p==='/api/update'){const local=await env.ASSETS.fetch(new Request(url.origin+'/release.json'));const current=(await local.json()).version;try{const upstream=await fetch('https://raw.githubusercontent.com/platezhi/personal-messenger/main/public/release.json',{redirect:'error',signal:AbortSignal.timeout(7000)});if(!upstream.ok)throw Error('upstream');const body=await upstream.text();if(body.length>4096)throw Error('large');const latest=JSON.parse(body);if(typeof latest.version!=='string'||!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(latest.version)||!Array.isArray(latest.notes))throw Error('bad');return json({current,latest:latest.version,notes:latest.notes.filter(n=>typeof n==='string').slice(0,8).map(n=>n.slice(0,180))});}catch{return json({current,latest:null,notes:[]});}}
