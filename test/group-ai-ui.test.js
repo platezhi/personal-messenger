@@ -66,7 +66,7 @@ test('group switch and owner reset cannot expose an in-flight private answer to 
 });
 test('confirmed capabilities select separate AI and human in group creation; distinct consent, no AI expense',async()=>{
  const f=fixture();await f.init();f.ui.pick();await tick();const ai=f.get('input','GPT · ИИ'),person=f.get('input','Person');assert.ok(ai&&person);ai.checked=true;ai.onchange();person.checked=true;person.onchange();await f.click('Далее');
- f.get('input','Название группы').value='New';const checks=f.elements.modal.childNodes.filter(e=>e.tag==='label').map(e=>e.childNodes[0]);assert.equal(checks.length,2);checks[0].checked=true;
+ f.get('input','Название группы').value='New';assert.ok(find(f.elements.modal,e=>e.textContent.includes('Если ты единственный человек в группе и включён один ИИ')));const checks=f.elements.modal.childNodes.filter(e=>e.tag==='label').map(e=>e.childNodes[0]);assert.equal(checks.length,2);checks[0].checked=true;
  await assert.rejects(f.click('Создать группу и пригласить'),/предупреждение ИИ/);assert.equal(f.requests.filter(r=>r.path==='groups/create').length,0);checks[1].checked=true;
  await f.click('Создать группу и пригласить');assert.equal(f.requests.filter(r=>r.path==='groups/create').length,1);assert.equal(f.requests.filter(r=>r.path==='groups/invite').length,1);assert.equal(f.requests.find(r=>r.path==='groups/invite').body.contact,contact);
  const set=f.requests.find(r=>r.path==='group-ai/set');assert.equal(set.body.provider,'gpt');assert.equal(set.body.group,other);assert.equal(set.body.enabled,true);assert.equal(set.body.consent,true);assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,0);
@@ -102,7 +102,7 @@ test('fresh owner session with disabled group AI never sends a provider command 
 
 test('solo direct normal Send records question and publishes exactly one verified answer, no repeated button',async()=>{
  const f=fixture({humans:1});await f.init();await f.ui.view(gid);
- assert.equal(f.get('textarea').placeholder,'Сообщение для GPT');assert.equal(f.get('button','Спросить ИИ GPT').attrs['aria-pressed'],'true');
+ assert.equal(f.get('textarea').placeholder,'Сообщение для GPT');assert.equal(f.get('button','Спросить ИИ GPT'),undefined);assert.equal(f.get('small','GPT · API').hidden,false);assert.equal(find(f.elements.modal,e=>e.className==='group-ai-local').hidden,true);assert.equal(find(f.elements.modal,e=>e.className==='group-ai-direct-status').hidden,true);
  await f.send('Привет');const asks=f.requests.filter(r=>r.path==='group-ai/ask'),pub=f.requests.filter(r=>r.path==='group-ai/publish');
  assert.equal(asks.length,1);assert.equal(asks[0].body.text,'@gpt Привет');assert.equal(asks[0].body.solo,true);assert.equal(pub.length,1);assert.equal(pub[0].body.id,asks[0].body.id);assert.equal(pub[0].body.solo,true);assert.equal(pub[0].body.expectedSeq,2);
  assert.equal(f.events.get(gid).length,2);assert.equal(f.events.get(gid)[0].body.text,'Привет');assert.ok(f.get('p','Synthetic private answer'));assert.ok(f.get('small','GPT · ИИ от владельца'));assert.equal(f.get('button','Опубликовать в группе'),undefined);assert.equal(f.ui.turns().size,0);
@@ -158,4 +158,19 @@ test('solo direct capability defaults off independently: old explicit commands s
  const g=fixture({humans:1});await g.init();await g.ui.view(gid);g.local.dropAsk=true;await g.send('Recover but gate off');g.local.soloDirect=false;g.ui.reset();await g.ui.probe();await g.ui.view(gid);
  assert.equal(g.requests.filter(r=>r.path==='group-ai/ask').length,1);assert.equal(g.requests.filter(r=>r.path==='group-ai/publish').length,0);assert.equal(g.events.get(gid).length,1);assert.ok(g.get('button','Опубликовать в группе'));
  const h=fixture({humans:1});await h.init();await h.ui.view(gid);const field=h.get('textarea');field.value='Pinned before opt-out';field.oninput();h.local.soloDirect=false;await [...h.timers.values()].at(-1)();await h.click('Отправить');assert.equal(h.requests.filter(r=>r.path==='group-ai/ask').length,0);assert.equal(h.events.get(gid).length,0);assert.equal(h.get('textarea').value,'Pinned before opt-out');
+});
+
+
+test('minimal AI header labels paid recipient before Send, keeps mixed private and stale/error notices, and hides idle panel',async()=>{
+ const f=fixture({humans:2,secondAi:true});await f.init();await f.ui.view(gid);
+ const label=()=>find(f.elements.modal,e=>e.className==='group-ai-recipient'),area=()=>find(f.elements.modal,e=>e.className==='group-ai-local');
+ assert.equal(label().hidden,true);assert.equal(area().hidden,true);assert.equal(find(f.elements.modal,e=>e.className==='group-ai-mentions'),undefined);
+ assert.ok(f.get('small','Участники · 2 · Без сквозного шифрования'));
+ const field=f.get('textarea');field.value='Грок, привет';field.oninput();assert.equal(label().textContent,'Grok · API · только тебе');assert.equal(label().hidden,false);assert.equal(area().hidden,true);assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,0);
+ await f.click('Отправить');assert.ok(f.get('button','Опубликовать в группе'));assert.equal(area().hidden,false);assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);
+ await f.click('Закрыть результат');assert.equal(area().hidden,true);assert.equal(label().hidden,true);
+ await f.ui.profile(gid);assert.ok(f.get('small','Обратись к ИИ по имени с запятой, двоеточием или через @имя. ИИ получает только текст вопроса, без истории, файлов и других чатов. API может списать средства. Ответ увидишь только ты, пока не опубликуешь его в группе.'));
+ const solo=fixture({humans:1});await solo.init();await solo.ui.profile(gid);assert.ok(solo.get('small','В личной группе с одним ИИ обычная отправка адресована ему. API может списать средства. Вопрос и ответ сохраняются в истории группы. ИИ получает только текст вопроса, без истории, файлов и других чатов.'));
+ await solo.ui.view(gid);assert.equal(solo.get('small','GPT · API').hidden,false);const d=solo.get('textarea');d.value='Private draft';d.oninput();solo.local.soloDirect=false;await [...solo.timers.values()].at(-1)();
+ assert.equal(find(solo.elements.modal,e=>e.className==='group-ai-recipient').hidden,true);assert.equal(find(solo.elements.modal,e=>e.className==='group-ai-direct-status').hidden,false);await solo.click('Отправить');assert.equal(solo.requests.filter(r=>r.path==='group-ai/ask').length,0);assert.equal(solo.events.get(gid).length,0);
 });

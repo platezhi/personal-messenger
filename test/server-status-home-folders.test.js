@@ -1,0 +1,45 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {translateUi} from '../public/i18n.js';
+const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8'),css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
+test('real server status is moved before bell, not duplicated, no permanent bottom line',()=>{
+ assert.match(html,/<div class="header-actions"><button id="server-status" type="button" aria-label="Подключение…" title="Подключение…" data-state="connecting">[\s\S]*?<span id="status" class="server-status-text" role="status" aria-live="polite">Подключение…<\/span><button id="notification-button"/);
+ for(const id of ['dot','status','server-status','new-compose','unread-total'])assert.equal([...html.matchAll(new RegExp('id="'+id+'"','g'))].length,1);
+ assert.doesNotMatch(html,/<footer>[^<]*<span class="dot"/);
+ assert.match(css,/#server-status\[data-state="online"\]\{color:#218450\}/);
+ assert.match(css,/#server-status\[data-state="offline"\]\{color:var\(--danger-ink\)\}/);
+ assert.match(css,/#server-status #dot.connecting\{background:var\(--panel\);border:2px solid currentColor\}/);
+ assert.match(css,/:root\[data-theme="dark"\] #server-status\[data-state="online"\]/);
+ assert.match(css,/#server-status #dot.offline::after\{content:"×"/);
+ assert.match(css,/server-status-text\{[^}]+clip-path:inset\(50%\)/);
+});
+test('confirmed refresh vs browser connectivity, status label and click always match, no extra request',()=>{
+ const src=app.slice(app.indexOf('function status(ok)'),app.indexOf('wireServerStatus();')+'wireServerStatus();'.length);
+ const classes=new Set(),events={},messages=[],attrs={},elements={dot:{classList:{toggle:(name,on)=>on?classes.add(name):classes.delete(name)}},status:{textContent:''},'server-status':{dataset:{},setAttribute:(name,v)=>{attrs[name]=v;}}};
+ const navigator={onLine:true};let language='ru';
+ const ctx=vm.createContext({$:id=>elements[id],navigator,window:{addEventListener:(name,fn)=>{events[name]=fn;}},uiText:x=>translateUi(language,x),toast:t=>messages.push(t)});
+ vm.runInContext(src+'\nglobalThis.update=status;',ctx);
+ const check=(state,text)=>{assert.equal(elements['server-status'].dataset.state,state);assert.equal(attrs['aria-label'],text);assert.equal(elements['server-status'].title,text);assert.equal(elements.status.textContent,text);assert.equal(classes.has('ok'),state==='online');assert.equal(classes.has('offline'),state==='offline');assert.equal(classes.has('connecting'),state==='connecting');elements['server-status'].onclick();assert.equal(messages.at(-1),text);};
+ ctx.update(null);check('connecting','Подключение…');ctx.update(true);check('online','Твой сервер на связи');
+ events.offline();check('offline','Нет связи с твоим сервером');
+ navigator.onLine=false;ctx.update(true);check('offline','Нет связи с твоим сервером');
+ navigator.onLine=true;events.online();check('connecting','Подключение…');ctx.update(false);check('offline','Нет связи с твоим сервером');
+ language='en';ctx.update(true);check('online','Your server is connected');ctx.update(false);check('offline','Cannot reach your server');
+ assert.doesNotMatch(src,/\b(?:api|fetch|setInterval|setTimeout|refresh)\s*\(/);
+ assert.match(app,/renderContacts\(\);status\(true\)/);assert.match(app,/if\(session\(\)\)\{syncToken=null;status\(false\);\}/);assert.match(app,/window.addEventListener\('online',\(\)=>void refresh\(true\)\)/);
+});
+test('folder tabs and compact status fit narrow phone and preserve keyboard/filters/plus outside scroll',()=>{
+ assert.match(html,/<div id="home-tab-toolbar"[^>]+hidden><div id="home-chat-tabs"[^>]+hidden><\/div><span id="unread-total"[\s\S]*?<button id="new-compose"[^>]+aria-label="Написать сообщение"[\s\S]*?<\/button><\/div><div id="home-chat-filters"/);
+ assert.match(css,/\.home-tab-toolbar\{display:flex;align-items:flex-end;flex:none;min-width:0/);
+ assert.match(css,/\.home-chat-tabs\{overflow-x:auto;scrollbar-width:none;[^}]+flex:1 1 0/);
+ assert.match(css,/\.home-chat-tab\{[^}]+border-radius:12px 12px 0 0/);
+ assert.match(css,/\.home-chat-tab\[aria-pressed="true"\]\{[^}]+background:var\(--panel\);[^}]+border-bottom:1px solid var\(--panel\)/);
+ assert.match(css,/#sidebar.home-tabs-visible \.list-title\{display:none\}/);
+ assert.match(css,/#sidebar \.home-tab-toolbar #new-compose\{[^}]+flex-shrink:0/);
+ assert.match(css,/@media\(max-width:350px\)\{#sidebar \.header-actions\{gap:4px\}#server-status\{width:30px;flex-basis:30px\}/);
+ assert.match(css,/\.home-chat-tab:focus-visible\{outline-offset:-3px\}/);
+ assert.ok(320-28-8-12-30-108-38>=90);
+ assert.match(app,/toolbar.hidden=!visible/);assert.match(app,/toggle\('home-tabs-visible',visible\)/);assert.match(app,/filters.hidden=!visible\|\|!\(aiDialogFilter==='personal'\|\|sourceChoices.length\)/);
+});

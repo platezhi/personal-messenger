@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.61-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.63-i18n1';
 let uiLanguage=initialLanguage(localStorage);
 const uiText=source=>translateUi(uiLanguage,source);
 const uiLocale=()=>localeCode(uiLanguage);
@@ -284,9 +284,25 @@ window.addEventListener('resize',adjustViewport,{passive:true});window.addEventL
 $('message').addEventListener('focus',()=>{syncViewport(true);resizeComposerInput();setTimeout(()=>{syncViewport(true);queueComposerResize();},180);});
 $('message').addEventListener('blur',()=>{composerComposing=false;syncViewport();queueComposerResize();setTimeout(adjustViewport,180);});
 
-function show(name){if(name!=='app'&&typeof resetLocalAiLogos==='function')resetLocalAiLogos();if(typeof resetReceiverCatalog==='function')resetReceiverCatalog();aiDialogReset();resetGroupsMvp();if(name==='app'){void aiDialogRefresh();void probeGroupsMvp();}for(const i of ['login','setup','app'])$(i).hidden=i!==name;document.body.classList.toggle('svyaz-app-open',name==='app');if(name==='app'){viewportHeight=0;viewportTop=0;syncViewport();aiDialogFilterBar();}else{syncViewport();const t=$('home-chat-tabs'),f=$('home-chat-filters');if(t)t.hidden=true;if(f)f.hidden=true;}}
+function show(name){if(name!=='app'&&typeof resetLocalAiLogos==='function')resetLocalAiLogos();if(typeof resetReceiverCatalog==='function')resetReceiverCatalog();aiDialogReset();resetGroupsMvp();if(name==='app'){void aiDialogRefresh();void probeGroupsMvp();}for(const i of ['login','setup','app'])$(i).hidden=i!==name;document.body.classList.toggle('svyaz-app-open',name==='app');if(name==='app'){viewportHeight=0;viewportTop=0;syncViewport();aiDialogFilterBar();}else{syncViewport();const t=$('home-chat-tabs'),f=$('home-chat-filters'),toolbar=$('home-tab-toolbar');if(t)t.hidden=true;if(f)f.hidden=true;if(toolbar)toolbar.hidden=true;$('sidebar')?.classList?.toggle('home-tabs-visible',false);status(null);}}
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3200);}
-function status(ok){$('dot').classList.toggle('ok',ok);$('status').textContent=ok?uiText('Твой сервер на связи'):uiText('Нет связи с твоим сервером');}
+// The existing successful owner-state/sync and failed refresh calls remain the
+// sole server verification. Browser connectivity can invalidate, never prove it.
+function status(ok){
+ const offline=typeof navigator!=='undefined'&&navigator.onLine===false;
+ const state=offline||ok===false?'offline':ok===true?'online':'connecting';
+ const text=uiText(state==='online'?'Твой сервер на связи':state==='offline'?'Нет связи с твоим сервером':'Подключение…');
+ const dot=$('dot'),label=$('status'),button=$('server-status');
+ dot.classList.toggle('ok',state==='online');dot.classList.toggle('offline',state==='offline');dot.classList.toggle('connecting',state==='connecting');
+ if(label.textContent!==text)label.textContent=text;
+ if(button){button.dataset.state=state;button.setAttribute('aria-label',text);button.title=text;}
+}
+function wireServerStatus(){
+ const button=$('server-status');if(button)button.onclick=()=>toast($('status').textContent);
+ window.addEventListener('offline',()=>status(false));
+ window.addEventListener('online',()=>status(null)); // existing refresh listener verifies recovery
+}
+wireServerStatus();
 // Stable pastel variation for initials only; never touches the photo.
 function clayAvatarTone(seed){let h=0;for(const c of String(seed||'?'))h=(Math.imul(h,31)+c.codePointAt(0))>>>0;return String(h%5);}
 function node(tag,text,cl){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cl)e.className=cl;if(typeof text==='string'&&/^[\p{L}\p{N}?]$/u.test(text)&&typeof cl==='string'&&cl.split(/\s+/).includes('avatar')&&!cl.split(/\s+/).includes('ai-avatar'))e.dataset.clayTone=clayAvatarTone(text);return e;}
@@ -1204,9 +1220,9 @@ function aiDialogFilterBar(){
  const visible=homeSection==='chats'&&!!key&&!!me;
  const sourceChoices=aiDialogFilter==='receiver'&&typeof receiverCategoryFilters==='function'?receiverCategoryFilters():[];
  const sourceSelection=sourceChoices.length?homeReceiverFilter:'all';
- tabs.hidden=!visible;filters.hidden=!visible||!(aiDialogFilter==='personal'||sourceChoices.length);
+ tabs.hidden=!visible;filters.hidden=!visible||!(aiDialogFilter==='personal'||sourceChoices.length);const toolbar=$('home-tab-toolbar');if(toolbar)toolbar.hidden=!visible;
  filters.classList.toggle('receiver-category-filters',visible&&sourceChoices.length>0);
- const sidebar=$('sidebar');sidebar?.classList?.toggle('home-nonpersonal',visible&&aiDialogFilter!=='personal');
+ const sidebar=$('sidebar');sidebar?.classList?.toggle('home-nonpersonal',visible&&aiDialogFilter!=='personal');sidebar?.classList?.toggle('home-tabs-visible',visible);
  if(visible){const label=choices.find(([v])=>v===aiDialogFilter)?.[1]||'Чаты';$('contacts-title').textContent=uiText(label);}
  const signature=JSON.stringify([visible,aiDialogFilter,homePersonalFilter,sourceSelection,sourceChoices,choices.map(([v,label])=>[v,uiText(label)])]);
  if(homeTabSignature===signature)return;homeTabSignature=signature;tabs.replaceChildren();filters.replaceChildren();
@@ -1693,7 +1709,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openNewCompose;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.61';
+const CLIENT_VERSION='1.9.63';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -2940,7 +2956,9 @@ const loginInviteButton=btn(uiText('У меня есть приглашение'
 // enables the group routes and the authenticated listing works; personal chats are separate.
 // Group AI is an owner-local extension, never a federated member or automatic participant.
 const groupAiProviders=['gpt','grok','claude','gemini','deepseek'];
-const groupAiWarning='ИИ получает только текст после @имени, без истории, файлов и других чатов. API может списать средства. Ответ увидишь только ты, пока не опубликуешь его в группе.';
+const groupAiWarning='Обратись к ИИ по имени с запятой, двоеточием или через @имя. ИИ получает только текст вопроса, без истории, файлов и других чатов. API может списать средства. Ответ увидишь только ты, пока не опубликуешь его в группе.';
+const groupAiSoloWarning='В личной группе с одним ИИ обычная отправка адресована ему. API может списать средства. Вопрос и ответ сохраняются в истории группы. ИИ получает только текст вопроса, без истории, файлов и других чатов.';
+function groupAiConsentWarning(agents){return uiText(groupAiWarning)+(agents?.soloDirect===true?' '+uiText('Если ты единственный человек в группе и включён один ИИ, обычная отправка пойдёт ему. Вопрос и ответ сохранятся в истории группы.'): '');}
 const groupAiTurns=new Map();
 const groupAiAutoAttempts=new Set();
 const groupAiKnown=new Set();
@@ -3116,11 +3134,11 @@ async function groupsMvpProfile(group){
    if(!groupsMvpCurrent(epoch,screen))return;
    if(!agents)groupAiTurns.delete(group);else groupAiKnown.add(group);
    if(agents?.length){
-    const roster=node('section',undefined,'group-ai-roster');roster.append(node('strong',uiText('ИИ на твоём сервере')),node('small',uiText(groupAiWarning)));
+    const roster=node('section',undefined,'group-ai-roster');roster.append(node('strong',uiText('ИИ на твоём сервере')),node('small',uiText(groupAiSoloTarget(data,agents)?groupAiSoloWarning:groupAiWarning)));
     for(const a of agents){
      const row=node('div',undefined,'group-ai-choice'),label=node('span',groupAiName(a.provider)+' · '+uiText('ИИ')),toggle=btn(uiText(a.enabled?'Отключить':'Добавить'),async()=>{
       if(!groupsMvpCurrent(epoch,screen)||!groupsMvpOpen()||toggle.disabled)return;
-      if(!confirm(uiText(a.enabled?'Отключить ИИ в этой группе?':groupAiWarning)))return;
+      if(!confirm(a.enabled?uiText('Отключить ИИ в этой группе?'):groupAiConsentWarning(agents)))return;
       toggle.disabled=true;
       try{const result=await groupAiCall('set',{group,provider:a.provider,enabled:!a.enabled,consent:true},epoch,screen);
        if(result.provider!==a.provider||result.enabled!==!a.enabled)throw Error(uiText('Настройка ИИ не подтверждена'));
@@ -3158,7 +3176,7 @@ async function groupsMvpView(group,after=null){
  groupsMvpBackGroup=null;
  const body=node('section',undefined,'group-chat-screen'),header=btn('',()=>groupsMvpProfile(group),'group-chat-profile');
  header.setAttribute('aria-label',uiText('Настройки группы'));const description=node('span',undefined,'group-chat-description');
- description.append(node('strong',state.title),node('small',uiText('Участники · ')+data.members.length+' · '+uiText('Без сквозного шифрования')));header.append(groupChatAvatar(state),description,node('span','⋯','group-chat-more'));body.groupHeader=header;
+ const titleLine=node('span',undefined,'group-chat-titleline');titleLine.append(node('strong',state.title));description.append(titleLine,node('small',uiText('Участники · ')+data.members.length+' · '+uiText('Без сквозного шифрования')));header.append(groupChatAvatar(state),description,node('span','⋯','group-chat-more'));body.groupHeader=header;
  let publishedAi=new Map();
  async function readAiTranscript(page){
   if(!aiAgents||!groupAiOwner(page))return new Map();
@@ -3190,18 +3208,21 @@ async function groupsMvpView(group,after=null){
   if(near)eventBox.scrollTop=eventBox.scrollHeight;
  }
  paintPage(data,snapshot.offset);body.append(header,eventBox,pendingStatus);
- const aiArea=node('div',undefined,'group-ai-local'),aiWarning=node('small',uiText(groupAiWarning),'group-ai-warning');
+ const aiArea=node('div',undefined,'group-ai-local');
+ const aiRecipient=node('small',undefined,'group-ai-recipient');aiRecipient.hidden=true;aiRecipient.setAttribute('role','status');titleLine.append(aiRecipient);
  let message=null,draftPinned=false,draftTarget=null,sendChecking=false;
  const directStatus=node('small',undefined,'group-ai-direct-status');directStatus.setAttribute('role','status');directStatus.hidden=true;
  const directChanged='Получатель изменился. Очисти черновик или укажи @имя ИИ.';
  function directTarget(){return groupAiSoloTarget(data,aiAgents);}
  function syncDirectTarget(){
   if(!message)return;
-  const target=directTarget(),explicit=groupAiCommand(message.value),addressed=groupAiAddress(message.value)?.provider,soloMode=!!target&&(!explicit||addressed===target.provider),stale=!explicit&&draftPinned&&!groupAiSameTarget(draftTarget,target);
+  const target=directTarget(),address=groupAiAddress(message.value),explicit=!!address,addressed=address?.provider,soloMode=!!target&&(!explicit||addressed===target.provider),stale=!explicit&&draftPinned&&!groupAiSameTarget(draftTarget,target);
+  const explicitAgent=explicit&&aiAgents?.find(a=>a.enabled&&a.provider===addressed)&&!(address.named&&groupAiNameConflict(data,addressed));
+  const recipient=!stale&&(soloMode&&(!explicit||explicitAgent)?target.provider:explicitAgent?addressed:null);
   message.placeholder=stale?uiText(directChanged):soloMode?uiText('Сообщение для ')+groupAiName(target.provider):uiText('Сообщение…');
   message.setAttribute('aria-label',soloMode&&!stale?uiText('Сообщение для ')+groupAiName(target.provider):uiText('Сообщение в группу'));
-  directStatus.hidden=!stale&&!soloMode;directStatus.textContent=stale?uiText(directChanged):soloMode?groupAiName(target.provider)+uiText(' · API · вопрос и ответ сохраняются в истории группы'):'';
-  aiWarning.hidden=soloMode||stale;
+  directStatus.hidden=!stale;directStatus.textContent=stale?uiText(directChanged):'';
+  aiRecipient.hidden=!recipient;aiRecipient.textContent=recipient?groupAiName(recipient)+uiText(soloMode?' · API':' · API · только тебе'):'';
  }
  async function freshAiTarget(provider,model,solo,named=false){
   try{
@@ -3235,11 +3256,7 @@ async function groupsMvpView(group,after=null){
  }
 
  function paintAi(){
-  syncDirectTarget();aiArea.replaceChildren();const enabled=aiAgents?.filter(a=>a.enabled)||[];aiArea.hidden=!aiAgents||(!enabled.length&&!groupAiTurns.has(group));if(aiArea.hidden)return;
-  if(enabled.length){
-   const names=node('div',undefined,'group-ai-mentions');for(const a of enabled){const chip=btn('@'+a.provider,()=>{if(!aiCurrent()||!message||message.disabled)return;draftPinned=true;draftTarget=null;message.value='@'+a.provider+' ';message.oninput();message.focus?.();},'group-ai-mention');chip.append(groupAiAvatar(a.provider));chip.setAttribute('aria-label',uiText('Спросить ИИ')+' '+groupAiName(a.provider));chip.setAttribute('aria-pressed',String(directTarget()?.provider===a.provider));names.append(chip);}aiArea.append(names,aiWarning);
-  }
-  const turn=groupAiTurns.get(group);if(!turn)return;
+  syncDirectTarget();aiArea.replaceChildren();const turn=groupAiTurns.get(group);aiArea.hidden=!aiAgents||!turn;if(aiArea.hidden)return;
   const result=node('div',undefined,'group-ai-local-result');result.append(node('small',groupAiName(turn.provider)+' · '+uiText('ИИ · только тебе')));
   if(typeof turn.answer==='string')result.append(node('p',turn.answer,'group-message-text'));
   const text={pending:'ИИ отвечает…',unknown:'Запрос не подтверждён. Возможно, он был оплачен. Автоповтора нет.',error:'Ответ не получен. Запрос мог быть оплачен.',publishing:'Публикуем…',publishUnknown:'Публикация не подтверждена. Проверь историю группы. Автоповтора нет.',dismissing:'Закрываем…',dismissUnknown:'Закрытие не подтверждено. Проверь результат после обновления.'}[turn.status];
@@ -3457,7 +3474,7 @@ function groupsComposePick(){
 function groupsComposeDetails(d){
  if(!groupsComposeCurrent(d)||d.submitted)throw Error(uiText('Сеанс изменился'));
  const title=groupsMvpTitleField(d.title||''),picker=node('input'),preview=node('div','+','avatar new-compose-avatar'),consent=groupsMvpConsent(uiText('Понимаю, что группа не защищена сквозным шифрованием.'));
- const aiConsent=d.aiSelected.size?groupsMvpConsent(uiText(groupAiWarning)):null;
+ const aiConsent=d.aiSelected.size?groupsMvpConsent(groupAiConsentWarning(d.aiCandidates)):null;
  picker.type='file';picker.accept='image/*';picker.hidden=true;let loading=false;
  const choose=btn(uiText('Выбрать фото'),()=>picker.click()),remove=btn(uiText('Убрать фото'),()=>{d.avatar=null;avatarImage(preview,null,'+');});
  avatarImage(preview,d.avatar||null,'+');

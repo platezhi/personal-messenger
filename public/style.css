@@ -851,17 +851,41 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 .ai-office-preview td{border:1px solid var(--line,#ddd);padding:6px;min-width:72px;vertical-align:top}
 .ai-office-actions{display:flex;gap:8px;flex-wrap:wrap}
 
-/* Compact home-chat categorization, directly under search. No changes to list or bottom-nav dimensions. */
+/* Compact local server indicator. State is both color and shape; click reveals
+   the same localized status, rather than performing an extra request. */
+#server-status{position:relative;display:grid;place-items:center;flex:0 0 34px;width:34px;height:36px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);line-height:1}
+#server-status[data-state="online"]{color:#218450}
+#server-status[data-state="offline"]{color:var(--danger-ink)}
+:root[data-theme="dark"] #server-status[data-state="online"]{color:var(--ok)}
+#server-status #dot{position:absolute;right:4px;bottom:5px;display:grid;place-items:center;width:11px;height:11px;border:1px solid var(--panel);border-radius:50%;background:currentColor;color:inherit}
+#server-status #dot.ok::after{content:"";width:5px;height:3px;border:solid white;border-width:0 0 1.5px 1.5px;transform:rotate(-45deg)}
+#server-status #dot.offline::after{content:"×";font-size:10px;line-height:1;color:white}
+#server-status #dot.connecting{background:var(--panel);border:2px solid currentColor}
+:root[data-theme="dark"] #server-status #dot.ok::after{border-color:#193326}
+:root[data-theme="dark"] #server-status #dot.offline::after{color:#542326}
+.server-status-text{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:350px){#sidebar .header-actions{gap:4px}#server-status{width:30px;flex-basis:30px}}
+@media(forced-colors:active){#server-status,#server-status[data-state]{color:ButtonText!important}#server-status #dot{background:ButtonText;border-color:ButtonFace}#server-status #dot.ok::after,#server-status #dot.offline::after{color:ButtonFace;border-color:ButtonFace}#server-status #dot.connecting{background:ButtonFace;border-color:ButtonText}}
+
+/* Folder tabs join their content, with the existing compose button fixed to the
+   right of the scrolling categories. No extra title row or fake categories. */
+.home-tab-toolbar{display:flex;align-items:flex-end;flex:none;min-width:0;gap:5px;margin:8px 16px 0}
 .home-chat-tabs,.home-chat-filters{display:flex;align-items:center;min-width:0;flex-shrink:0;gap:4px;margin:8px 16px 0}
-.home-chat-tabs{overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line);overscroll-behavior-inline:contain}
+.home-chat-tabs{overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line);overscroll-behavior-inline:contain;flex:1 1 0;align-items:flex-end;margin:0;gap:2px}
 .home-chat-tabs::-webkit-scrollbar{display:none}
-.home-chat-tab{flex:1 0 auto;white-space:nowrap;min-height:34px;padding:6px 7px;border-radius:0;background:transparent;color:var(--muted);font-size:13px;font-weight:550;border-bottom:2px solid transparent}
-.home-chat-tab[aria-pressed="true"]{color:var(--button-link,var(--link));font-weight:650;border-bottom-color:currentColor}
+.home-chat-tab{flex:1 0 auto;white-space:nowrap;min-height:34px;padding:6px 7px;border-radius:12px 12px 0 0;background:transparent;color:var(--muted);font-size:13px;font-weight:550;border:1px solid transparent;border-bottom:0}
+.home-chat-tab[aria-pressed="true"]{color:var(--button-link,var(--link));font-weight:650;background:var(--panel);border-color:var(--line);border-bottom:1px solid var(--panel);margin-bottom:-1px;min-height:36px}
+.home-chat-tab:focus-visible{outline-offset:-3px}
+#sidebar.home-tabs-visible .list-title{display:none}
+#sidebar .home-tab-toolbar #new-compose{margin-left:0;align-self:center;flex-shrink:0}
+.home-tab-toolbar #unread-total{margin-left:0;align-self:center}
+#sidebar.home-tabs-visible .home-tab-toolbar{margin-bottom:5px}
+@media(forced-colors:active){.home-chat-tab[aria-pressed="true"]{background:Canvas;border-color:Highlight;color:Highlight}}
 .home-chat-filters{margin-top:6px;gap:6px}
 .home-chat-filter{min-height:31px;padding:5px 10px;font-size:12px;font-weight:550;border-radius:999px;background:transparent;color:var(--muted)}
 .home-chat-filter[aria-pressed="true"]{background:var(--button-soft,var(--surface));color:var(--button-link,var(--link))}
 #sidebar.home-nonpersonal #unread-total{display:none!important}
-@media(max-width:350px){.home-chat-tabs,.home-chat-filters{margin-inline:12px}.home-chat-tab{padding-inline:5px;font-size:12px}}
+@media(max-width:350px){.home-tab-toolbar,.home-chat-filters{margin-inline:12px}.home-chat-tab{padding-inline:5px;font-size:12px}}
 
 /* Configured private AI providers are directory entries, never federation contacts. */
 #sidebar.contacts-section #contacts>.contact.directory-first{border-top-left-radius:20px;border-top-right-radius:20px;margin-top:14px}
@@ -974,6 +998,62 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 .ai-chat-compose .ai-chat-icon{color:var(--muted);background:var(--button-soft);border:1px solid var(--button-border)}
 .ai-chat-compose .ai-chat-send{color:var(--dark);background:var(--accent);border:0}
 .ai-chat-compose svg{display:block;flex-shrink:0}
+/* Composer only: soft porcelain clay discs, dark inset-looking glyphs, no rim.
+   Existing native SVG/text, hit areas, availability and recording controls stay intact. */
+#composer:not(.recording)>:is(#attach-media,.send),
+#modal .ai-chat-compose>:is(.ai-chat-plus,.ai-chat-attach,.ai-chat-send),
+#modal .group-chat-compose>.group-chat-send{
+ color:#46515f;background:radial-gradient(circle at 29% 23%,#fbfdff 0%,#edf2f9 45%,#c6d1df 100%);
+ border-color:transparent;box-shadow:0 2px 4px #25364a22;
+}
+#composer:not(.recording)>.send,#modal .ai-chat-compose>.ai-chat-send,#modal .group-chat-compose>.group-chat-send{
+ color:#41464e;background:radial-gradient(circle at 29% 23%,#fdfdfd 0%,#eeeff2 45%,#c5cad1 100%);
+}
+#composer:not(.recording)>:is(#attach-media,.send) svg,
+#modal .ai-chat-compose>:is(.ai-chat-attach,.ai-chat-send) svg{
+ stroke-width:2.75;filter:drop-shadow(0 1px 1px #29354438);
+}
+#modal .ai-chat-compose>.ai-chat-plus,#modal .group-chat-compose>.group-chat-send{
+ font-weight:750;text-shadow:0 1px 1px #29354438;
+}
+:root[data-theme="dark"] #composer:not(.recording)>:is(#attach-media,.send),
+:root[data-theme="dark"] #modal .ai-chat-compose>:is(.ai-chat-plus,.ai-chat-attach,.ai-chat-send),
+:root[data-theme="dark"] #modal .group-chat-compose>.group-chat-send{box-shadow:0 2px 5px #0006}
+#composer:not(.recording)>:is(#attach-media,.send):disabled,
+#modal .ai-chat-compose>:is(.ai-chat-plus,.ai-chat-attach,.ai-chat-send):disabled,
+#modal .group-chat-compose>.group-chat-send:disabled{
+ color:#5c636d;background:#e1e5eb;opacity:1;box-shadow:none;text-shadow:none;
+}
+:root[data-theme="dark"] #composer:not(.recording)>:is(#attach-media,.send):disabled,
+:root[data-theme="dark"] #modal .ai-chat-compose>:is(.ai-chat-plus,.ai-chat-attach,.ai-chat-send):disabled,
+:root[data-theme="dark"] #modal .group-chat-compose>.group-chat-send:disabled{color:#303740;background:#a1a8b2;box-shadow:none}
+@supports selector(form:has(textarea:placeholder-shown)){
+ /* Empty ordinary/group composers already reject blank sends: show visual inactivity
+    without changing native disabled flags, transport, drafts or microphone modes. */
+ #composer:not(.recording):has(>#message:placeholder-shown)>.send,
+ #modal .group-chat-compose:has(>.group-chat-field:placeholder-shown)>.group-chat-send{
+  color:#5c636d;background:#e1e5eb;opacity:1;box-shadow:none;text-shadow:none;
+ }
+ :root[data-theme="dark"] #composer:not(.recording):has(>#message:placeholder-shown)>.send,
+ :root[data-theme="dark"] #modal .group-chat-compose:has(>.group-chat-field:placeholder-shown)>.group-chat-send{color:#303740;background:#a1a8b2;box-shadow:none}
+}
+@media(forced-colors:active){
+ #composer:not(.recording)>:is(#attach-media,.send),
+ #modal .ai-chat-compose>:is(.ai-chat-plus,.ai-chat-attach,.ai-chat-send),
+ #modal .group-chat-compose>.group-chat-send{
+  color:ButtonText;background:ButtonFace;box-shadow:none!important;text-shadow:none;border-color:ButtonText;
+ }
+ #composer:not(.recording)>:is(#attach-media,.send) svg,
+ #modal .ai-chat-compose>:is(.ai-chat-attach,.ai-chat-send) svg{filter:none}
+ #composer:not(.recording)>:is(#attach-media,.send):disabled,
+ #modal .ai-chat-compose>:is(.ai-chat-plus,.ai-chat-attach,.ai-chat-send):disabled,
+ #modal .group-chat-compose>.group-chat-send:disabled{color:GrayText!important;background:ButtonFace!important;opacity:1}
+ @supports selector(form:has(textarea:placeholder-shown)){
+  #composer:not(.recording):has(>#message:placeholder-shown)>.send,#modal .group-chat-compose:has(>.group-chat-field:placeholder-shown)>.group-chat-send{color:GrayText!important;background:ButtonFace!important}
+ }
+}
+/* End clay composer. */
+
 @media(max-width:680px){
  #modal.detail-sheet:has(.ai-chat-screen) .modal-head{min-height:calc(var(--svyaz-head-row) + var(--svyaz-head-top) + var(--svyaz-head-bottom));padding-top:var(--svyaz-head-top);padding-bottom:var(--svyaz-head-bottom);padding-inline:14px}
  .ai-chat-history{padding-inline:13px}
@@ -1038,6 +1118,7 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 .group-chat-description{display:grid;gap:3px;min-width:0;flex:1}
 .group-chat-description strong,.group-chat-description small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .group-chat-description strong{font-size:16px}.group-chat-description small{font-size:11px;font-weight:400}
+.group-chat-titleline{display:flex;align-items:baseline;gap:6px;min-width:0;overflow:hidden}.group-chat-titleline strong{min-width:0;flex:1}.group-chat-titleline .group-ai-recipient{flex:0 0 auto;color:var(--muted);font-weight:600;white-space:nowrap}
 .group-chat-more{font-size:24px;padding:0 7px;color:var(--muted)}
 .group-chat-history{flex:1;overflow-y:auto;min-height:0;overscroll-behavior:contain;padding:14px max(13px,5%)}
 .group-chat-pages,.group-chat-events{display:flex;flex-direction:column;gap:8px}
