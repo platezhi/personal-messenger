@@ -431,7 +431,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-37;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-39;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 .bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid var(--nav-edge);border-radius:999px;background:var(--nav-glass);box-shadow:var(--nav-shadow);-webkit-backdrop-filter:blur(20px) saturate(155%);backdrop-filter:blur(20px) saturate(155%)}
@@ -897,3 +897,12 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 .receiver-feed-filters select{width:100%;min-width:0}
 .receiver-priority{font-weight:700;color:var(--blue,#246899)}
 .receiver-unread{align-self:flex-start;background:var(--blue-soft,#e5f1fa);border-radius:999px;padding:2px 8px;font-size:.8rem;font-weight:600}
+
+
+/* Private AI attachment preview (gated by the server). */
+.ai-chat-attachment-preview{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;padding:8px;border:1px solid var(--border,#465d59);border-radius:12px;max-height:160px;overflow:auto;overflow-wrap:anywhere}
+.ai-chat-attachment-preview[hidden]{display:none}
+.ai-chat-attachment-preview small{flex:1 1 100%;font-size:11px}
+.ai-chat-attachment-preview .ai-chat-icon{width:auto;min-width:40px;padding:0 8px;font-size:12px}
+.ai-chat-attachment-image{max-width:100%;max-height:80px;object-fit:contain}
+.ai-chat-attachment-excerpt{white-space:pre-wrap;font-size:12px;max-height:64px;overflow:auto;flex:1 1 100%}

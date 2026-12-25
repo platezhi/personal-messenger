@@ -120,3 +120,74 @@ test('Office artifacts are doubly gated, owner-only, single-call quota, typed JS
  assert.equal(n.local.prepare('SELECT count(*) n FROM contacts').get().n,0);
  n.env.SVYAZ_AI_DIALOGS='0';assert.equal((await send(n,'gpt',5,'x',{artifactType:'docx'})).status,404);assert.equal(requests.length,4);
 });
+
+const onePng='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
+const analyze=(n,p,i,prompt='Explain this',extra={})=>call(n,'/api/ai-dialogs/analyze',{provider:p,id:id(i),prompt,consent:true,analysisConsent:true,model:configs[p][1],attachment:{mime:'image/png',base64:onePng},...extra});
+test('private analysis default off, owner and explicit single attachment consent, strict bounds before quota',async t=>{
+ const n=makeNode(t),requests=fakeProvider(t);await configure(n,'gpt');assert.equal((await analyze(n,'gpt',110)).status,404);
+ assert.equal((await ok(await history(n,'gpt'))).attachmentAnalysis,undefined);n.env.SVYAZ_AI_ATTACHMENT_ANALYSIS='1';
+ assert.deepEqual((await ok(await history(n,'gpt'))).attachmentAnalysis.formats,['image/jpeg','image/png','text/plain']);
+ for(const bad of [
+  {analysisConsent:false},{consent:false},{model:'gpt-6.2-sol'},{contact:id(3)},{context:[]},{artifactType:'docx'},
+  {attachment:{mime:'image/png',base64:'YXNk'}},{attachment:{mime:'image/png',base64:onePng+'='}},{attachment:{mime:'image/png',base64:onePng,url:'https://secret.invalid/'}},
+  {attachment:{mime:'image/png',base64:Buffer.alloc(1024*1024+1).toString('base64')}},{attachment:{mime:'image/svg+xml',base64:onePng}},
+  {attachment:[{mime:'image/png',base64:onePng}]},{attachment:{mime:'application/pdf',base64:onePng}},{attachment:{mime:'audio/wav',base64:onePng}},
+  {attachment:{mime:'video/mp4',base64:onePng}},{attachment:{mime:'text/plain',base64:Buffer.from([0xff]).toString('base64')}},
+  {attachment:{mime:'text/plain',base64:Buffer.from('a'.repeat(12001)).toString('base64')}},
+  {attachment:{mime:'text/plain',base64:Buffer.from('SVYAZ_E2EE1:fixture').toString('base64')}}
+ ])assert.ok([400,409].includes((await analyze(n,'gpt',111,'explain',bad)).status),JSON.stringify(bad).slice(0,200));
+ assert.equal((await call(n,'/api/ai-dialogs/analyze',{},'wrong')).status,401);
+ assert.equal((await send(n,'gpt',112,'x',{attachment:{mime:'image/png',base64:onePng}})).status,400);
+ assert.equal(requests.length,0);assert.equal((await ok(await history(n,'gpt'))).config.used,0);
+});
+test('one inline image call per provider, no history/context/upload, idempotency, no bytes saved; DeepSeek Pro text only',async t=>{
+ const n=makeNode(t),requests=fakeProvider(t);n.env.SVYAZ_AI_ATTACHMENT_ANALYSIS='1';
+ for(const p of Object.keys(configs)){
+  await configure(n,p);
+  n.local.prepare("INSERT INTO ai_dialog_turns(provider,id,prompt,prompt_digest,answer,model,created,status) VALUES(?,?,'private history','digest','private-other-secret','fixture',1,'answered')").run(p,id(98));
+  const d=await ok(await analyze(n,p,120));assert.equal(d.turn.status,'answered');const req=requests.at(-1),before=requests.length;
+  assert.ok(JSON.stringify(req.body).includes(onePng));assert.ok(!JSON.stringify(req.body).includes('private-other-secret'));assert.ok(!JSON.stringify(req.body).includes('private history'));
+  assert.equal(req.body.model,configs[p][1]);assert.ok(!Object.hasOwn(req.body,'tools'));
+  const content=p==='gpt'?req.body.input[0].content:p==='grok'?req.body.input[1].content:p==='claude'?req.body.messages[0].content:p==='gemini'?req.body.input:req.body.messages[1].content;
+  assert.equal(content.length,2);
+  if(p==='claude')assert.deepEqual(content[1],{type:'image',source:{type:'base64',media_type:'image/png',data:onePng}});
+  else if(p==='gemini')assert.deepEqual(content[1],{type:'image',mime_type:'image/png',data:onePng});
+  else if(p==='deepseek')assert.equal(content[1].image_url.url,'data:image/png;base64,'+onePng);
+  else assert.equal(content[1].image_url,'data:image/png;base64,'+onePng);
+  await ok(await analyze(n,p,120));assert.equal(requests.length,before);
+  assert.equal((await analyze(n,p,120,'changed')).status,409);assert.equal(requests.length,before);
+  const stored=JSON.stringify(n.local.prepare('SELECT * FROM ai_dialog_turns WHERE provider=?').all(p));assert.ok(!stored.includes(onePng));assert.ok(!stored.includes(configs[p][0]));
+ }
+ assert.equal(requests.length,5);
+ await ok(await call(n,'/api/agent-config',{provider:'deepseek',model:'deepseek-v4-pro',instructions:'',limit:10}));
+ assert.deepEqual((await ok(await history(n,'deepseek'))).attachmentAnalysis.formats,['text/plain']);
+ assert.equal((await analyze(n,'deepseek',121,'question',{model:'deepseek-v4-pro'})).status,409);
+ n.local.exec('UPDATE agent_requests SET created=created-4000');
+ const file=Buffer.from('selected TXT '+configs.deepseek[0]).toString('base64');
+ const doc=await ok(await analyze(n,'deepseek',122,'document',{model:'deepseek-v4-pro',attachment:{mime:'text/plain',base64:file}}));
+ assert.equal(doc.turn.status,'answered');assert.equal(requests.length,6);
+ const input=JSON.parse(requests.at(-1).body.messages[1].content);assert.equal(input.question,'document');assert.match(input.selected_document,/selected TXT.*ключ скрыт/);assert.ok(!JSON.stringify(requests.at(-1).body).includes(configs.deepseek[0]));
+ assert.ok(!JSON.stringify(n.local.prepare("SELECT * FROM ai_dialog_turns").all()).includes('selected TXT'));
+});
+test('analysis idempotency on network failure, sharing quota and exclusion from later text history',async t=>{
+ const n=makeNode(t),requests=fakeProvider(t);n.env.SVYAZ_AI_ATTACHMENT_ANALYSIS='1';await configure(n,'gpt',3);
+ const pair=await Promise.all([analyze(n,'gpt',130,'FAIL_PROVIDER'),analyze(n,'gpt',130,'FAIL_PROVIDER')]);for(const r of pair)assert.equal(r.status,200);
+ assert.equal(requests.length,1);assert.equal((await ok(await history(n,'gpt'))).turns[0].status,'error');
+ await ok(await analyze(n,'gpt',130,'FAIL_PROVIDER'));assert.equal(requests.length,1);
+ n.local.exec('UPDATE gpt_requests SET created=created-4000');
+ assert.equal((await ok(await analyze(n,'gpt',131,'secret image analysis'))).turn.status,'answered');
+ n.local.exec('UPDATE gpt_requests SET created=created-4000');await ok(await send(n,'gpt',132,'ordinary followup'));
+ assert.equal(requests.length,3);assert.ok(!JSON.stringify(requests.at(-1).body).includes('secret image analysis'));
+ assert.equal((await analyze(n,'gpt',133)).status,429);assert.equal(requests.length,3);
+});
+
+test('private analysis rejects header-only PNG/JPEG and dimension abuse before quota; accepts a real JPEG',async t=>{
+ const n=makeNode(t),requests=fakeProvider(t);n.env.SVYAZ_AI_ATTACHMENT_ANALYSIS='1';await configure(n,'gpt');
+ const png=Buffer.from(onePng,'base64'),emptyPng=Buffer.concat([png.subarray(0,33),png.subarray(-12)]);
+ const jpeg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDyaiiivoDwT//Z','base64');const sof=jpeg.indexOf(Buffer.from([0xff,0xc0]));assert.ok(sof>0);
+ const noScan=Buffer.concat([jpeg.subarray(0,sof+2+jpeg.readUInt16BE(sof+2)),Buffer.from([0xff,0xd9])]);
+ const tooWide=Buffer.from(jpeg);tooWide.writeUInt16BE(8193,sof+7);
+ for(const [mime,bytes] of [['image/png',emptyPng],['image/jpeg',noScan],['image/jpeg',tooWide]])assert.equal((await analyze(n,'gpt',140,'x',{attachment:{mime,base64:bytes.toString('base64')}})).status,400);
+ assert.equal(requests.length,0);assert.equal((await ok(await history(n,'gpt'))).config.used,0);
+ assert.equal((await ok(await analyze(n,'gpt',141,'x',{attachment:{mime:'image/jpeg',base64:'/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDyaiiivoDwT//Z'}}))).turn.status,'answered');assert.equal(requests.length,1);
+});

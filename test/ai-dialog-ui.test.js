@@ -19,14 +19,14 @@ function fixture(enabled=true,language="ru",officeEnabled=false,configured=true,
  const modalHistory=[];
  let titleText="";Object.defineProperty(es["modal-title"],"textContent",{get(){return titleText+this.children.map(x=>x.textContent).join("");},set(v){titleText=v;this.children=[];}});const clearTitle=es["modal-title"].replaceChildren;es["modal-title"].replaceChildren=function(...children){titleText="";clearTitle.apply(this,children);};
  const key='a'.repeat(32),config={configured:true,model:'gpt-6-luna',limit:10,used:3},contacts=[{id:'person',name:'Вова',peer:'https://peer',last_message_at:1,unread:2}];
- const ctx=vm.createContext({setTimeout,clearTimeout,modalHistory,cleanupMediaModal(){},renderModalScreen(title,children){es.modal.open=true;es["modal-title"].textContent=title;es["modal-body"].replaceChildren(...children);},loadOffice:async()=>office,Blob,mediaDownload:(file,name)=>downloads.push({file,name}),uiText:x=>translateUi(language,x),uiServerError:x=>translateServerError(language,x),uiLocale:()=>localeCode(language),key,me:'Owner',agentInfo,contacts,active:null,homeSection:'chats',contactRenderSig:'',chatCache:new Map(),storageByChat:{},callUsageByContact:{},groupsMvpEntry:false,chatWeight:()=>0,contactCallBytes:()=>0,uniqueContactCards:()=>contacts,callBytes:()=>'',paintAvatar(){},contactMatches:(c,q)=>c.name.includes(q),node:element,btn:(text,fn,cl)=>({...element('button',text,cl),onclick:fn}),aiAvatar:p=>element('span',p==='gpt'?'GPT':'GR','ai-avatar'),$:id=>es[id],id:()=>String(++counter),confirm:()=>{throw Error('Unexpected extra confirmation');},composerHasObject:s=>s.includes('\uFFFC'),composerObjectHint:'Стикер',toast(x){toasts.push(x);},showAgentConfig(p){es.modal.open=true;es['modal-title'].textContent='Settings '+p;},showAgentList(){es.modal.open=true;es['modal-title'].textContent='Мои ИИ';},showContactProfile(){},setHomeSection(){},renderCallHistory(){},select(){},closeModal(){es.modal.open=false;modalHistory.length=0;es['modal-body'].replaceChildren();},
+ const ctx=vm.createContext({...(options.Image?{Image:options.Image}:{}),setTimeout,clearTimeout,TextDecoder,btoa,modalHistory,cleanupMediaModal(){},renderModalScreen(title,children){es.modal.open=true;es["modal-title"].textContent=title;es["modal-body"].replaceChildren(...children);},loadOffice:async()=>office,Blob,mediaDownload:(file,name)=>downloads.push({file,name}),uiText:x=>translateUi(language,x),uiServerError:x=>translateServerError(language,x),uiLocale:()=>localeCode(language),key,me:'Owner',agentInfo,contacts,active:null,homeSection:'chats',contactRenderSig:'',chatCache:new Map(),storageByChat:{},callUsageByContact:{},groupsMvpEntry:false,chatWeight:()=>0,contactCallBytes:()=>0,uniqueContactCards:()=>contacts,callBytes:()=>'',paintAvatar(){},contactMatches:(c,q)=>c.name.includes(q),node:element,btn:(text,fn,cl)=>({...element('button',text,cl),onclick:fn}),aiAvatar:p=>element('span',p==='gpt'?'GPT':'GR','ai-avatar'),$:id=>es[id],id:()=>String(++counter),confirm:()=>{throw Error('Unexpected extra confirmation');},composerHasObject:s=>s.includes('\uFFFC'),composerObjectHint:'Стикер',toast(x){toasts.push(x);},showAgentConfig(p){es.modal.open=true;es['modal-title'].textContent='Settings '+p;},showAgentList(){es.modal.open=true;es['modal-title'].textContent='Мои ИИ';},showContactProfile(){},setHomeSection(){},renderCallHistory(){},select(){},closeModal(){es.modal.open=false;modalHistory.length=0;es['modal-body'].replaceChildren();},
   modal(title,...children){const previous=es['modal-title'].textContent;if(options.modalHistory&&es.modal.open&&previous&&title!==previous){const earlier=modalHistory.map(e=>e.title).lastIndexOf(title);if(earlier>=0)modalHistory.splice(earlier);else modalHistory.push({title:previous,children:[...es['modal-body'].children],scroll:0});}es.modal.open=true;es['modal-title'].textContent=title;es['modal-body'].replaceChildren(...children);},
   api:async(path,body)=>{
    requests.push({path,body});if(gateStatus!==200){const e=Error('disabled');e.status=gateStatus;throw e;}
    if(path==='ai-dialogs/list')return {version:1,sources:[{id:'personal',name:'Личные'},{id:'ai',name:'ИИ'},{id:'telegram',name:'Telegram'}],dialogs:names.map(p=>({source:'ai',provider:p,configured:configured&&p==='gpt',updated:turns.length&&p==='gpt'?2:0}))};
    if(path==='gpt-config'||path.startsWith('agent-config?provider='))return config;
-   if(path.startsWith('ai-dialogs/history')){const q=new URLSearchParams(path.split('?')[1]),provider=q.get('provider'),before=q.get('before'),rows=turns.filter(t=>(!t.provider||t.provider===provider)&&(!before||t.created<Number(before)));const size=options.pageSize||40;return {config,turns:rows.slice(-size),more:rows.length>size,...(officeEnabled?{officeArtifacts:1}:{})};}
-   if(path==='ai-dialogs/send'){
+   if(path.startsWith('ai-dialogs/history')){const q=new URLSearchParams(path.split('?')[1]),provider=q.get('provider'),before=q.get('before'),rows=turns.filter(t=>(!t.provider||t.provider===provider)&&(!before||t.created<Number(before)));const size=options.pageSize||40;return {config,turns:rows.slice(-size),more:rows.length>size,...(officeEnabled?{officeArtifacts:1}:{}),...(options.attachmentAnalysis?{attachmentAnalysis:{version:1,model:config.model,formats:['image/jpeg','image/png','text/plain'],imageMax:1024*1024,textMax:12000}}:{})};}
+   if(path==='ai-dialogs/send'||path==='ai-dialogs/analyze'){
     startSend();if(options.holdSend)await new Promise(r=>releaseSend=r);if(options.failSend)throw Error('fixture network failure');
     const marker=(body.artifactType==='xlsx'?'Excel':'Word')+' подготовлен. Файл доступен только в открытом предпросмотре; история хранит лишь эту отметку.';
     const row={id:body.id,provider:body.provider,prompt:body.prompt,answer:body.artifactType||body.prompt==='ordinary-marker'?marker:'тест-ответ',status:'answered',created:Date.UTC(2026,11,25,12)+counter,...(body.artifactType?{artifact_type:body.artifactType}:{})};turns=[...turns,row];
@@ -36,7 +36,7 @@ function fixture(enabled=true,language="ru",officeEnabled=false,configured=true,
    throw Error(path);
   }});
  vm.runInContext(source.replace("const loadAiOfficeModule=()=>import('./office-artifacts.js');","const loadAiOfficeModule=()=>loadOffice();")+'\n'+modalBackSource+'\nglobalThis.testUI={back:modalBack,refresh:aiDialogRefresh,render:renderContacts,reset:aiDialogReset,filterBar:aiDialogFilterBar,select:showAiDialog,profile:openAiContactProfile,section:s=>{homeSection=s;aiDialogFilterBar();renderContacts();}};',ctx);
- return {es,ctx,ui:ctx.testUI,requests,downloads,toasts,disable:status=>{gateStatus=status;},startedSend,releaseSend:()=>releaseSend?.(),allow:()=>{allow=true;},click:async(e,label)=>{const x=find(e,y=>y.tag==='button'&&(y.textContent===label||y.attrs['aria-label']===label));assert.ok(x,label);return x.onclick();}};
+ return {es,ctx,ui:ctx.testUI,requests,downloads,toasts,disable:status=>{gateStatus=status;},setModel:model=>{config.model=model;},startedSend,releaseSend:()=>releaseSend?.(),allow:()=>{allow=true;},click:async(e,label)=>{const x=find(e,y=>y.tag==='button'&&(y.textContent===label||y.attrs['aria-label']===label));assert.ok(x,label);return x.onclick();}};
 }
 test('source filter, search and unread contact preserved; AI chooser explicit send, no additional popup, placeholder guard and isolated payload',async()=>{
  const f=fixture();await f.ui.refresh();const {es}=f;
@@ -194,4 +194,42 @@ test('Back cannot reactivate a suspended private AI screen after its gate/sessio
  const f=fixture(true,'en',false,true,{modalHistory:true});await f.ui.refresh();await f.ui.profile('gpt');await f.click(f.es['modal-body'],'Chat');
  f.ui.reset();const requests=f.requests.length;await f.ui.back();
  assert.equal(f.es.modal.open,false);assert.equal(f.requests.length,requests);
+});
+
+test('private attachment fixture: hidden by default, explicit choice/preview, no automatic upload and one send',async()=>{
+ const off=fixture();await off.ui.refresh();await off.ui.select('gpt');assert.equal(find(off.es['modal-body'],x=>x.attrs['aria-label']==='Выбрать файл для анализа').hidden,true);
+ const f=fixture(true,'ru',false,true,{attachmentAnalysis:true});await f.ui.refresh();await f.ui.select('gpt');
+ const screen=f.es['modal-body'],attach=find(screen,x=>x.attrs['aria-label']==='Выбрать файл для анализа');assert.equal(attach.hidden,false);
+ const fileInput=find(screen,x=>x.type==='file'),field=find(screen,x=>x.className==='ai-chat-field');
+ const bytes=new TextEncoder().encode('fixture selected text');fileInput.files=[{name:'fixture.txt',type:'text/plain',size:bytes.length,arrayBuffer:async()=>bytes.buffer}];
+ const before=f.requests.length;await fileInput.onchange();assert.equal(f.requests.length,before);
+ const preview=find(screen,x=>x.className==='ai-chat-attachment-preview');assert.equal(preview.hidden,false);
+ assert.ok(find(preview,x=>x.textContent.includes('fixture.txt')));assert.ok(find(preview,x=>x.textContent.includes('fixture selected text')));
+ field.value='объясни';field.oninput();await f.click(screen,'Отправить файл выбранному ИИ');const req=f.requests.filter(x=>x.path==='ai-dialogs/analyze');
+ assert.equal(req.length,1);assert.deepEqual(JSON.parse(JSON.stringify(req[0].body.attachment)),{mime:'text/plain',base64:Buffer.from(bytes).toString('base64')});
+ assert.equal(req[0].body.analysisConsent,true);assert.equal(req[0].body.model,'gpt-6-luna');assert.equal(preview.hidden,true);
+ assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,0);
+});
+
+test('invalid attachment and navigation never fall back to sending full-history text without explicit removal',async()=>{
+ const f=fixture(true,'ru',false,true,{attachmentAnalysis:true});await f.ui.refresh();await f.ui.select('gpt');let screen=f.es['modal-body'],field=find(screen,x=>x.className==='ai-chat-field'),input=find(screen,x=>x.type==='file');
+ field.value='объясни этот файл';field.oninput();const bytes=new Uint8Array([1,2,3]);input.files=[{name:'bad.png',type:'image/png',size:3,arrayBuffer:async()=>bytes.buffer}];await input.onchange();
+ assert.ok(find(screen,x=>x.textContent.includes('Файл не готов')));assert.equal(find(screen,x=>x.className==='ai-chat-send').disabled,true);await find(screen,x=>x.className==='ai-chat-send').onclick();assert.equal(f.requests.filter(x=>x.body).length,0);
+ await f.ui.select('grok');await f.ui.select('gpt');screen=f.es['modal-body'];field=find(screen,x=>x.className==='ai-chat-field');assert.equal(field.value,'объясни этот файл');assert.ok(find(screen,x=>x.textContent.includes('Файл не готов')));await find(screen,x=>x.className==='ai-chat-send').onclick();assert.equal(f.requests.filter(x=>x.body).length,0);
+ await f.click(screen,'Убрать файл');await f.click(screen,'Отправить');assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,1);
+});
+
+test('image analysis waits for bounded decode and model-change invalidation requires explicit reselect',async()=>{
+ let release,decodes=0;class FakeImage{constructor(){this.naturalWidth=1;this.naturalHeight=1;}decode(){decodes++;return new Promise(r=>release=r);}removeAttribute(){}}
+ const f=fixture(true,'en',false,true,{attachmentAnalysis:true,Image:FakeImage});await f.ui.refresh();await f.ui.select('gpt');const screen=f.es['modal-body'],field=find(screen,x=>x.className==='ai-chat-field'),input=find(screen,x=>x.type==='file');
+ const bytes=Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC','base64'));
+ const select=()=>{input.files=[{type:'image/png',name:'fixture.png',size:bytes.length,arrayBuffer:async()=>bytes.buffer}];return input.onchange();};
+ field.value='selected image only';field.oninput();const preparing=select();await new Promise(r=>setImmediate(r));assert.equal(decodes,1);const send=find(screen,x=>x.className==='ai-chat-send');assert.equal(send.disabled,true);await send.onclick();assert.equal(f.requests.filter(x=>x.body).length,0);release();await preparing;assert.equal(send.disabled,false);
+ f.setModel('gpt-6.2-sol');await f.click(screen,'Refresh history');assert.equal(send.disabled,true);assert.ok(find(screen,x=>x.textContent.includes('File is not ready')));await send.onclick();assert.equal(f.requests.filter(x=>x.body).length,0);
+ const reselect=select();await new Promise(r=>setImmediate(r));release();await reselect;assert.equal(send.disabled,false);await send.onclick();const writes=f.requests.filter(x=>x.body);assert.equal(writes.length,1);assert.equal(writes[0].path,'ai-dialogs/analyze');assert.equal(writes[0].body.model,'gpt-6.2-sol');
+});
+test('actual decode failure does not enable text fallback in a private AI screen',async()=>{
+ class BrokenImage{decode(){return Promise.reject(Error('bad decode'));}removeAttribute(){}}
+ const f=fixture(true,'en',false,true,{attachmentAnalysis:true,Image:BrokenImage});await f.ui.refresh();await f.ui.select('gpt');const screen=f.es['modal-body'],field=find(screen,x=>x.className==='ai-chat-field'),input=find(screen,x=>x.type==='file');
+ const bytes=Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC','base64'));field.value='explain';field.oninput();input.files=[{type:'image/png',name:'invalid.png',size:bytes.length,arrayBuffer:async()=>bytes.buffer}];await input.onchange();assert.ok(find(screen,x=>x.textContent.includes('File is not ready')));await find(screen,x=>x.className==='ai-chat-send').onclick();assert.equal(f.requests.filter(x=>x.body).length,0);
 });

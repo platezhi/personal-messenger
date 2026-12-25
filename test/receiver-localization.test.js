@@ -19,7 +19,7 @@ test('receiver interface errors and controls have EN and RU text, and only input
   for(const inHistory of [true,false]){
    let closes=0;
    const title=translateUi(language,'Ключ источника'),es={modal:{open:!inHistory},'modal-title':{textContent:inHistory?'Other':title}};
-   const run=new Function('uiText','$','modalHistory','closeModal','let receiverCatalogEpoch=0,receiverCatalog=[],receiverCatalogJob=null,receiverCatalogChecked=0,receiverFilterEntry=null,aiDialogFilter="receiver:abc";'+reset+'\nreturn resetReceiverCatalog;')(x=>translateUi(language,x),id=>es[id],inHistory?[{title}]:[],()=>closes++);
+   const run=new Function('uiText','$','modalHistory','closeModal','let receiverCatalogEpoch=0,receiverCatalog=[],receiverCatalogJob=null,receiverCatalogChecked=0,receiverCatalogRequest=0,receiverCatalogApplied=0,homeReceiverFilter="all",receiverFilterEntry=null,aiDialogFilter="receiver:abc";'+reset+'\nreturn resetReceiverCatalog;')(x=>translateUi(language,x),id=>es[id],inHistory?[{title}]:[],()=>closes++);
    run();assert.equal(closes,1);
   }
  }
