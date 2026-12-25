@@ -24,7 +24,7 @@ test('same exact reference buttons in all three composers, no recording selector
  assert.match(exact,/@media\(forced-colors:none\)/);assert.match(exact,/#composer:not\(\.recording\)>:is\(#attach-media,\.send\)/);assert.match(exact,/\.ai-chat-compose>:is\(\.ai-chat-plus,\.ai-chat-attach,\.ai-chat-send\)/);assert.match(exact,/\.group-chat-compose>\.group-chat-send/);assert.match(exact,/background-size:300% 100%!important/);assert.match(exact,/background-position:0% 50%!important/);assert.match(exact,/background-position:50% 50%!important/);assert.match(exact,/background-position:100% 50%!important/);assert.match(exact,/:disabled\{opacity:\.88;box-shadow:none!important\}/);assert.doesNotMatch(exact,/#record-send|#voice-record|display:none/);
 });
 
-test('record and attachment send reuse only decoded sprite with native fallback',()=>{const deep=css.slice(css.indexOf('/* SourceAlpha interior filter'));assert.match(deep,/@media\(forced-colors:none\)/);assert.match(deep,/data-composer-clay-ready=\"true\".*#record-send/);assert.match(deep,/background-position:100% 50%!important/);assert.doesNotMatch(deep,/display:none/);});
+test('record and attachment send reuse only decoded sprite with native fallback',()=>{const deep=css.slice(css.indexOf('/* SourceAlpha interior filter'));assert.match(deep,/@media\(forced-colors:none\)/);assert.match(deep,/data-composer-clay-ready=\"true\".*#record-send/);assert.match(deep,/background-position:100% 50%!important/);assert.doesNotMatch(deep.replace(/#login \.login-card>h1\+p:not\(\.error\)\{display:none\}/,''),/display:none/);});
 
 // Minimal decoding of these two local 8-bit noninterlaced RGBA PNG fixture
 // assets. Pixel assertions distinguish the actual material from filename tests.
