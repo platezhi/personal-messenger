@@ -225,18 +225,37 @@ test('grouped settings open even on style refresh failure and preserve every act
  await rows[7].onclick();assert.equal(screen.title,'О версии');rows[2].onclick();assert.equal(screen.title,'Личная ссылка');rows[3].onclick();assert.equal(screen.title,'Установить на телефон');
 });
 
+test('stylesheet marker, release and shell links match the actual client version',()=>{
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
+ const shell=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const release=JSON.parse(readFileSync(new URL('../public/release.json',import.meta.url),'utf8'));
+ const client=app.match(/const CLIENT_VERSION='([^']+)'/)?.[1];
+ assert.ok(client);
+ assert.equal(release.version,client);
+ const markers=[...css.matchAll(/--svyaz-ui-version:\s*(svyaz-[\d-]+)/g)];
+ assert.equal(markers.length,1);
+ assert.equal(markers[0][1],'svyaz-'+client.replace(/\./g,'-'));
+ assert.equal(shell.match(/href="\/style\.css\?v=([^"]+)"/)?.[1],client);
+ assert.equal(shell.match(/src="\/app\.js\?v=([^"]+)"/)?.[1],client);
+});
+
 test('stylesheet mismatch reloads a versioned asset, removes stale CSS only after version matches, and coalesces retries',async()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
  const start=app.indexOf('let matchingStyleLoad='),end=app.indexOf('void ensureCurrentStyles().catch',start);
+ const current=app.match(/const CLIENT_VERSION='([^']+)'/)?.[1],freshMarker=css.match(/--svyaz-ui-version:\s*(svyaz-[\d-]+)/)?.[1];
+ assert.ok(current&&freshMarker);
  let version='svyaz-1-8-9',added=[],oldRemoved=0;
  const old={href:'https://own.test/style.css?v=1.8.5',remove(){oldRemoved++;}};
  const doc={documentElement:{},querySelectorAll:()=>[old],createElement:()=>({remove(){this.removed=true;}}),head:{append(link){added.push(link);}}};
  const getComputedStyle=()=>({getPropertyValue:()=>version});
- const client=new Function('document','getComputedStyle','location','CLIENT_VERSION','requestAnimationFrame',app.slice(start,end)+'\nreturn {hasMatchingStyles,ensureCurrentStyles};')(doc,getComputedStyle,{href:'https://own.test/'},'1.9.0',fn=>fn());
+ const client=new Function('document','getComputedStyle','location','CLIENT_VERSION','requestAnimationFrame',app.slice(start,end)+'\nreturn {hasMatchingStyles,ensureCurrentStyles};')(doc,getComputedStyle,{href:'https://own.test/'},current,fn=>fn());
  assert.equal(client.hasMatchingStyles(),false);
  const a=client.ensureCurrentStyles(),b=client.ensureCurrentStyles();assert.equal(a,b);assert.equal(added.length,1);
- assert.match(added[0].href,/v=1\.9\.0&refresh=/);added[0].onload();assert.equal(await a,false);assert.equal(oldRemoved,0);assert.equal(added[0].removed,true);
- const c=client.ensureCurrentStyles();version='svyaz-1-9-0';added[1].onload();assert.equal(await c,true);assert.equal(oldRemoved,1);assert.equal(await client.ensureCurrentStyles(),true);assert.equal(added.length,2);
+ assert.equal(new URL(added[0].href,'https://own.test').searchParams.get('v'),current);
+ added[0].onload();assert.equal(await a,false);assert.equal(oldRemoved,0);assert.equal(added[0].removed,true);
+ const c=client.ensureCurrentStyles();version=freshMarker;added[1].onload();assert.equal(await c,true);assert.equal(oldRemoved,1);assert.equal(await client.ensureCurrentStyles(),true);assert.equal(added.length,2);
 });
 
 test('unified menu returns through every parent, restores form and scroll, handles explicit back and clears on close',async()=>{

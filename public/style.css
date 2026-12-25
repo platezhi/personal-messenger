@@ -482,7 +482,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-59;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-109;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -1381,7 +1381,7 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
  :root[data-composer-clay-ready="true"] #modal .ai-chat-compose>:is(.ai-chat-plus,.ai-chat-attach,.ai-chat-send),
  :root[data-composer-clay-ready="true"] #modal .group-chat-compose>.group-chat-send{
   color:transparent!important;text-shadow:none!important;border-color:transparent;
-  background-image:url('/composer-clay-unified-v3.png')!important;background-color:transparent!important;
+  background-image:url('/composer-clay-blue-v4.png')!important;background-color:transparent!important;
   background-repeat:no-repeat!important;background-size:300% 100%!important;background-position:100% 50%!important;
   background-origin:border-box;background-clip:border-box;
   box-shadow:0 2px 4px #25364a22;
@@ -1445,7 +1445,7 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 .gpt-inline-thumb button{min-height:44px;min-width:44px;display:grid;place-items:center;background:var(--deep-disc);color:var(--deep-ink);box-shadow:var(--deep-shadow);border:0}
 @media(forced-colors:none){
  :root[data-composer-clay-ready="true"] :is(#record-send,.attachment-sheet-actions .attachment-send){
-  color:transparent!important;background-color:transparent!important;background-image:url('/composer-clay-unified-v3.png')!important;background-repeat:no-repeat!important;background-size:300% 100%!important;background-position:100% 50%!important;border:0;box-shadow:var(--deep-shadow)
+  color:transparent!important;background-color:transparent!important;background-image:url('/composer-clay-blue-v4.png')!important;background-repeat:no-repeat!important;background-size:300% 100%!important;background-position:100% 50%!important;border:0;box-shadow:var(--deep-shadow)
  }
  :root[data-composer-clay-ready="true"] :is(#record-send,.attachment-sheet-actions .attachment-send) :is(svg,.attachment-send-arrow){opacity:0}
  :root[data-composer-clay-ready="true"] :is(#record-send,.attachment-sheet-actions .attachment-send):disabled{opacity:.65;box-shadow:none}

@@ -1,7 +1,7 @@
 // Связь: local immutable asset catalog. All geometry was exported offline from
 // the shipped UI and bundled Roboto; no network provider or per-contact generation.
 function freezeTree(value){if(value&&typeof value==='object'&&!Object.isFrozen(value)){for(const child of Object.values(value))freezeTree(child);Object.freeze(value);}return value;}
-export const UI_ASSET_FILES=freezeTree({avatarGlyphs:'/ui-avatar-glyphs-v1.svg',composer:'/composer-clay-unified-v3.png',settings:'/settings-clay-sprite-v1.png',ai:'/ai-clay-sprite-v1.jpeg',grok:'/grok-clay-black-v1.png',appIcon:'/icon-192.png'});
+export const UI_ASSET_FILES=freezeTree({avatarGlyphs:'/ui-avatar-glyphs-v1.svg',composer:'/composer-clay-blue-v4.png',settings:'/settings-clay-sprite-v1.png',ai:'/ai-clay-sprite-v1.jpeg',grok:'/grok-clay-black-v1.png',appIcon:'/icon-192.png'});
 export const UI_AVATAR_TONES=freezeTree([
  ['#f3f5fa','#dce2ed','#b9c2d0'],['#fffaf2','#f2e9d9','#d6c9b7'],['#ebf6eb','#d3e4d3','#acbfad'],['#f9f2fc','#e7d9ef','#c5b5d2'],['#fff3ef','#f0d8cf','#d2afa1']
 ]);
