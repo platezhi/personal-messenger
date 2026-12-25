@@ -45,7 +45,7 @@ test('nested profile/settings/attachment/confirmation remain true overlays and B
 test('ordinary unread ACK remains blocked while dock visible; mobile and desktop share porcelain nav and forced-colors',()=>{
  assert.match(app,/async function markRead\(\)\{if\([^\n]*\$\('modal'\)\.open/);
  assert.match(app,/if\(!\$\('modal'\)\.open\)\{syncChatPresentation\(\[\],true\);clearModalHistory\(\)/);
- assert.match(css,/#sidebar>\.bottom-nav\{[^}]*border-radius:999px[^}]*box-shadow:0 2px 5px/);
+ assert.match(css,/#sidebar>\.bottom-nav\{[^}]*border-radius:999px[^}]*box-shadow:inset/);
  assert.match(css,/#sidebar>\.bottom-nav\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
  assert.match(css,/@media\(forced-colors:active\)\{#sidebar>\.bottom-nav/);
 });

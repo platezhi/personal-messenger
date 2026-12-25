@@ -9,10 +9,12 @@ test('three real bottom-nav SVGs have distinct local inner-shade filters confine
   assert.ok(svg,name);const id='nav-engraved-'+name;
   assert.equal([...html.matchAll(new RegExp('id="'+id+'"','g'))].length,1);
   assert.match(svg,new RegExp('<filter id="'+id+'" x="0" y="0" width="24" height="24" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse"'));
-  assert.match(svg,/<feOffset in="SourceAlpha" dx="0.75" dy="0.9" result="shadeOffset"\/>/);
+  assert.match(svg,/<feOffset in="SourceAlpha" dx="0.5" dy="0.6" result="shadeOffset"\/>/);
+  assert.match(svg,/<feGaussianBlur in="shadeOffset" stdDeviation="0.4"/);
+  assert.match(svg,/<feFlood flood-color="#15191f" flood-opacity="0.76"/);
   assert.match(svg,/<feComposite in="SourceAlpha" in2="shadeBlur" operator="out" result="shadeMask"\/>/);
   assert.match(svg,/<feComposite in="shadeColor" in2="shadeMask" operator="in" result="innerShade"\/>/);
-  assert.match(svg,/<feOffset in="SourceAlpha" dx="-0.55" dy="-0.65" result="lightOffset"\/>/);
+  assert.match(svg,/<feOffset in="SourceAlpha" dx="-0.35" dy="-0.45" result="lightOffset"\/>/);
   assert.match(svg,/<feComposite in="SourceAlpha" in2="lightBlur" operator="out" result="lightMask"\/>/);
   assert.match(svg,/<feComposite in="lightColor" in2="lightMask" operator="in" result="innerLight"\/>/);
   assert.match(svg,/<feMerge><feMergeNode in="SourceGraphic"\/><feMergeNode in="innerShade"\/><feMergeNode in="innerLight"\/><\/feMerge>/);
@@ -22,9 +24,9 @@ test('three real bottom-nav SVGs have distinct local inner-shade filters confine
 });
 test('glyph graphite contrast, no outer shadow, dark/high-contrast native shape fallback and geometry unaffected',()=>{
  assert.match(capsule,/\.bottom-nav-button svg\{width:23px;height:23px\}/);
- assert.match(capsule,/\.bottom-nav-button svg\{stroke-width:2.4;color:#545b65\}/);
+ assert.match(capsule,/\.bottom-nav-button svg\{stroke-width:1.9;color:#545b65\}/);
  assert.match(capsule,/#nav-contacts svg circle\{fill:none\}/);
- assert.match(capsule,/#nav-calls svg path\{fill:none;stroke-width:1.8\}/);
+ assert.match(capsule,/#nav-calls svg path\{fill:none;stroke-width:1.5\}/);
  assert.doesNotMatch(capsule,/drop-shadow\(/);
  assert.match(capsule,/:root\[data-theme="dark"\] \.bottom-nav-button svg\{color:#dce2e9\}/);
  assert.match(capsule,/@media\(forced-colors:active\)[\s\S]*?\.bottom-nav-button svg>g\[filter\]\{filter:none\}/);

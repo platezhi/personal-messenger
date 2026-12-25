@@ -9,7 +9,7 @@ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
 const png=readFileSync(new URL('../public/composer-clay-white-v7.png',import.meta.url));
 const preload=app.slice(app.indexOf('/* composer-clay-preload */'),app.indexOf('/* end composer-clay-preload */'));
-const exact=css.slice(css.indexOf('/* Original supplied composer discs'),css.indexOf('/* Minimal, coherent action language'));
+const exact=css.slice(css.indexOf('/* Composer only:'),css.indexOf('/* End flat composer. */'));
 function fixture(w,h,decode){
  const root={dataset:{}};let instance;
  class FakeImage{constructor(){instance=this;this.naturalWidth=w;this.naturalHeight=h;if(decode)this.decode=decode;}}
@@ -22,12 +22,13 @@ test('user supplied sprite is real 432x144 RGBA PNG; preload validates dimension
  f=fixture(432,144,()=>Promise.reject(Error('decode failed')));f.instance.onload();await new Promise(r=>setImmediate(r));assert.equal(f.root.dataset.composerClayReady,undefined);
  f=fixture(432,144);f.instance.onerror();assert.equal(f.root.dataset.composerClayReady,undefined);
 });
-test('same exact reference buttons in all three composers, no recording selector, forced colors fallback',()=>{
- assert.match(exact,/@media\(forced-colors:none\)/);assert.match(exact,/#composer:not\(\.recording\)>:is\(#attach-media,\.send\)/);assert.match(exact,/\.ai-chat-compose>:is\(\.ai-chat-plus,\.ai-chat-attach,\.ai-chat-send\)/);assert.match(exact,/\.group-chat-compose>\.group-chat-send/);assert.match(exact,/background-size:300% 100%!important/);assert.match(exact,/background-position:0% 50%!important/);assert.match(exact,/background-position:50% 50%!important/);assert.match(exact,/background-position:100% 50%!important/);assert.match(exact,/:disabled\{opacity:\.88;box-shadow:none!important\}/);assert.doesNotMatch(exact,/#record-send|#voice-record|display:none/);
+test('archived sprite is no longer used by the ordinary, group or AI composer; attachment sheet retains it',()=>{
+ assert.doesNotMatch(css,/data-composer-clay-ready="true"[^\n]*(?:#composer|ai-chat-compose|group-chat-compose|#record-send)/);
+ assert.doesNotMatch(css,/data-record-composer-clay-ready/);
+ assert.doesNotMatch(exact,/background-image|radial-gradient|drop-shadow/);
+ assert.match(css,/data-composer-clay-ready="true"\] \.attachment-sheet-actions \.attachment-send\{[\s\S]*?background-image:url\('\/composer-clay-white-v7.png'\)/);
+ assert.match(css,/data-composer-clay-ready="true"\] \.attachment-sheet-actions \.attachment-send :is\(svg,\.attachment-send-arrow\)\{opacity:0\}/);
 });
-
-test('record and attachment send reuse only decoded sprite with native fallback',()=>{const deep=css.slice(css.indexOf('/* SourceAlpha interior filter'));assert.match(deep,/@media\(forced-colors:none\)/);assert.match(deep,/data-composer-clay-ready=\"true\".*#record-send/);assert.match(deep,/background-position:100% 50%!important/);assert.doesNotMatch(deep.replace(/#login \.login-card>h1\+p:not\(\.error\)\{display:none\}/,''),/display:none/);});
-
 // Minimal decoding of these two local 8-bit noninterlaced RGBA PNG fixture
 // assets. Pixel assertions distinguish the actual material from filename tests.
 function rgba(bytes){
@@ -51,8 +52,8 @@ test('legacy approved v3 stays pixel-exact; original shared transparency and rim
   for(const offset of [0,144]){const j=(y*432+offset+x)*4;assert.equal(after[j+3],after[i+3]);if(r>=.79)assert.deepEqual(after.subarray(j,j+4),after.subarray(i,i+4));}
  }
  assert.notDeepEqual(after.subarray(0,144*4*432),before.subarray(0,144*4*432));
- assert.match(exact,/background-image:url\('\/composer-clay-white-v7.png'\)/);
- assert.match(css,/data-composer-clay-ready="true"\] :is\(#record-send,.attachment-sheet-actions .attachment-send\)\{[\s\S]*?background-image:url\('\/composer-clay-white-v7.png'\)/);
+ assert.doesNotMatch(exact,/background-image/);
+ assert.match(css,/data-composer-clay-ready="true"\] \.attachment-sheet-actions \.attachment-send\{[\s\S]*?background-image:url\('\/composer-clay-white-v7.png'\)/);
 });
 
 test('new white porcelain material preserves prior blue and gray source files, alpha, white molded glyphs and dark relief shadows',()=>{
@@ -85,8 +86,8 @@ test('new white porcelain material preserves prior blue and gray source files, a
   assert.ok(opaque>14000);assert.ok(blue>opaque*.7);assert.ok(white>350);
  }
  assert.match(css,/#app>#modal.desktop-chat-docked .group-chat-compose,#app>#modal.desktop-chat-docked .ai-chat-footer/);
- assert.match(exact,/@media\(forced-colors:none\)/);
- assert.match(exact,/data-composer-clay-ready="true"/);
+ assert.match(exact,/@media\(forced-colors:active\)/);
+ assert.doesNotMatch(exact,/data-composer-clay-ready/);
  assert.doesNotMatch(exact,/composer-clay-(?:user-v1|defined-v2|unified-v3|blue-v4|gray-v5|lavender-v6)/);
 });
 
@@ -110,16 +111,12 @@ test('idle recording sprite uses exact v7 shell and white raised glyphs, without
   assert.ok(white>250);assert.ok(relief>20);
  }
 });
-test('recording sprite independently preloads with decode/dimensions, fails safely and preserves native SVG fallback',async()=>{
- const code=app.slice(app.indexOf('/* record-composer-clay-preload */'),app.indexOf('/* end record-composer-clay-preload */'));
- function f(w,h,decode){const root={dataset:{}};let img;class FakeImage{constructor(){img=this;this.naturalWidth=w;this.naturalHeight=h;this.decode=decode;}}vm.runInNewContext(code,{document:{documentElement:root},Image:FakeImage,Promise});return {root,img};}
- let x=f(288,144,()=>Promise.resolve());assert.equal(x.img.src,'/composer-record-white-v1.png');x.img.onload();await new Promise(r=>setImmediate(r));assert.equal(x.root.dataset.recordComposerClayReady,'true');
- x=f(432,144,()=>Promise.resolve());x.img.onload();assert.equal(x.root.dataset.recordComposerClayReady,undefined);
- x=f(288,144,()=>Promise.reject(Error('decode')));x.img.onload();await new Promise(r=>setImmediate(r));assert.equal(x.root.dataset.recordComposerClayReady,undefined);
- const block=css.slice(css.indexOf('/* Idle recording tools'),css.indexOf('#composer{padding-inline:max(14px'));
- assert.match(block,/@media\(forced-colors:none\)/);assert.match(block,/#composer:not\(\.recording\)>:is\(#record-mode,#voice-record\)/);
- assert.match(block,/background-size:200% 100%!important/);assert.match(block,/\[data-record-glyph="audio"\]\{background-position:0% 50%!important/);assert.match(block,/\[data-record-glyph="video"\]\{background-position:100% 50%!important/);
- assert.match(block,/svg\{opacity:0\}/);assert.match(block,/:disabled\{opacity:\.88;box-shadow:none!important\}/);assert.doesNotMatch(block,/#record-pause|#record-send|chat-call|display:none/);
+test('recording keeps native SVGs and no longer preloads unused raised record material',()=>{
+ assert.doesNotMatch(app,/record-composer-clay-preload|dataset.recordComposerClayReady/);
+ assert.doesNotMatch(css,/data-record-composer-clay-ready/);
+ assert.match(exact,/#composer:not\(\.recording\)>:is\(#attach-media,\.send,#record-mode,#voice-record\) svg/);
+ assert.match(exact,/svg\{stroke-width:2;filter:none;opacity:1\}/);
+ assert.match(exact,/#composer :is\(#record-mode,#voice-record,#record-pause,#record-send,#record-delete\) svg>g\[filter\]\{filter:none\}/);
 });
 test('actual recording mode painter keeps audio/video icon, sprite cell and aria label in sync',()=>{
  const code=app.slice(app.indexOf('function paintRecordMode('),app.indexOf('function liveRecord('));
