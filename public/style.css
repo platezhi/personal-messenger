@@ -446,13 +446,16 @@ dialog::backdrop{background:#0005}
 #modal.settings-screen [data-settings-clay-kind="info"]{--settings-clay-y:77.777778%}
 #modal.settings-screen [data-settings-clay-kind="update"]{--settings-clay-y:88.888889%}
 #modal.settings-screen [data-settings-clay-kind="logout"]{--settings-clay-y:100%}
-/* No matching asset in source for install/storage: keep truthful glyphs on soft clay discs. */
-#modal.settings-screen [data-settings-clay-kind="install"]{background:radial-gradient(circle at 28% 23%,#ffd88c,#efb55d 60%,#dfa04b);border-radius:10px;box-shadow:0 1px 2px #6c52302b}
-#modal.settings-screen [data-settings-clay-kind="storage"]{background:radial-gradient(circle at 28% 23%,#a5d9fb,#64b3e7 60%,#4697d2);border-radius:10px;box-shadow:0 1px 2px #23486c2b}
-#modal.settings-screen :is([data-settings-clay-kind="install"],[data-settings-clay-kind="storage"]) svg{filter:drop-shadow(0 1px 1px #34516f45)}
+/* Standalone clay objects: the existing 30px slot is transparent, not a tile.
+   Keep the ordinary outline underneath as a high-contrast fallback. */
+#modal.settings-screen .settings-icon[data-settings-molded="true"]{background:transparent;border:0;border-radius:0;box-shadow:none}
+#modal.settings-screen .settings-icon[data-settings-molded="true"]>svg:not(.settings-molded-icon){display:none}
+#modal.settings-screen .settings-icon[data-settings-molded="true"]>.settings-molded-icon{display:block;width:30px;height:30px;overflow:visible}
 @media(forced-colors:active){
  #modal.settings-screen[data-settings-clay-ready="true"] .settings-icon,#modal.settings-screen .settings-icon{background:Canvas!important;color:CanvasText!important;filter:none;box-shadow:none}
  #modal.settings-screen[data-settings-clay-ready="true"] .settings-icon svg,#modal.settings-screen .settings-icon svg{visibility:visible!important;filter:none}
+ #modal.settings-screen .settings-icon[data-settings-molded="true"]>svg:not(.settings-molded-icon){display:block}
+ #modal.settings-screen .settings-icon[data-settings-molded="true"]>.settings-molded-icon{display:none}
 }
 
 .settings-version{text-align:center;color:var(--muted);font-size:12px;flex:none;margin:0 0 4px}
@@ -928,8 +931,7 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 #sidebar.home-tabs-visible .home-tab-toolbar{margin-bottom:0}
 /* A seamless folder/list owns the top edge. No corner notch under the selected
    tab; keep lower radii and non-folder directories unchanged. */
-#sidebar.home-tabs-visible:not(.home-nonpersonal) #contacts>.contact:first-child,
-#sidebar.home-tabs-visible:has(>#home-chat-filters[hidden]) #contacts>.contact:first-child{
+#sidebar.home-tabs-visible #contacts>.contact:first-child{
  border-top-left-radius:0;border-top-right-radius:0
 }
 /* Safari touch can retain :hover after a group dialog closes. This is not
@@ -941,16 +943,17 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
  #app:not(.chat-open) #sidebar.home-tabs-visible #contacts>.contact.selected{background:var(--panel)}
 }
 
-/* Where filters are actually absent, the raised tab meets the list card
-   directly; no negative overlap, borders, or change to the compose target. */
-#sidebar.home-tabs-visible.home-nonpersonal:has(>#home-chat-filters:not([hidden])) .home-tab-toolbar{margin-bottom:5px}
-#sidebar.home-tabs-visible:not(.home-nonpersonal) .home-chat-tab[aria-pressed="true"],#sidebar.home-tabs-visible:has(>#home-chat-filters[hidden]) .home-chat-tab[aria-pressed="true"]{background:var(--panel)}
-@media(forced-colors:active){#sidebar.home-tabs-visible:not(.home-nonpersonal) .home-chat-tab[aria-pressed="true"],#sidebar.home-tabs-visible:has(>#home-chat-filters[hidden]) .home-chat-tab[aria-pressed="true"]{background:Highlight}}
+/* One reserved filter strip above every folder: identical vertical geometry
+   and the same seamless raised tab/list edge, even without real controls. */
+#sidebar.home-tabs-visible .home-chat-tab[aria-pressed="true"]{background:var(--panel)}
+@media(forced-colors:active){#sidebar.home-tabs-visible .home-chat-tab[aria-pressed="true"]{background:Highlight}}
 
 @media(forced-colors:active){.home-chat-tab[aria-pressed="true"],:root[data-theme="dark"] .home-chat-tab[aria-pressed="true"]{background:Highlight;color:HighlightText;border:0}}
-.home-chat-filters{margin-top:6px;gap:6px}
-.home-chat-filter{min-height:31px;padding:5px 10px;font-size:12px;font-weight:550;border-radius:999px;background:transparent;color:var(--muted)}
+.home-chat-filters{margin-top:6px;gap:6px;height:31px;min-height:31px;max-height:31px;flex:0 0 31px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.home-chat-filters::-webkit-scrollbar{display:none}
+.home-chat-filter{flex:0 0 auto;white-space:nowrap;min-height:31px;padding:5px 10px;font-size:12px;font-weight:550;border-radius:999px;background:transparent;color:var(--muted)}
 .home-chat-filter[aria-pressed="true"]{background:var(--button-soft,var(--surface));color:var(--button-link,var(--link))}
+.home-chat-filter:focus-visible{outline-offset:-2px}
 #sidebar.home-nonpersonal #unread-total{display:none!important}
 @media(max-width:350px){.home-tab-toolbar,.home-chat-filters{margin-inline:12px}.home-chat-tab{padding-inline:5px;font-size:12px}}
 
@@ -1015,7 +1018,7 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 .ai-chat-header-avatar::before{content:attr(data-ai-header-label);font-size:11px;font-weight:700}
 
 /* Receiver subcategories in the existing Sources tab, not a duplicate top bar. */
-.home-chat-filters.receiver-category-filters{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+.home-chat-filters.receiver-category-filters{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
 .receiver-category-filters .home-chat-filter{flex:0 0 auto;white-space:nowrap}
 .receiver-feed-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:8px}
 .receiver-feed-filters label{display:grid;gap:3px;min-width:0}
@@ -1251,10 +1254,11 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 .avatar[data-clay-tone="3"]{--clay-avatar-light:#f9f2fc;--clay-avatar-mid:#e7d9ef;--clay-avatar-edge:#c5b5d2}
 .avatar[data-clay-tone="4"]{--clay-avatar-light:#fff3ef;--clay-avatar-mid:#f0d8cf;--clay-avatar-edge:#d2afa1}
 .avatar[data-clay-tone]:not(.ai-avatar):not(:has(>img)){
- color:#353c45;font-weight:700;background:radial-gradient(circle at 66% 73%,var(--clay-avatar-light) 0%,var(--clay-avatar-mid) 63%,var(--clay-avatar-edge) 100%);
- text-shadow:none;box-shadow:inset 2px 2px 4px #33405247,inset -1px -1px 3px #fff9;
+ color:#353c45;font-weight:700;background:radial-gradient(circle at 29% 23%,var(--clay-avatar-light) 0%,var(--clay-avatar-mid) 58%,var(--clay-avatar-edge) 100%);
+ text-shadow:0 1px 0 #fff6,0 1.6px 1.5px #1a263f55;box-shadow:inset 1px 1px 2px #fff9,inset -1.5px -2px 3px #33405225,0 2px 4px #202b4230;
 }
-:root[data-theme="dark"] .avatar[data-clay-tone]:not(.ai-avatar):not(:has(>img)){box-shadow:inset 2px 2px 4px #151c2b66,inset -1px -1px 3px #ffffff77}
+:root[data-theme="dark"] .avatar[data-clay-tone]:not(.ai-avatar):not(:has(>img)){box-shadow:inset 1px 1px 2px #fff8,inset -1.5px -2px 3px #33405230,0 2px 4px #0005}
+
 /* Photos are real image children; draw a narrow recess on their existing
    wrappers, never on the image bytes. Keep existing shape and hit geometry. */
 :is(.avatar:not(.ai-avatar),.message-avatar:not(.ai-avatar),#profile-logo:not(.brand-cloud),.profile-preview:not(.brand-cloud)):has(>.avatar-photo){

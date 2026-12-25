@@ -12,7 +12,7 @@ test('supplied transparent sprite is exactly ten 96px cells, no other screen sty
  assert.match(css,/background-size:100% 1000%/);
  for(const [kind,y] of [['profile','0'],['ai','11.111111'],['link-purple','22.222222'],['link-green','33.333333'],['bell','55.555556'],['theme','66.666667'],['info','77.777778'],['update','88.888889'],['logout','100']])assert.ok(css.includes('[data-settings-clay-kind="'+kind+'"]{--settings-clay-y:'+y+'%}')||kind==='link-green'&&css.includes('[data-settings-clay-kind="link-blue"]{--settings-clay-y:'+y+'%}'),kind);
  assert.match(css,/link-blue"\]\{filter:hue-rotate\(84deg\)/);
- assert.match(css,/data-settings-clay-kind="install"\]\{background:radial-gradient/);assert.match(css,/data-settings-clay-kind="storage"\]\{background:radial-gradient/);
+ assert.match(css,/data-settings-molded="true"\]\{background:transparent;border:0;border-radius:0;box-shadow:none/);assert.match(app,/name!=='install'&&name!=='storage'/);
  assert.match(css,/@media\(forced-colors:active\)\{\s*#modal\.settings-screen\[data-settings-clay-ready="true"\]/);
 });
 test('preload once, retain fallback on failure or bad dimensions, no unrelated logo calls',async()=>{

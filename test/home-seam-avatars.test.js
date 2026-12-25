@@ -15,28 +15,28 @@ test('single plus and unread count outside search form, full-width tabs, narrow 
  assert.ok(320-24-12-36-34>200); // 320px: margins, two gaps, plus and 99+ badge leave >200px search
  assert.match(app,/\$\('new-compose'\).onclick=openNewCompose/);
  assert.match(app,/badge.textContent=count>99\?'99\+':String\(count\);badge.hidden=count===0/);
- assert.match(app,/if\(filters.nextElementSibling!==toolbar\)sidebar.insertBefore\(filters,toolbar\)/);
- assert.match(app,/else if\(toolbar.nextElementSibling!==filters\)sidebar.insertBefore\(filters,toolbar.nextElementSibling\)/);
+ assert.match(app,/if\(visible&&toolbar&&sidebar&&toolbar.parentNode===sidebar&&filters.parentNode===sidebar&&filters.nextElementSibling!==toolbar\)sidebar.insertBefore\(filters,toolbar\)/);
 });
 test('seamless home list top corners flat only with joined tabs, no sticky touch hover, selected desktop and keyboard untouched',()=>{
- assert.match(css,/#sidebar.home-tabs-visible:not\(\.home-nonpersonal\) #contacts>\.contact:first-child,\s*#sidebar.home-tabs-visible:has\(>#home-chat-filters\[hidden\]\) #contacts>\.contact:first-child\{\s*border-top-left-radius:0;border-top-right-radius:0/);
+ assert.match(css,/#sidebar.home-tabs-visible #contacts>\.contact:first-child\{\s*border-top-left-radius:0;border-top-right-radius:0/);
  assert.match(css,/#sidebar #contacts>\.contact:last-child\{border-bottom-left-radius:20px;border-bottom-right-radius:20px\}/);
  assert.match(css,/@media\(hover:none\),\(pointer:coarse\)\{\s*#sidebar.home-tabs-visible #contacts>\.contact:not\(\.selected\):hover\{background:var\(--panel\)\}/);
  assert.match(css,/@media\(max-width:680px\)\{\s*#app:not\(\.chat-open\) #sidebar.home-tabs-visible #contacts>\.contact.selected\{background:var\(--panel\)\}/);
  assert.match(css,/#sidebar #contacts>\.contact.selected\{background:var\(--selected\)\}/);
  assert.match(css,/#sidebar #contacts>\.contact>\.contact-main:focus-visible\{outline:2px solid/);
  assert.match(css,/#sidebar.home-tabs-visible \.home-tab-toolbar\{margin-bottom:0\}/);
- assert.match(css,/#sidebar.home-tabs-visible.home-nonpersonal:has\(>#home-chat-filters:not\(\[hidden\]\)\) \.home-tab-toolbar\{margin-bottom:5px\}/);
+ assert.doesNotMatch(css,/#sidebar.home-tabs-visible.home-nonpersonal[^}]*margin-bottom:5px/);
 });
-test('ordinary avatars retain palette and actual photos with inset-only recess, no AI/logo or geometry mutation',()=>{
+test('generated letters regain original convex palette; only real photos retain recessed overlay',()=>{
  const clay=css.slice(css.indexOf('.avatar[data-clay-tone="0"]'),css.indexOf('/* Authorized 2048'));
- assert.match(clay,/\.avatar\[data-clay-tone\]:not\(\.ai-avatar\):not\(:has\(>img\)\)\{[\s\S]*?background:radial-gradient\(circle at 66% 73%,var\(--clay-avatar-light\)[\s\S]*?text-shadow:none;box-shadow:inset 2px 2px 4px/);
+ assert.match(clay,/\.avatar\[data-clay-tone\]:not\(\.ai-avatar\):not\(:has\(>img\)\)\{[\s\S]*?background:radial-gradient\(circle at 29% 23%,var\(--clay-avatar-light\)[\s\S]*?text-shadow:0 1px 0 #fff6,0 1.6px 1.5px #1a263f55;box-shadow:inset 1px 1px 2px/);
  const photo='.avatar:not(.ai-avatar),.message-avatar:not(.ai-avatar),#profile-logo:not(.brand-cloud),.profile-preview:not(.brand-cloud)';
  assert.ok(clay.includes(':is('+photo+'):has(>.avatar-photo)::after'));
  assert.match(clay,/content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;\s*box-shadow:inset 2px 3px 5px/);
  assert.match(clay,/@media\(forced-colors:active\)[\s\S]*?\)\:has\(>\.avatar-photo\)::after\{content:none\}/);
- assert.doesNotMatch(clay,/box-shadow:[^;\n}]*,0 2px|filter:|background-image:|width:|height:|object-fit:/);
+ assert.match(clay,/0 2px 4px #202b4230/);assert.doesNotMatch(clay,/filter:|background-image:|width:|height:|object-fit:/);
  assert.match(css,/\.avatar-photo\{display:block;width:100%;height:100%;object-fit:cover\}/);
+ assert.match(app,/function groupChatAvatar\(state\)\{\s*const avatar=node\('span',state.title.slice\(0,1\).toUpperCase\(\),'avatar'\)/);
  assert.match(app,/function avatarImage\(el,data,placeholder\)\{el.replaceChildren\(\);if\(avatarDataValid\(data\)\)\{const image=node\('img',undefined,'avatar-photo'\);image.src=data;image.alt='';el.append\(image\);/);
  assert.match(css,/background-image:url\('\/grok-clay-black-v1.png'\)/);
  assert.match(css,/\.ai-avatar\[data-ai-default-provider="grok"\]\[data-ai-default-ready="true"\]:not\(\[data-local-ai-logo-present="true"\]\)/);

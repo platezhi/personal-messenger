@@ -51,7 +51,7 @@ test('source filter, search and unread contact preserved; AI chooser explicit se
  const f=fixture();await f.ui.refresh();const {es}=f;
  assert.deepEqual(es['home-chat-tabs'].children.map(x=>x.textContent),['Чаты','ИИ']);
  assert.ok(find(es.contacts,e=>e.textContent==='Вова'));assert.ok(find(es.contacts,e=>e.className==='unread-badge'&&e.textContent==='2'));assert.equal(find(es.contacts,e=>e.textContent==='GPT'),undefined);
- await f.click(es['home-chat-tabs'],'ИИ');assert.equal(find(es.contacts,e=>e.textContent==='Вова'),undefined);assert.equal(find(es.contacts,e=>e.textContent==='GPT'),undefined);assert.ok(find(es.contacts,e=>e.textContent==='Пока нет диалогов ИИ'));assert.equal(es['home-chat-filters'].hidden,true);
+ await f.click(es['home-chat-tabs'],'ИИ');assert.equal(find(es.contacts,e=>e.textContent==='Вова'),undefined);assert.equal(find(es.contacts,e=>e.textContent==='GPT'),undefined);assert.ok(find(es.contacts,e=>e.textContent==='Пока нет диалогов ИИ'));assert.equal(es['home-chat-filters'].hidden,false);assert.equal(es['home-chat-filters'].attrs['aria-hidden'],'true');
  es['home-search-input'].value='no match';f.ui.render();assert.equal(find(es.contacts,e=>e.textContent==='GPT'),undefined);
  es['home-search-input'].value='';f.ui.render();
  assert.equal(find(es.contacts,e=>e.textContent==='Новый диалог ИИ'),undefined);f.ui.section('contacts');

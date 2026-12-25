@@ -35,11 +35,11 @@ test('glyph graphite contrast, no outer shadow, dark/high-contrast native shape 
  for(const [a,b] of [['545b65','e8eaee'],['dce2e9','37393e']])assert.ok((Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05)>4.5);
 });
 
-test('no slit between folder and list; filters move above personal tabs with real DOM and receiver still under tabs',()=>{
+test('no slit between folder and list; stable filter strip above every folder, with real DOM order',()=>{
  assert.match(css,/#sidebar.home-tabs-visible \.home-tab-toolbar\{margin-bottom:0\}/);
- assert.match(css,/#sidebar.home-tabs-visible.home-nonpersonal:has\(>#home-chat-filters:not\(\[hidden\]\)\) \.home-tab-toolbar\{margin-bottom:5px\}/);
- assert.match(css,/#sidebar.home-tabs-visible:not\(\.home-nonpersonal\) \.home-chat-tab\[aria-pressed="true"\][\s\S]*?background:var\(--panel\)/);
+ assert.doesNotMatch(css,/#sidebar.home-tabs-visible.home-nonpersonal[^}]*margin-bottom:5px/);
+ assert.match(css,/#sidebar.home-tabs-visible \.home-chat-tab\[aria-pressed="true"\][\s\S]*?background:var\(--panel\)/);
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(app,/if\(visible&&aiDialogFilter==='personal'\)\{\s*if\(filters.nextElementSibling!==toolbar\)sidebar.insertBefore\(filters,toolbar\)/);
- assert.match(app,/else if\(toolbar.nextElementSibling!==filters\)sidebar.insertBefore\(filters,toolbar.nextElementSibling\)/);
+ assert.match(app,/if\(visible&&toolbar&&sidebar&&toolbar.parentNode===sidebar&&filters.parentNode===sidebar&&filters.nextElementSibling!==toolbar\)sidebar.insertBefore\(filters,toolbar\)/);
+ assert.doesNotMatch(app,/sidebar.insertBefore\(filters,toolbar.nextElementSibling\)/);
 });

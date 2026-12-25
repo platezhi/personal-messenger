@@ -45,9 +45,9 @@ test('actual catalogs yield one tab row, groups/AI/sources separate, no syntheti
  assert.deepEqual(es['home-chat-tabs'].children.map(x=>x.textContent),['Chats','Groups','AI','Sources']);
  assert.deepEqual(f.rows(),['GPT','Read fixture','Unread fixture']);assert.ok(!find(es['home-chat-tabs'],e=>['Mail','Important','Subscriptions'].includes(e.textContent)));
  f.ui.section('contacts');assert.ok(es['home-chat-tabs'].hidden);const ownAI=find(es.contacts,e=>e.className==='ai-contact-section');assert.ok(ownAI);assert.equal(es.contacts.children[0],ownAI);assert.ok(find(ownAI,e=>e.textContent==='My AI agents'));assert.ok(find(ownAI,e=>e.textContent==='GPT'));assert.equal(f.contacts.length,2);assert.ok(find(ownAI,e=>e.attrs['aria-label']==='Add AI'));f.ui.section('chats');
- await f.click(es['home-chat-tabs'],'Groups');assert.equal(es['home-chat-filters'].hidden,true);assert.deepEqual(f.rows(),['Группы']);assert.equal(es['contacts-title'].textContent,'Groups');assert.ok(es.sidebar.classes.has('home-tabs-visible'));assert.equal(es['home-tab-toolbar'].hidden,false);assert.equal(find(es.contacts,e=>e.className==='unread-badge'),undefined);
- await f.click(es['home-chat-tabs'],'AI');assert.deepEqual(f.rows(),['GPT']);assert.equal(es['home-chat-filters'].hidden,true);
- await f.click(es['home-chat-tabs'],'Sources');assert.equal(es['contacts-title'].textContent,'Sources');assert.deepEqual(f.rows(),['Чаты']);assert.equal(es['home-chat-filters'].hidden,false);assert.equal(es.sidebar.children[0],es['home-tab-toolbar']);assert.deepEqual(es['home-chat-filters'].children.map(x=>x.textContent),['All','Services']);
+ await f.click(es['home-chat-tabs'],'Groups');assert.equal(es['home-chat-filters'].hidden,false);assert.equal(es['home-chat-filters'].attrs['aria-hidden'],'true');assert.equal(es['home-chat-filters'].children.length,0);assert.equal(es.sidebar.children[0],es['home-chat-filters']);assert.deepEqual(f.rows(),['Группы']);assert.equal(es['contacts-title'].textContent,'Groups');assert.ok(es.sidebar.classes.has('home-tabs-visible'));assert.equal(es['home-tab-toolbar'].hidden,false);assert.equal(find(es.contacts,e=>e.className==='unread-badge'),undefined);
+ await f.click(es['home-chat-tabs'],'AI');assert.deepEqual(f.rows(),['GPT']);assert.equal(es['home-chat-filters'].hidden,false);assert.equal(es['home-chat-filters'].attrs['aria-hidden'],'true');assert.equal(es['home-chat-filters'].children.length,0);assert.equal(es.sidebar.children[0],es['home-chat-filters']);
+ await f.click(es['home-chat-tabs'],'Sources');assert.equal(es['contacts-title'].textContent,'Sources');assert.deepEqual(f.rows(),['Чаты']);assert.equal(es['home-chat-filters'].hidden,false);assert.equal(es.sidebar.children[0],es['home-chat-filters']);assert.deepEqual(es['home-chat-filters'].children.map(x=>x.textContent),['All','Services']);
  es['home-search-input'].value='нет';f.ui.render();assert.deepEqual(f.rows(),[]);assert.ok(find(es.contacts,e=>e.textContent==='No sources found'));
  es['home-search-input'].value='';f.ui.render();const source=find(es.contacts,e=>e.className==='contact-main');await source.onclick();assert.deepEqual(f.opened,[['receiver',ids.source]]);
  f.ui.receiverGate(false);f.ui.render();assert.equal(es['contacts-title'].textContent,'Chats');assert.deepEqual(es['home-chat-tabs'].children.map(x=>x.textContent),['Chats','Groups','AI']);assert.deepEqual(f.rows(),['GPT','Read fixture','Unread fixture']);
@@ -55,6 +55,7 @@ test('actual catalogs yield one tab row, groups/AI/sources separate, no syntheti
 test('category and filters directly below search, responsive tab strip and original chat/call icon sizes',()=>{
  assert.match(html,/<div class="home-search-row"><form id="home-search"[\s\S]*?<\/form><span id="unread-total"[^>]+hidden>0<\/span><button id="new-compose"[\s\S]*?<\/button><\/div><div id="home-tab-toolbar"[^>]+hidden><div id="home-chat-tabs"[^>]+hidden><\/div><\/div><div id="home-chat-filters"[^>]+hidden><\/div><div class="side-actions">/);
  assert.match(css,/\.home-chat-tabs\{overflow-x:auto;scrollbar-width:none/);
+ assert.match(css,/\.home-chat-filters\{margin-top:6px;gap:6px;height:31px;min-height:31px;max-height:31px;flex:0 0 31px/);
  assert.match(css,/\.home-chat-tab\{[^}]*white-space:nowrap/);
  assert.match(css,/@media\(max-width:350px\)\{\.home-tab-toolbar,\.home-chat-filters\{margin-inline:12px\}/);
  assert.match(css,/#sidebar #contacts\{--chat-list-avatar:50px/);
@@ -75,7 +76,7 @@ test('Sources tab real category subfilters, priority/unread updates, muted sourc
  await f.click(es['home-chat-filters'],'Services');assert.deepEqual(f.rows(),['CRM']);assert.equal(find(es.contacts,e=>e.className==='receiver-unread'),undefined);assert.ok(find(es.contacts,e=>e.textContent==='Muted'));
  f.ui.receiver([device,{...service,active:false}]);assert.deepEqual(f.rows(),['Чаты']);assert.deepEqual(es['home-chat-filters'].children.map(x=>x.textContent),['All','Devices']);
  await f.click(es['home-chat-tabs'],'Chats');assert.deepEqual(f.rows(),['GPT','Read fixture','Unread fixture']);assert.equal(es.sidebar.children[0],es['home-chat-filters']);assert.deepEqual(es['home-chat-filters'].children.map(x=>x.textContent),['All','Unread']);
- await f.click(es['home-chat-tabs'],'AI');assert.deepEqual(f.rows(),['GPT']);assert.equal(es['home-chat-filters'].hidden,true);
+ await f.click(es['home-chat-tabs'],'AI');assert.deepEqual(f.rows(),['GPT']);assert.equal(es['home-chat-filters'].hidden,false);assert.equal(es['home-chat-filters'].attrs['aria-hidden'],'true');assert.equal(es['home-chat-filters'].children.length,0);assert.equal(es.sidebar.children[0],es['home-chat-filters']);
 });
 
 test('All mixes actual AI and human conversations in one sorted, searchable list; no duplicate, empty AI or invented unread',async()=>{

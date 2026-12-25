@@ -44,5 +44,5 @@ test('folder tabs and compact status fit narrow phone and preserve keyboard/filt
  assert.match(css,/@media\(max-width:350px\)\{#sidebar \.header-actions\{gap:4px\}#server-status\{width:30px;flex-basis:30px\}/);
  assert.match(css,/\.home-chat-tab:focus-visible\{outline-offset:-3px\}/);
  assert.ok(320-28-8-12-30-108-38>=90);
- assert.match(app,/toolbar.hidden=!visible/);assert.match(app,/toggle\('home-tabs-visible',visible\)/);assert.match(app,/filters.hidden=!visible\|\|!\(aiDialogFilter==='personal'\|\|sourceChoices.length\)/);
+ assert.match(app,/toolbar.hidden=!visible/);assert.match(app,/toggle\('home-tabs-visible',visible\)/);assert.match(app,/filters.hidden=!visible;filters.setAttribute\('aria-hidden',String\(!visible\|\|!hasFilters\)\)/);
 });

@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.71-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.73-i18n1';
 /* composer-clay-preload */
 (function preloadComposerClay(){
  const root=typeof document!=='undefined'?document.documentElement:null;
@@ -1259,17 +1259,13 @@ function aiDialogFilterBar(){
  const visible=homeSection==='chats'&&!!key&&!!me;
  const sourceChoices=aiDialogFilter==='receiver'&&typeof receiverCategoryFilters==='function'?receiverCategoryFilters():[];
  const sourceSelection=sourceChoices.length?homeReceiverFilter:'all';
- tabs.hidden=!visible;filters.hidden=!visible||!(aiDialogFilter==='personal'||sourceChoices.length);const toolbar=$('home-tab-toolbar');if(toolbar)toolbar.hidden=!visible;
+ const hasFilters=aiDialogFilter==='personal'||sourceChoices.length>0;
+ tabs.hidden=!visible;filters.hidden=!visible;filters.setAttribute('aria-hidden',String(!visible||!hasFilters));const toolbar=$('home-tab-toolbar');if(toolbar)toolbar.hidden=!visible;
  filters.classList.toggle('receiver-category-filters',visible&&sourceChoices.length>0);
  const sidebar=$('sidebar');sidebar?.classList?.toggle('home-nonpersonal',visible&&aiDialogFilter!=='personal');sidebar?.classList?.toggle('home-tabs-visible',visible);
- // Personal unread controls belong above the folder strip, immediately after
- // search. Move actual nodes (not CSS order), preserving keyboard traversal,
- // selected filter state and receiver categories' original position.
- if(toolbar&&sidebar&&toolbar.parentNode===sidebar&&filters.parentNode===sidebar){
-  if(visible&&aiDialogFilter==='personal'){
-   if(filters.nextElementSibling!==toolbar)sidebar.insertBefore(filters,toolbar);
-  }else if(toolbar.nextElementSibling!==filters)sidebar.insertBefore(filters,toolbar.nextElementSibling);
- }
+ // All folders reserve one fixed filter strip immediately after search.
+ // Only real filter controls are added. Empty strips have no focus targets.
+ if(visible&&toolbar&&sidebar&&toolbar.parentNode===sidebar&&filters.parentNode===sidebar&&filters.nextElementSibling!==toolbar)sidebar.insertBefore(filters,toolbar);
 
  if(visible){const label=choices.find(([v])=>v===aiDialogFilter)?.[1]||'Чаты';$('contacts-title').textContent=uiText(label);}
  const signature=JSON.stringify([visible,aiDialogFilter,homePersonalFilter,sourceSelection,sourceChoices,choices.map(([v,label])=>[v,uiText(label)])]);
@@ -1757,7 +1753,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openNewCompose;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.71';
+const CLIENT_VERSION='1.9.73';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -1822,6 +1818,43 @@ function settingsIcon(name,size=19){
  for(const [k,v] of Object.entries({width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.9','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,String(v));
  path.setAttribute('d',paths[name]||paths.info);svg.append(path);return svg;
 }
+// Two standalone molded silhouettes missing from the supplied sheet. Their
+// inline gradient and lighting are local; the ordinary outline remains for
+// forced colours. Unique IDs avoid collisions when a menu is retained in history.
+let settingsMoldedSerial=0;
+function settingsMoldedIcon(name){
+ if(name!=='install'&&name!=='storage')return null;
+ const ns='http://www.w3.org/2000/svg',prefix='settings-molded-'+(++settingsMoldedSerial),paint=prefix+'-paint',shade=prefix+'-shade';
+ const make=(tag,attrs={})=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e;};
+ const svg=make('svg',{width:30,height:30,viewBox:'0 0 32 32',class:'settings-molded-icon','aria-hidden':'true',focusable:'false'}),defs=make('defs');
+ const orange=name==='install',gradient=make('radialGradient',{id:paint,cx:'28%',cy:'20%',r:'85%'});
+ const stops=orange?['#ffe2a0','#f7b852','#d7822d']:['#b3e4ff','#69b9f1','#327ac2'];
+ for(const [i,color] of stops.entries())gradient.append(make('stop',{offset:['0%','53%','100%'][i],'stop-color':color}));
+ defs.append(gradient);
+ const filter=make('filter',{id:shade,x:0,y:0,width:32,height:32,filterUnits:'userSpaceOnUse',primitiveUnits:'userSpaceOnUse','color-interpolation-filters':'sRGB'});
+ filter.append(make('feGaussianBlur',{in:'SourceAlpha',stdDeviation:.72,result:'outerBlur'}),make('feOffset',{in:'outerBlur',dx:0,dy:1.1,result:'outerOffset'}),make('feFlood',{'flood-color':'#2a3440','flood-opacity':.24,result:'outerColor'}),make('feComposite',{in:'outerColor',in2:'outerOffset',operator:'in',result:'outerShade'}));
+ const edge=(kind,dx,dy,color,opacity)=>{
+  filter.append(make('feOffset',{in:'SourceAlpha',dx,dy,result:kind+'Offset'}),make('feGaussianBlur',{in:kind+'Offset',stdDeviation:.7,result:kind+'Blur'}),
+   make('feComposite',{in:'SourceAlpha',in2:kind+'Blur',operator:'out',result:kind+'Mask'}),
+   make('feFlood',{'flood-color':color,'flood-opacity':opacity,result:kind+'Colour'}),
+   make('feComposite',{in:kind+'Colour',in2:kind+'Mask',operator:'in',result:kind+'Edge'}));
+ };
+ edge('light',.9,.9,'#ffffff',.55);edge('dark',-.7,-.9,orange?'#a45b20':'#194f89',.33);
+ const merge=make('feMerge');for(const layer of ['outerShade','SourceGraphic','lightEdge','darkEdge'])merge.append(make('feMergeNode',{in:layer}));filter.append(merge);defs.append(filter);
+ const body=make('g',{filter:'url(#'+shade+')'});
+ if(orange){
+  const attrs={fill:'none',stroke:'url(#'+paint+')','stroke-width':5.3,'stroke-linecap':'round','stroke-linejoin':'round'};
+  // No badge behind it: the rounded tray and rising arrow themselves are clay.
+  body.append(make('path',{...attrs,d:'M5.5 15.5V24Q5.5 26 8 26H24Q26.5 26 26.5 24V15.5'}),make('path',{...attrs,d:'M16 20V5.5M9.5 11.5 16 5.5l6.5 6'}));
+ }else{
+  // Rounded hardware body, gently inset face and two visible indicator lights.
+  body.append(make('rect',{x:3.5,y:5.5,width:25,height:22,rx:6,fill:'url(#'+paint+')'}));
+  body.append(make('rect',{x:7.5,y:9,width:17,height:8.2,rx:2.8,fill:'#d8f2ff','fill-opacity':.9}));
+  body.append(make('path',{d:'M7.5 19H24.5',fill:'none',stroke:'#286caa','stroke-opacity':.7,'stroke-width':1.25,'stroke-linecap':'round'}));
+  body.append(make('circle',{cx:10.1,cy:22.8,r:1.45,fill:'#f6fcff'}),make('circle',{cx:15.3,cy:22.8,r:1.45,fill:'#def2fd'}),make('path',{d:'M21 22.8h3',stroke:'#286caa','stroke-opacity':.65,'stroke-width':1.3,'stroke-linecap':'round'}));
+ }
+ svg.append(defs,body);return svg;
+}
 // One same-origin sprite preload, only when Settings opens; SVG remains on load failure.
 let settingsClaySpritePromise;
 function prepareSettingsClay(dialog){
@@ -1836,7 +1869,7 @@ function settingsClayKind(icon,color){
 }
 function settingsRow(label,icon,color,fn,value=''){
  const b=btn('',fn,'settings-row'+(icon==='logout'?' settings-logout':''));
- const tile=node('span',undefined,'settings-icon settings-icon-'+color);tile.dataset.settingsClayKind=settingsClayKind(icon,color);tile.append(settingsIcon(icon));
+ const tile=node('span',undefined,'settings-icon settings-icon-'+color);tile.dataset.settingsClayKind=settingsClayKind(icon,color);tile.append(settingsIcon(icon));const molded=settingsMoldedIcon(icon);if(molded){tile.dataset.settingsMolded='true';tile.append(molded);}
  const labelSlot=node('span',label,'settings-label');
  b.append(tile,labelSlot);
  if(value)b.append(node('span',value,'settings-value'));
