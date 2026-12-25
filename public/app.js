@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.57-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.59-i18n1';
 let uiLanguage=initialLanguage(localStorage);
 const uiText=source=>translateUi(uiLanguage,source);
 const uiLocale=()=>localeCode(uiLanguage);
@@ -280,7 +280,9 @@ $('message').addEventListener('blur',()=>{composerComposing=false;syncViewport()
 function show(name){if(name!=='app'&&typeof resetLocalAiLogos==='function')resetLocalAiLogos();if(typeof resetReceiverCatalog==='function')resetReceiverCatalog();aiDialogReset();resetGroupsMvp();if(name==='app'){void aiDialogRefresh();void probeGroupsMvp();}for(const i of ['login','setup','app'])$(i).hidden=i!==name;document.body.classList.toggle('svyaz-app-open',name==='app');if(name==='app'){viewportHeight=0;viewportTop=0;syncViewport();aiDialogFilterBar();}else{syncViewport();const t=$('home-chat-tabs'),f=$('home-chat-filters');if(t)t.hidden=true;if(f)f.hidden=true;}}
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3200);}
 function status(ok){$('dot').classList.toggle('ok',ok);$('status').textContent=ok?uiText('Твой сервер на связи'):uiText('Нет связи с твоим сервером');}
-function node(tag,text,cl){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cl)e.className=cl;return e;}
+// Stable pastel variation for initials only; never touches the photo.
+function clayAvatarTone(seed){let h=0;for(const c of String(seed||'?'))h=(Math.imul(h,31)+c.codePointAt(0))>>>0;return String(h%5);}
+function node(tag,text,cl){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cl)e.className=cl;if(typeof text==='string'&&/^[\p{L}\p{N}?]$/u.test(text)&&typeof cl==='string'&&cl.split(/\s+/).includes('avatar')&&!cl.split(/\s+/).includes('ai-avatar'))e.dataset.clayTone=clayAvatarTone(text);return e;}
 // Menu history is local to the currently open dialog, never stored on disk.
 const modalHistory=[];
 function scrubReceiverSecretNodes(children){for(const child of children){if(child.tagName==='INPUT')child.value='';for(const input of child.querySelectorAll?.('input')||[])input.value='';}}
@@ -303,8 +305,8 @@ function syncGroupChatHeader(children){
  if(screen?.groupHeader)slot.append(screen.groupHeader);
 }
 function renderModalScreen(title,children,scroll=0){
- const dialog=$('modal'),body=$('modal-body'),attachment=title===uiText('Отправить вложение');dialog.classList.add('detail-sheet');dialog.classList.toggle('settings-screen',title===uiText('Настройки'));dialog.classList.toggle('attachment-sheet',attachment);dialog.classList.toggle('photo-gallery',title===uiText('Фото'));dialog.classList.toggle('gallery-chrome-hidden',false);dialog.classList.toggle('compact-sheet',attachment||title.endsWith('?'));
- $('modal-title').textContent=title;const close=$('close');close.setAttribute('aria-label',attachment?uiText('Закрыть и сохранить черновик'):title.endsWith('?')?uiText('Отмена'):uiText('Назад'));close.querySelector('path')?.setAttribute('d',attachment?'M6 6l12 12M18 6 6 18':'m15 18-6-6 6-6');
+ const dialog=$('modal'),body=$('modal-body'),attachment=title===uiText('Отправить вложение'),gallery=title===uiText('Фото');dialog.classList.add('detail-sheet');dialog.classList.toggle('settings-screen',title===uiText('Настройки'));dialog.classList.toggle('attachment-sheet',attachment);dialog.classList.toggle('photo-gallery',title===uiText('Фото'));dialog.classList.toggle('gallery-chrome-hidden',false);dialog.classList.toggle('compact-sheet',attachment||title.endsWith('?'));
+ $('modal-title').textContent=title;const close=$('close');close.setAttribute('aria-label',attachment?uiText('Закрыть и сохранить черновик'):gallery?uiText('Закрыть'):title.endsWith('?')?uiText('Отмена'):uiText('Назад'));close.querySelector('path')?.setAttribute('d',attachment||gallery?'M6 6l12 12M18 6 6 18':title.endsWith('?')?'m15 18-6-6 6-6':'M19 12H5 M12 5l-7 7 7 7');
  body.replaceChildren(...children);syncGroupPickerHeader(children);syncGroupChatHeader(children);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;body.scrollTop=scroll;
 }
 function modal(title,...children){
@@ -405,8 +407,8 @@ const avatarCache=new Map();
 let ownAvatarVersion=0,ownAvatarPresent=false,ownDetails={phone:'',email:'',links:[]};
 const avatarDataValid=x=>typeof x==='string'&&x.length<=18000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(x);
 async function cachedAvatar(contact,version){const slot=contact||'myself',cached=avatarCache.get(slot);if(cached?.version===version)return cached.promise;const promise=api('profile-avatar'+(contact?'?contact='+encodeURIComponent(contact):'')).then(d=>{if(d.version!==version||!avatarDataValid(d.avatar))throw Error(uiText('Фото изменилось'));return d.avatar;}).catch(e=>{if(avatarCache.get(slot)?.version===version)avatarCache.delete(slot);throw e;});avatarCache.set(slot,{version,promise});while(avatarCache.size>64)avatarCache.delete(avatarCache.keys().next().value);return promise;}
-function avatarImage(el,data,placeholder){el.replaceChildren();if(avatarDataValid(data)){const image=node('img',undefined,'avatar-photo');image.src=data;image.alt='';el.append(image);}else el.textContent=placeholder;}
-function paintAvatar(el,placeholder,contact,version,present){const marker=JSON.stringify([chatEpoch,contact,version,!!present,placeholder]);if(el.dataset.avatarMarker===marker)return;el.dataset.avatarMarker=marker;avatarImage(el,null,placeholder);if(present)cachedAvatar(contact,version).then(data=>{if(el.dataset.avatarMarker===marker)avatarImage(el,data,placeholder);}).catch(()=>{if(el.dataset.avatarMarker===marker){delete el.dataset.avatarMarker;contactRenderSig='';}});else avatarCache.delete(contact||'myself');}
+function avatarImage(el,data,placeholder){el.replaceChildren();if(avatarDataValid(data)){const image=node('img',undefined,'avatar-photo');image.src=data;image.alt='';el.append(image);}else{el.textContent=placeholder;if(typeof placeholder==='string'&&/^[\p{L}\p{N}?]$/u.test(placeholder)&&el.classList?.contains('avatar')&&!el.dataset.clayTone)el.dataset.clayTone=clayAvatarTone(placeholder);}}
+function paintAvatar(el,placeholder,contact,version,present){if(el.classList?.contains('avatar')&&typeof clayAvatarTone==='function')el.dataset.clayTone=clayAvatarTone(contact||placeholder);const marker=JSON.stringify([chatEpoch,contact,version,!!present,placeholder]);if(el.dataset.avatarMarker===marker)return;el.dataset.avatarMarker=marker;avatarImage(el,null,placeholder);if(present)cachedAvatar(contact,version).then(data=>{if(el.dataset.avatarMarker===marker)avatarImage(el,data,placeholder);}).catch(()=>{if(el.dataset.avatarMarker===marker){delete el.dataset.avatarMarker;contactRenderSig='';}});else avatarCache.delete(contact||'myself');}
 function setMyProfile(d){me=d.name||me;ownDetails=d.details||{phone:'',email:'',links:[]};ownAvatarVersion=d.profile_version??0;ownAvatarPresent=!!d.avatar_present;$('me').textContent=me;const mark=$('profile-logo');if(ownAvatarPresent){mark.classList.remove('brand-cloud');paintAvatar(mark,uiText('Связь').slice(0,1),null,ownAvatarVersion,true);}else if(!mark.classList.contains('brand-cloud')||!mark.querySelector('.brand-cloud-svg')){mark.classList.add('brand-cloud');delete mark.dataset.avatarMarker;mark.replaceChildren(brandCloudElement('logo mini').firstElementChild);}}
 function setPeerProfile(c){if(!c)return;$('peer-name').textContent=c.name||uiText('Приглашение');paintAvatar($('peer-avatar'),(c.name||'?').slice(0,1).toUpperCase(),c.id,c.profile_version,!!c.avatar_present);}
 async function compressAvatar(file,maxLength=18000){if(!file?.type.startsWith('image/')||!file.size||file.size>20*1024*1024)throw Error(uiText('Выбери изображение до 20 МБ'));const url=URL.createObjectURL(file);try{const image=new Image();image.src=url;await image.decode();if(!image.naturalWidth||!image.naturalHeight)throw Error(uiText('Не удалось открыть фото'));const canvas=node('canvas');const ctx=canvas.getContext('2d'),side=Math.min(image.naturalWidth,image.naturalHeight);for(const size of [160,128,96]){canvas.width=canvas.height=size;ctx.fillStyle='#ffffff';ctx.fillRect(0,0,size,size);ctx.drawImage(image,(image.naturalWidth-side)/2,(image.naturalHeight-side)/2,side,side,0,0,size,size);for(const quality of [.8,.65,.5]){const data=canvas.toDataURL('image/jpeg',quality);if(avatarDataValid(data)&&data.length<=maxLength)return data;}}throw Error(uiText('Не удалось уменьшить фото'));}finally{URL.revokeObjectURL(url);}}
@@ -463,12 +465,28 @@ function readLocalAiLogos(){
  localAiLogoRead={owner,epoch,promise};return promise;
 }
 function localAiLogoInitials(provider){return {gpt:'GPT',grok:'GR',claude:'CL',gemini:'GE',deepseek:'DS'}[provider]||'AI';}
+// Supplied non-personal sprite, local static asset, four provider circles only.
+// Keep initials if the image fails; CSS never alters the modal title text.
+let clayAiSpriteReady;
+function loadClayAiSprite(){
+ if(!clayAiSpriteReady)clayAiSpriteReady=new Promise(resolve=>{
+  if(typeof document==='undefined'||typeof document.createElement!=='function'||typeof Image!=='function'){resolve(false);return;}
+  const image=new Image();image.onload=()=>resolve(image.naturalWidth===2048&&image.naturalHeight===512);image.onerror=()=>resolve(false);image.src='/ai-clay-sprite-v1.jpeg';
+ });return clayAiSpriteReady;
+}
+function paintDefaultAiLogo(a,provider){
+ if(!localAiLogoProvider(provider)||!a.dataset)return;
+ a.dataset.aiDefaultProvider=provider;
+ if(provider==='gemini')return; // independent multicolor spark
+ void loadClayAiSprite().then(ready=>{if(ready&&a.dataset.aiDefaultProvider===provider)a.dataset.aiDefaultReady='true';});
+}
+
 function applyLocalAiLogo(a,provider,data){
  // The header is decorative: its initials are CSS content, never title text.
  // Preserve exact modal title identity during load, restore, failure and logout.
  const header=a.dataset&&Object.hasOwn(a.dataset,'aiHeaderLabel');
  a.textContent=header?'':localAiLogoInitials(provider);delete a.dataset.localAiLogoPresent;
- if(!localAiLogoValid(data))return;
+ if(!localAiLogoValid(data)){paintDefaultAiLogo(a,provider);return;}
  const image=node('img',undefined,'ai-local-logo');image.alt='';image.onerror=()=>{if(image.parentNode===a)applyLocalAiLogo(a,provider,null);};image.src=data;
  a.dataset.localAiLogoPresent='true';a.replaceChildren(image);
 }
@@ -507,7 +525,7 @@ function localAiLogoControl(){
  picker.type='file';picker.accept='.json,application/json';picker.hidden=true;
  let busy=false;
  const choose=btn(uiText('Загрузить логотипы ИИ'),()=>{if(current()&&!busy)picker.click();});
- const remove=btn(uiText('Вернуть буквы'),()=>{if(!current()||busy||remove.hidden)return;try{localStorage.removeItem(localAiLogoSlot);replace(null);}catch{toast(uiText('Не удалось сохранить локальные логотипы'));}});
+ const remove=btn(uiText('Вернуть стандартные логотипы'),()=>{if(!current()||busy||remove.hidden)return;try{localStorage.removeItem(localAiLogoSlot);replace(null);}catch{toast(uiText('Не удалось сохранить локальные логотипы'));}});
  remove.hidden=true;
  const replace=pack=>{
   localAiLogoRead={owner,epoch,promise:Promise.resolve(pack)};
@@ -533,6 +551,7 @@ function aiAvatar(provider){
  const name=known?agentInfo[provider].name:'AI';
  const a=node('span',known?initials[provider]:'AI','message-avatar ai-avatar');
  a.setAttribute('role','img');a.setAttribute('aria-label',name);a.title=name;
+ if(known&&typeof paintDefaultAiLogo==='function')paintDefaultAiLogo(a,provider);
  if(known&&typeof paintLocalAiLogo==='function')paintLocalAiLogo(a,provider);
  return a;
 }
@@ -1667,7 +1686,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openNewCompose;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.57';
+const CLIENT_VERSION='1.9.59';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}

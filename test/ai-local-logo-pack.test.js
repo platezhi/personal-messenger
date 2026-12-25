@@ -43,13 +43,13 @@ test('private encrypted single-pack vault round trips bytes, and a different own
  const restored=await f.ui.open('ownerA',sealed);assert.equal(JSON.stringify(restored),JSON.stringify(pack));
  await assert.rejects(f.ui.open('ownerB',sealed));
 });
-test('Mои ИИ control explicitly imports one pack for all five, restores initials, and blocks stale owner callback',async()=>{
- const f=fixture(),avatars=providers.map(p=>f.ui.aiAvatar(p)),control=f.ui.control(),picker=control.children.find(e=>e.tag==='input'),choose=control.children.find(e=>e.textContent==='Загрузить логотипы ИИ'),remove=control.children.find(e=>e.textContent==='Вернуть буквы');
+test('Mои ИИ control explicitly imports one pack for all five, restores default logos, and blocks stale owner callback',async()=>{
+ const f=fixture(),avatars=providers.map(p=>f.ui.aiAvatar(p)),control=f.ui.control(),picker=control.children.find(e=>e.tag==='input'),choose=control.children.find(e=>e.textContent==='Загрузить логотипы ИИ'),remove=control.children.find(e=>e.textContent==='Вернуть стандартные логотипы');
  await tick();assert.equal(f.values.size,0);assert.equal(avatars[0].textContent,'GPT');assert.equal(remove.hidden,true);
  choose.onclick();assert.equal(f.calls.filter(x=>x==='picker').length,1);
  picker.files=[file(JSON.stringify(pack))];await picker.onchange();assert.equal(f.values.size,1);assert.ok(![...f.values.values()][0].includes(jpeg));assert.equal(remove.hidden,false);
  for(const a of avatars){assert.equal(a.children[0].src,jpeg);assert.equal(a.children[0].alt,'');assert.equal(a.attrs.role,'img');}
- remove.onclick();assert.equal(f.values.size,0);assert.equal(avatars[0].textContent,'GPT');
+ remove.onclick();assert.equal(f.values.size,0);assert.equal(avatars[0].textContent,'GPT');assert.equal(avatars[0].dataset.aiDefaultProvider,'gpt');assert.equal(avatars[0].dataset.localAiLogoPresent,undefined);
  // Delayed file read from a prior session cannot write into a new session.
  let resolve;picker.files=[{...file(JSON.stringify(pack)),text:()=>new Promise(r=>resolve=r)}];
  const pending=picker.onchange();f.ui.reset();f.ctx.key='ownerB';resolve(JSON.stringify(pack));await pending;assert.equal(f.values.size,0);

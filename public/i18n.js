@@ -1331,6 +1331,7 @@ const english=Object.freeze({
  "Скопировать адрес": "Copy address",
  "Загрузить логотипы ИИ": "Import AI logos",
  "Вернуть буквы": "Restore initials",
+ "Вернуть стандартные логотипы": "Restore default logos",
  "Не удалось сохранить локальные логотипы": "Could not save local logos",
  "Логотипы сохранены на этом устройстве": "Logos saved on this device",
  "Логотипы только на этом устройстве. Выбери файл логотипов JSON; ничего не отправляется на сервер.": "Logos on this device only. Select the logo pack JSON; nothing is uploaded.",
