@@ -15,14 +15,36 @@ test('supplied transparent sprite is exactly ten 96px cells, no other screen sty
  assert.match(css,/data-settings-molded="true"\]\{background:transparent;border:0;border-radius:0;box-shadow:none/);assert.match(app,/name!=='install'&&name!=='storage'/);
  assert.match(css,/@media\(forced-colors:active\)\{\s*#modal\.settings-screen\[data-settings-clay-ready="true"\]/);
 });
-test('preload once, retain fallback on failure or bad dimensions, no unrelated logo calls',async()=>{
- const src=app.slice(app.indexOf('let settingsClaySpritePromise;'),app.indexOf('function settingsRow('));
- function fixture(){const images=[],ctx=vm.createContext({Image:class{constructor(){images.push(this);this.naturalWidth=96;this.naturalHeight=960;}}});vm.runInContext(src+'\nglobalThis.preload=prepareSettingsClay;globalThis.kind=settingsClayKind;',ctx);return {images,ctx};}
- const {images,ctx}=fixture(),a={dataset:{}},b={dataset:{}},first=ctx.preload(a),second=ctx.preload(b);assert.equal(images.length,1);assert.equal(images[0].src,'/settings-clay-sprite-v1.png');assert.deepEqual(a.dataset,{});
- images[0].onload();await Promise.all([first,second]);assert.equal(a.dataset.settingsClayReady,'true');assert.equal(b.dataset.settingsClayReady,'true');assert.equal(ctx.kind('link','purple'),'link-purple');assert.equal(ctx.kind('storage','sky'),'storage');
- for(const invalid of ['onerror','onload']){const f=fixture(),d={dataset:{}},p=f.ctx.preload(d);f.images[0].naturalWidth=1;f.images[0][invalid]();await p;assert.deepEqual(d.dataset,{});}
+test('startup preload once; delayed decode shows only reserved slots and cached ready is synchronous',async()=>{
+ const src=app.slice(app.indexOf('let settingsClaySpritePromise,'),app.indexOf('function settingsRow('));
+ function fixture(){
+  const images=[],timers=new Map();let id=0,decodeResolve,decodeReject;
+  const ctx=vm.createContext({setTimeout:(cb,ms)=>{assert.equal(ms,4000);timers.set(++id,cb);return id;},clearTimeout:id=>timers.delete(id),Image:class{constructor(){images.push(this);this.naturalWidth=96;this.naturalHeight=960;}decode(){return new Promise((resolve,reject)=>{decodeResolve=resolve;decodeReject=reject;});}}});
+  vm.runInContext(src+'\nglobalThis.preload=prepareSettingsClay;globalThis.start=startSettingsClay;globalThis.kind=settingsClayKind;',ctx);
+  return {images,ctx,timers,resolve:()=>decodeResolve(),reject:()=>decodeReject(Error('decode'))};
+ }
+ const dialog=()=>({dataset:{},open:true,classList:{contains:x=>x==='settings-screen'}});
+ const {images,ctx,timers,resolve}=fixture(),a=dialog(),b=dialog();
+ const startup=ctx.start(),first=ctx.preload(a),second=ctx.preload(b);
+ assert.equal(images.length,1);assert.equal(images[0].src,'/settings-clay-sprite-v1.png');assert.equal(a.dataset.settingsClayPending,'true');
+ images[0].onload();assert.equal(a.dataset.settingsClayReady,undefined);resolve();
+ await Promise.all([startup,first,second]);assert.equal(a.dataset.settingsClayReady,'true');assert.equal(a.dataset.settingsClayPending,undefined);assert.equal(b.dataset.settingsClayReady,'true');assert.equal(timers.size,0);
+ const reopened=dialog();ctx.preload(reopened);assert.equal(reopened.dataset.settingsClayReady,'true');assert.equal(images.length,1);
+ assert.equal(ctx.kind('link','purple'),'link-purple');assert.equal(ctx.kind('storage','sky'),'storage');
+ for(const invalid of ['onerror','onload','decode','timeout']){
+  const f=fixture(),d=dialog(),p=f.ctx.preload(d);
+  if(invalid==='timeout'){f.timers.values().next().value();}else if(invalid==='decode'){f.images[0].onload();f.reject();}else{f.images[0].naturalWidth=1;f.images[0][invalid]();}
+  await p;assert.deepEqual(d.dataset,{});const again=dialog();f.ctx.preload(again);assert.deepEqual(again.dataset,{});assert.equal(f.images.length,1);assert.equal(f.timers.size,0);
+ }
+ const late=fixture(),d=dialog(),p=late.ctx.preload(d);d.classList.contains=()=>false;await late.ctx.preload(d,false);late.images[0].onload();late.resolve();await p;assert.deepEqual(d.dataset,{});
+ const closed=fixture(),e=dialog(),q=closed.ctx.preload(e);e.open=false;closed.images[0].onload();closed.resolve();await q;assert.equal(e.dataset.settingsClayReady,undefined);
+ const back=dialog();closed.ctx.preload(back);assert.equal(back.dataset.settingsClayReady,'true');
  const settings=app.slice(app.indexOf('function showSettings(){'),app.indexOf("$('profile-button').onclick=showProfile;"));
- assert.match(settings,/prepareSettingsClay\(\$\('modal'\)\)/);assert.match(settings,/Вступить по приглашению'\),'link','purple'/);assert.match(settings,/API-приёмник'\),'link','blue'/);assert.match(settings,/Моя личная ссылка'\),'link','green'/);
+ assert.match(settings,/void startSettingsClay\(\)/);assert.match(app,/prepareSettingsClay\(dialog,title===uiText\('Настройки'\)\)/);
+ assert.match(settings,/Вступить по приглашению'\),'link','purple'/);assert.match(settings,/API-приёмник'\),'link','blue'/);assert.match(settings,/Моя личная ссылка'\),'link','green'/);
+ const pending=css.slice(css.indexOf('/* Reserve the precise slot'),css.indexOf('#modal.settings-screen[data-settings-clay-ready="true"]'));
+ assert.match(pending,/background:transparent;box-shadow:none/);assert.match(pending,/svg\{visibility:hidden\}/);assert.doesNotMatch(pending,/data-settings-clay-kind="(?:install|storage)"/);
+ assert.match(css,/@media\(forced-colors:active\)\{[\s\S]*?visibility:visible!important/);
 });
 test('pointer removes only focus ring, keyboard re-enables focus-visible, clay borders preserve geometry',()=>{
  const src=app.slice(app.indexOf('function installRoundInputMode('),app.indexOf('installRoundInputMode(document);'));

@@ -55,10 +55,20 @@ test('Mои ИИ control explicitly imports one pack for all five, restores defa
  const pending=picker.onchange();f.ui.reset();f.ctx.key='ownerB';resolve(JSON.stringify(pack));await pending;assert.equal(f.values.size,0);
 });
 test('shared avatar helper remains the single entry across settings, profile, private and inline chats; brand and sizes unchanged',()=>{
- assert.match(app,/function showAgentList\(\)[\s\S]*?localAiLogoControl\(\)/);
+ const listSource=app.slice(app.indexOf('async function showAgentList('),app.indexOf('async function showAgentConfig(',app.indexOf('async function showAgentList(')));assert.doesNotMatch(listSource,/localAiLogoControl\(/);assert.match(listSource,/btn\(uiText\('Назад в профиль'\),showProfile\)/);
  assert.match(app,/function openAiContactProfile\(provider\)[\s\S]*?aiAvatar\(provider\)/);
  assert.match(app,/function renderMessages\(force=false\)[\s\S]*?aiAvatar\(agent.provider\)/);
  assert.match(css,/\.ai-avatar>\.ai-local-logo\{width:100%;height:100%;[^}]*object-fit:cover/);
  assert.match(css,/\.ai-chat-header-avatar\[data-local-ai-logo-present="true"\]::before\{content:none\}/);
  assert.doesNotMatch(source,/https?:\/\/|fetch\s*\(|api\s*\(/);
+});
+
+
+test('ordinary My AI list keeps provider avatars, configuration and Back, but never displays technical logo import',async()=>{
+ const start=app.indexOf('async function showAgentList('),end=app.indexOf('async function showAgentConfig(',start);
+ const code=app.slice(start,end),screens=[],title={textContent:''},dialog={open:true},actions=[];
+ function node(tag,text='',cl=''){return {tag,textContent:text,cl,children:[],append(...a){this.children.push(...a);}};}
+ const ctx=vm.createContext({uiText:x=>x,node,btn:(text,fn)=>({...node('button',text),onclick:fn}),modal:(name,...children)=>{title.textContent=name;screens.push(children);},$:id=>id==='modal'?dialog:title,api:async()=>({agents:[{provider:'gpt',configured:true}]}),agentInfo:{gpt:{name:'GPT'},grok:{name:'Grok'}},aiAvatar:p=>node('span',p,'avatar'),localAiLogoControl:()=>{throw Error('technical import must stay hidden');},key:'fixture',showProfile:()=>actions.push('back'),showAgentConfig:async p=>actions.push(p),toast(){}});
+ vm.runInContext(code+'\nglobalThis.list=showAgentList;',ctx);await ctx.list();
+ const [info,list,back]=screens.at(-1);assert.equal(screens.at(-1).length,3);assert.equal(list.children.length,2);assert.equal(list.children[0].children[0].textContent,'gpt');await list.children[1].onclick();await back.onclick();assert.deepEqual(actions,['grok','back']);assert.equal(back.textContent,'Назад в профиль');
 });

@@ -88,7 +88,7 @@ test('new compose entry creates group and individual links after explicit consen
  const base=String((await once(proc.stdout,'data'))[0]).trim(),a=fixture(base,'a'),b=fixture(base,'b'),c=fixture(base,'c');
  for(const n of [a,b,c])await n.init();
  c.ui.openCompose();assert.ok(!find(c.elements.modal,x=>x.tag==='button'&&x.textContent==='Создать группу'));
- const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');assert.match(html,/id="new-compose"[^>]+aria-label="Написать сообщение"/);assert.match(src,/\$\('new-compose'\)\.onclick=openNewCompose/);
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');assert.match(html,/id="new-compose"[^>]+aria-label="Написать сообщение"/);assert.match(src,/\$\('new-compose'\)\.onclick=openHomePlus/);
  const invitation=await a.api('invite',{});await c.api('connect',{link:invitation.link});a.contacts.splice(0,a.contacts.length,...(await a.api('state')).contacts);
  c.contacts.splice(0,c.contacts.length,...(await c.api('state')).contacts);c.ui.openCompose();assert.equal(c.elements['modal-title'].textContent,'Написать сообщение');const ordinary=find(c.elements.modal,x=>x.className==='new-compose-contact');assert.ok(ordinary);await ordinary.onclick();assert.equal(c.local.selected,c.contacts.find(x=>x.peer===a.origin).id);
  a.ui.openCompose();assert.equal(a.elements['modal-title'].textContent,'Группа');

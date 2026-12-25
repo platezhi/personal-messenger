@@ -390,7 +390,7 @@ dialog::backdrop{background:#0005}
 
 /* Bottom navigation separates conversations from the address book. */
 #sidebar>.side-actions{display:none}
-#sidebar.contacts-section>.side-actions{display:grid}
+
 #sidebar:not(.contacts-section) .list-title{padding-top:16px}
 #sidebar>footer{padding:8px 16px 6px;border-top:1px solid var(--line);font-size:11px;flex:none}
 .bottom-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:6px 18px max(8px,env(safe-area-inset-bottom,0px));background:var(--panel);flex:none}
@@ -423,6 +423,19 @@ dialog::backdrop{background:#0005}
 .settings-row.settings-logout .settings-label{color:var(--danger-ink)}
 /* Settings only: actual transparent artwork from the supplied clay icon sheet.
    Keep all tiles at the existing 30×30. Native SVG fallback survives asset failure. */
+/* Reserve the precise slot while loading: never flash colorful legacy tiles.
+   Unknown/native molded icons and row labels remain visible. */
+#modal.settings-screen[data-settings-clay-pending="true"] .settings-icon:is(
+ [data-settings-clay-kind="profile"],[data-settings-clay-kind="ai"],
+ [data-settings-clay-kind="link-purple"],[data-settings-clay-kind="link-blue"],[data-settings-clay-kind="link-green"],
+ [data-settings-clay-kind="bell"],[data-settings-clay-kind="theme"],[data-settings-clay-kind="info"],
+ [data-settings-clay-kind="update"],[data-settings-clay-kind="logout"]){background:transparent;box-shadow:none}
+#modal.settings-screen[data-settings-clay-pending="true"] .settings-icon:is(
+ [data-settings-clay-kind="profile"],[data-settings-clay-kind="ai"],
+ [data-settings-clay-kind="link-purple"],[data-settings-clay-kind="link-blue"],[data-settings-clay-kind="link-green"],
+ [data-settings-clay-kind="bell"],[data-settings-clay-kind="theme"],[data-settings-clay-kind="info"],
+ [data-settings-clay-kind="update"],[data-settings-clay-kind="logout"]) svg{visibility:hidden}
+
 #modal.settings-screen[data-settings-clay-ready="true"] .settings-icon:is(
  [data-settings-clay-kind="profile"],[data-settings-clay-kind="ai"],
  [data-settings-clay-kind="link-purple"],[data-settings-clay-kind="link-blue"],[data-settings-clay-kind="link-green"],
@@ -818,7 +831,7 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 #composer:not(.recording) .media-tool,#composer:not(.recording) .send{align-self:flex-end;margin-bottom:2px}
 
 /* Contact directory is more compact than the chat list. */
-#sidebar.contacts-section #contacts{--chat-list-avatar:42px;--chat-list-gap:10px}
+#sidebar.contacts-section #contacts{--chat-list-avatar:42px;--chat-list-gap:10px;padding-top:8px}
 #sidebar.contacts-section #contacts>.contact>.contact-main{min-height:60px;padding-block:8px}
 #sidebar.contacts-section #contacts>.contact>.contact-main>.avatar{font-size:20px}
 #sidebar.contacts-section #contacts>.contact .desc strong{font-size:15px}
@@ -934,7 +947,7 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 #sidebar .home-search-row>#home-search{margin:0;flex:1 1 0;min-width:0}
 #sidebar .home-search-row>#new-compose{margin:0;align-self:center;flex-shrink:0}
 #sidebar .home-search-row>#unread-total{margin-left:0;align-self:center}
-#sidebar:not(.home-tabs-visible) .home-search-row>#new-compose{display:none}
+#sidebar:not(.home-tabs-visible):not(.contacts-section) .home-search-row>#new-compose{display:none}
 @media(max-width:350px){#sidebar .home-search-row{margin-inline:12px;gap:6px}#sidebar .home-search-row>#home-search{padding-inline:10px}}
 
 /* The 8px panel-coloured bottom padding belongs to the inert toolbar,
@@ -981,7 +994,6 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 /* Configured private AI providers are directory entries, never federation contacts. */
 #sidebar.contacts-section #contacts>.contact.directory-first{border-top-left-radius:20px;border-top-right-radius:20px;margin-top:14px}
 .ai-contact-section{margin-top:0;min-width:0}
-.ai-contact-section-head{display:flex;align-items:center;justify-content:flex-end;padding:0 2px 2px;color:var(--muted)}
 .ai-contact-add{width:34px;height:34px;flex:0 0 34px;padding:0;border-radius:50%;background:var(--button-soft,var(--surface));color:var(--button-link,var(--link));font:inherit;font-size:23px;line-height:1}
 .ai-contact-cards{overflow:hidden;border-radius:20px}
 #sidebar.contacts-section .ai-contact-row{position:relative;margin:0;min-height:0;gap:0;border-radius:0;background:var(--panel);border:0}
@@ -1163,7 +1175,7 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 @media(forced-colors:active){#modal.detail-sheet .ai-chat-field:focus-visible{outline:2px solid Highlight;outline-offset:1px}}
 
 /* New-message picker shares existing panel, avatar and action colors. */
-#sidebar.contacts-section #new-compose,#sidebar.calls-section #new-compose{display:none!important}
+#sidebar.calls-section #new-compose{display:none!important}
 .new-compose-action{margin-left:8px;flex-shrink:0}
 .new-compose-list{display:grid;gap:1px;overflow:hidden;border-radius:20px;background:var(--panel)}
 #modal .new-compose-contact,#modal .new-compose-choice{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 13px;min-height:52px;width:100%;border:0;border-radius:0;background:transparent;color:var(--text);font-weight:500}

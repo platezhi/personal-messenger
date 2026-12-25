@@ -10,10 +10,10 @@ test('single plus and unread count outside search form, full-width tabs, narrow 
  assert.match(css,/#sidebar \.home-search-row\{display:flex;align-items:center;gap:8px;min-width:0/);
  assert.match(css,/#sidebar \.home-search-row>#home-search\{margin:0;flex:1 1 0;min-width:0\}/);
  assert.match(css,/#sidebar \.home-search-row>#new-compose\{margin:0;align-self:center;flex-shrink:0\}/);
- assert.match(css,/#sidebar:not\(\.home-tabs-visible\) \.home-search-row>#new-compose\{display:none\}/);
+ assert.match(css,/#sidebar:not\(\.home-tabs-visible\):not\(\.contacts-section\) \.home-search-row>#new-compose\{display:none\}/);
  assert.match(css,/@media\(max-width:350px\)\{#sidebar \.home-search-row\{margin-inline:12px;gap:6px\}/);
  assert.ok(320-24-12-36-34>200); // 320px: margins, two gaps, plus and 99+ badge leave >200px search
- assert.match(app,/\$\('new-compose'\).onclick=openNewCompose/);
+ assert.match(app,/\$\('new-compose'\).onclick=openHomePlus/);
  assert.match(app,/badge.textContent=count>99\?'99\+':String\(count\);badge.hidden=count===0/);
  assert.match(app,/if\(visible&&toolbar&&sidebar&&toolbar.parentNode===sidebar&&filters.parentNode===sidebar&&filters.nextElementSibling!==toolbar\)sidebar.insertBefore\(filters,toolbar\)/);
 });

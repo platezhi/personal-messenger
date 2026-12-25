@@ -283,6 +283,7 @@ const english=Object.freeze({
  "Контактов: ": "Contacts: ",
  " · найдено ": " · found ",
  "Без номера": "No number",
+ "Добавить": "Add",
  "Пригласить": "Invite",
  "Показать ещё": "Show more",
  "Ничего не найдено": "Nothing found",

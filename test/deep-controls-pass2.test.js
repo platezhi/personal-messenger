@@ -14,11 +14,11 @@ function fixture(){
  return {ctx,panel,events};
 }
 function hasGlyph(button){assert.equal(button.textContent,'');const svg=button.children[0];assert.equal(svg.tag,'svg');assert.equal(svg.attrs['aria-hidden'],'true');const filter=find(svg,e=>e.tag==='filter');assert.ok(filter);assert.ok(find(svg,e=>e.tag==='feComposite'&&e.attrs.operator==='out'));return filter.attrs.id;}
-test('actual profile link remove, AI add and onboarding Back keep callbacks, labels and new recessed SVG',()=>{
+test('actual profile link remove and onboarding Back keep recessed SVG; AI list has no redundant add control',()=>{
  const f=fixture(),profile=f.ctx.profileFields({links:['https://one.invalid','https://two.invalid']}),remove=find(profile.element,e=>e.cl==='profile-link-remove');
  assert.equal(remove.attrs['aria-label'],'Удалить ссылку');assert.equal(remove.title,'Удалить ссылку');const a=hasGlyph(remove);remove.onclick();assert.deepEqual(Array.from(profile.value().links),['https://two.invalid/']);
- const list=make('div');assert.equal(f.ctx.appendAiContactSection(list,[{provider:'gpt'}],''),true);const add=find(list,e=>e.cl==='ai-contact-add');assert.equal(add.attrs['aria-label'],'Добавить ИИ');const b=hasGlyph(add);add.onclick();assert.deepEqual(f.events,['add ai']);
- f.ctx.stage('Test','Test',[],()=>f.events.push('back'));const back=find(f.panel,e=>e.cl==='onboard-back');assert.equal(back.attrs['aria-label'],'Назад');const c=hasGlyph(back);back.onclick();assert.deepEqual(f.events,['add ai','back']);assert.equal(new Set([a,b,c]).size,3);
+ const list=make('div');assert.equal(f.ctx.appendAiContactSection(list,[{provider:'gpt'}],''),true);assert.equal(find(list,e=>e.cl==='ai-contact-add'),undefined);assert.equal(list.children[0].attrs['aria-label'],'Мои ИИ');
+ f.ctx.stage('Test','Test',[],()=>f.events.push('back'));const back=find(f.panel,e=>e.cl==='onboard-back');assert.equal(back.attrs['aria-label'],'Назад');const c=hasGlyph(back);back.onclick();assert.deepEqual(f.events,['back']);assert.equal(new Set([a,c]).size,2);
 });
 test('actual glyph helper supports privacy/remove with unique masks; production paths preserve explicit handlers and labels',()=>{
  const f=fixture(),info=make('button','ⓘ'),close=make('button','×');info.setAttribute('aria-label','Info');close.setAttribute('aria-label','Remove photo');
