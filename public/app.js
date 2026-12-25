@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.139-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.141-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -2205,7 +2205,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.139';
+const CLIENT_VERSION='1.9.141';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -3051,9 +3051,10 @@ const recordDrafts=new Map(),recordDownloads=new Map();
 try{if(localStorage.getItem('svyaz-record-mode')==='video')recordingMode='video';}catch{}
 function recordIcon(mode){if(typeof createUiGlyph==='function'){const glyph=createUiGlyph('record.'+mode,19);if(glyph)return typeof profileRecessIcon==='function'?profileRecessIcon(null,glyph):glyph;}const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg');for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:19,height:19,fill:'none',stroke:'currentColor','stroke-width':1.9,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))s.setAttribute(k,String(v));const add=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));s.append(el);};if(mode==='video'){add('rect',{x:3,y:6,width:13,height:12,rx:2});add('path',{d:'m16 10 5-3v10l-5-3'});}else if(mode==='trash'){add('path',{d:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5'});}else if(mode==='pause'){add('path',{d:'M9 5v14m6-14v14','stroke-width':3});}else if(mode==='send'){add('path',{d:'M12 20V4m-7 7 7-7 7 7'});}else if(mode==='stop'){add('rect',{x:6,y:6,width:12,height:12,rx:3,fill:'currentColor',stroke:'none'});}else if(mode==='play'){add('path',{d:'m9 5 11 7-11 7Z',fill:'currentColor',stroke:'none'});}else{add('rect',{x:9,y:2,width:6,height:12,rx:3});add('path',{d:'M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8'});}return typeof profileRecessIcon==='function'?profileRecessIcon(null,s):s;}
 function paintRecordMode(){
- const b=$('voice-record'),mode=$('record-mode'),voice=recordingMode==='audio';
- b.replaceChildren(recordIcon(recordingMode));b.dataset.recordGlyph=recordingMode;b.title=voice?uiText('Записать голосовое сообщение'):uiText('Записать видеокружок');b.setAttribute('aria-label',b.title);
- mode.replaceChildren(recordIcon(voice?'video':'audio'));mode.dataset.recordGlyph=voice?'video':'audio';mode.title=voice?uiText('Переключить на видеокружок'):uiText('Переключить на голосовое');mode.setAttribute('aria-label',mode.title);
+ const b=$('voice-record'),voice=recordingMode==='audio';
+ b.replaceChildren(recordIcon(recordingMode));b.dataset.recordGlyph=recordingMode;
+ b.title=(voice?uiText('Записать голосовое сообщение'):uiText('Записать видеокружок'))+' · '+uiText('Короткое нажатие меняет режим; удержи и отпусти для начала записи. Enter — запись, Shift+Enter — сменить режим.');
+ b.setAttribute('aria-label',b.title);b.setAttribute('aria-keyshortcuts','Enter Space Shift+Enter');
 }
 function toggleRecordMode(){if(inlineRecord||recordUpload)return;recordingMode=recordingMode==='audio'?'video':'audio';try{localStorage.setItem('svyaz-record-mode',recordingMode);}catch{}paintRecordMode();}
 function liveRecord(s){return inlineRecord===s&&!s.cancelled&&key===s.key&&active===s.contact&&recordOwnerEpoch===s.epoch;}
@@ -3258,7 +3259,8 @@ async function finalizeInlineRecording(s){
  recordDrafts.set(s.contact,draft);inlineRecord=null;resetInlineStatus();if(s.action==='send')void sendInlineRecorded(file,s.contact,s.key,s.messageId);
 }
 async function beginInlineRecording(){
- if(inlineRecord||recordUpload||mediaUploadBusy)return;
+ if(inlineRecord||recordUpload||mediaUploadBusy||document.hidden)return;
+ if(typeof currentCall!=='undefined'&&currentCall){toast(uiText('Звонок уже идёт'));return;}
  if(recordDrafts.has(active)||recordDrafts.size>=4){toast(uiText('Сначала отправь, сохрани или удали предыдущую запись'));return;}
  const c=contacts.find(x=>x.id===active);if(!c?.peer||c.archived){toast(uiText('Открой нужный чат'));return;}if(c.e2ee_secure){toast(uiText('В защищённом чате вложения пока недоступны'));return;}
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast(uiText('Запись не поддерживается в этом браузере'));return;}
@@ -3285,8 +3287,47 @@ async function beginInlineRecording(){
   recorder.start(250);inlineStatus(uiText('Записываем…'),{pause:typeof recorder.pause==='function'&&typeof recorder.resume==='function',send:true});startRecordClock(s);connectWave(s);
  }catch(e){if(liveRecord(s)){cancelInlineRecording();toast(e.message||uiText('Не удалось открыть микрофон или камеру'));}else cleanupInlineSession(s);}
 }
-$('voice-record').addEventListener('click',()=>void beginInlineRecording());
-$('record-mode').addEventListener('click',toggleRecordMode);
+// Only the trusted release click may request microphone/camera access. The
+// hold timer is visual feedback only; no speech is captured before release.
+function wireRecordGesture(button){
+ const holdMs=400,moveLimit=12;let press=null,outcome=null,timer=null,lastPointerAt=-Infinity,keyboardIntent=false;
+ const clearArm=()=>{clearTimeout(timer);timer=null;delete button.dataset.recordHold;};
+ const cancel=()=>{if(press||outcome)lastPointerAt=recordNow();clearArm();press=null;outcome=null;keyboardIntent=false;};
+ const same=p=>p&&p.contact===active&&p.key===key&&p.epoch===recordOwnerEpoch&&p.mode===recordingMode;
+ const idle=()=>!button.disabled&&!document.hidden&&!inlineRecord&&!recordUpload&&!mediaUploadBusy;
+ button.addEventListener('pointerdown',e=>{
+  if(!e.isTrusted||e.isPrimary===false||e.button!==0||!idle()){cancel();return;}
+  cancel();lastPointerAt=recordNow();press={id:e.pointerId,x:e.clientX,y:e.clientY,at:recordNow(),contact:active,key,epoch:recordOwnerEpoch,mode:recordingMode,moved:false};
+  const p=press;timer=setTimeout(()=>{timer=null;if(press===p&&!p.moved&&same(p)&&idle())button.dataset.recordHold='armed';},holdMs);
+  try{button.setPointerCapture?.(e.pointerId);}catch{}
+ });
+ button.addEventListener('pointermove',e=>{if(press?.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>moveLimit){press.moved=true;clearArm();}});
+ button.addEventListener('pointerup',e=>{
+  if(!e.isTrusted||!press||press.id!==e.pointerId)return;
+  const p=press;press=null;lastPointerAt=recordNow();clearArm();
+  if(p.moved||Math.hypot(e.clientX-p.x,e.clientY-p.y)>moveLimit||!same(p)||!idle()){outcome=null;return;}
+  outcome={...p,held:recordNow()-p.at>=holdMs,released:recordNow()};
+ });
+ button.addEventListener('pointercancel',cancel);
+ button.addEventListener('lostpointercapture',()=>{if(press)cancel();});
+ button.addEventListener('contextmenu',e=>{if(press||outcome)e.preventDefault();});
+ button.addEventListener('keydown',e=>{
+  if(!e.isTrusted||e.repeat||!['Enter',' '].includes(e.key)||!idle())return;
+  if(e.key==='Enter'&&e.shiftKey){e.preventDefault();cancel();toggleRecordMode();}
+  else if(!e.shiftKey){cancel();keyboardIntent=true;}
+ });
+ button.addEventListener('click',e=>{
+  if(!e.isTrusted||!idle()){cancel();return;}
+  const result=outcome,keyboard=keyboardIntent;outcome=null;keyboardIntent=false;clearArm();
+  if(result){if(!same(result)||recordNow()-result.released>700)return;if(result.held)void beginInlineRecording();else toggleRecordMode();return;}
+  // Native keyboard or assistive-technology activation remains a direct
+  // recording action; Shift+Enter switches the visible format.
+  if(e.detail===0&&!e.shiftKey&&!e.pointerType&&(keyboard||recordNow()-lastPointerAt>700))void beginInlineRecording();
+ });
+ window.addEventListener('blur',cancel);window.addEventListener('pagehide',cancel);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
+}
+wireRecordGesture($('voice-record'));
 $('record-delete').replaceChildren(recordIcon('trash'));$('record-delete').addEventListener('click',cancelInlineRecording);
 $('record-pause').addEventListener('click',toggleRecordPause);
 $('record-send').replaceChildren(recordIcon('send'));$('record-send').addEventListener('click',()=>finishInlineRecording(true));

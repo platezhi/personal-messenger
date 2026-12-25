@@ -707,6 +707,7 @@ const english=Object.freeze({
  "Кружок": "Video note",
  "Голосовое": "Voice message",
  "Записать голосовое сообщение": "Record voice message",
+ "Короткое нажатие меняет режим; удержи и отпусти для начала записи. Enter — запись, Shift+Enter — сменить режим.": "Tap to switch mode; hold and release to start recording. Enter records, Shift+Enter switches mode.",
  "Записать видеокружок": "Record video note",
  "Переключить на видеокружок": "Switch to video note",
  "Переключить на голосовое": "Switch to voice message",

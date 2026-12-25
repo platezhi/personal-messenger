@@ -17,7 +17,7 @@ function fixture(opts={}){
  class Element{
   constructor(tag='div'){this.tag=tag;this.hidden=false;this.classList=classes();this.children=[];this.listeners=new Map();this.attrs={};this.dataset={};this.style={};this.width=160;this.height=36;this.videoWidth=480;this.videoHeight=480;}
   addEventListener(name,fn){this.listeners.set(name,fn);}
-  emit(name){this.listeners.get(name)?.();}
+  emit(name,event={isTrusted:true,detail:0}){this.listeners.get(name)?.(event);}
   setAttribute(k,v){this.attrs[k]=v;}
   removeAttribute(k){delete this.attrs[k];if(k==='src')this.src='';}
   replaceChildren(...children){this.children=children;}
@@ -67,13 +67,13 @@ function fixture(opts={}){
  $,makeNode,(label,fn)=>Object.assign(makeNode('button',label),{onclick:fn}),text=>toasts.push(text),win,doc,nav,MR,local,url,setTimer,clearTimer,setIntervalMock,clearTimer,requestFrame,cancelFrame,{now:()=>time},'owner','a',[{id:'a',peer:'https://a.workers.dev',e2ee_secure:false},{id:'b',peer:'https://b.workers.dev'}],false,check,send,()=>{},n=>String(n),x=>String(x||'').split(';')[0],actualMime,max,()=>String(next++),async(path,data,sessionKey)=>{assert.equal(sessionKey,'owner');cancelCalls.push({path,data});if(opts.failCancelOnce&&cancelCalls.length===1)throw Error('Связь прервалась');return {ok:true,complete:!!opts.cancelComplete};},()=>{}, {contact:'a'},()=>previewCleanup.push('closed'),new Map([['a',{id:'attachment'}]]),draft=>previewCleanup.push(draft.id));
  function advance(ms){time+=ms;for(const [id,t] of [...timers])if(t.at<=time){if(t.interval)t.at=time+t.ms;else timers.delete(id);t.fn();}}
  function frame(level){amplitude=level;wave.length=0;for(const [id,fn] of [...frames]){frames.delete(id);fn();}return wave.slice();}
- return {$,session,mediaCalls,uploadCalls,cancelCalls,tracks,urls,revoked,contexts,toasts,advance,frame,rec:()=>rec,click:id=>$(id).emit('click'),previewCleanup,pagehide:()=>pagehideListeners.forEach(fn=>fn())};
+ return {$,session,mediaCalls,uploadCalls,cancelCalls,tracks,urls,revoked,contexts,toasts,advance,frame,rec:()=>rec,click:id=>$(id).emit('click'),switchMode:()=> $('voice-record').emit('keydown',{isTrusted:true,key:'Enter',shiftKey:true,repeat:false,preventDefault(){}}),previewCleanup,pagehide:()=>pagehideListeners.forEach(fn=>fn())};
 }
 test('native recording UI has independent accessible buttons and responsive inline waveform',()=>{
- for(const id of ['record-timer','record-wave','record-delete','record-pause','record-send','record-mode','record-pause-preview'])assert.match(html,new RegExp('id="'+id+'"'));
- for(const id of ['record-delete','record-pause','record-send','record-mode'])assert.match(html,new RegExp('id="'+id+'" type="button"[^>]*aria-label='));
+ for(const id of ['record-timer','record-wave','record-delete','record-pause','record-send','voice-record','record-pause-preview'])assert.match(html,new RegExp('id="'+id+'"'));
+ for(const id of ['record-delete','record-pause','record-send','voice-record'])assert.match(html,new RegExp('id="'+id+'" type="button"[^>]*aria-label='));
  assert.match(css,/\.record-line\{display:flex/);assert.match(css,/#composer\.recording #record-status\{display:grid/);
- assert.doesNotMatch(source,/pointerup|touchend|setTimeout\(\(\)=>void beginInlineRecording/);
+ assert.doesNotMatch(html,/id="record-mode"/);assert.match(source,/pointerup/);assert.doesNotMatch(source,/setTimeout\(\(\)=>void beginInlineRecording/);
 });
 test('permission starts in native click before awaited protection check; cancellation closes late stream and analyser',async()=>{
  let allow,permission;const f=fixture({allowed:new Promise(r=>allow=r),permission:new Promise(r=>permission=r)});
@@ -113,7 +113,7 @@ test('duration limit stops into draft, never auto-sends; byte overflow never upl
  const o=fixture();o.click('voice-record');await settle();o.rec().emit(chunk('audio/mp4',max+1));assert.equal(o.rec().stopCalled,true);o.rec().completed();await settle();assert.equal(o.uploadCalls.length,0);assert.equal(o.session.recordDrafts.size,0);assert.match(o.toasts.at(-1),/4 МБ/);
 });
 test('delete, switching chat and logout release microphone, context and preview without sending; video keeps real codec choice',async()=>{
- const f=fixture();f.click('record-mode');f.click('voice-record');await settle();
+ const f=fixture();f.switchMode();f.click('voice-record');await settle();
  assert.ok(f.mediaCalls[0].video);assert.equal(f.rec().mimeType,'video/mp4');f.click('record-pause');f.rec().emit(chunk('video/mp4'));await settle();
  assert.equal(f.urls.size,1);f.session.switchChat('b');assert.equal(f.urls.size,0);assert.ok(f.tracks.every(t=>t.stops===1));assert.equal(f.contexts[0].state,'closed');f.rec().completed();await settle();assert.equal(f.uploadCalls.length,0);
  f.click('voice-record');await settle();f.click('record-send');f.rec().completed(chunk('video/mp4'));await settle();assert.equal(f.uploadCalls[0].file.type,'video/mp4');assert.match(f.uploadCalls[0].file.name,/^circle-/);
@@ -136,7 +136,7 @@ test('1.9.6 settled cancellation retains stable recording draft when cancellatio
  await f.session.discardRecordDraft(draft);assert.equal(f.session.recordDrafts.size,0);assert.equal(f.cancelCalls.length,2);assert.deepEqual(f.cancelCalls[0],f.cancelCalls[1]);assert.match(f.toasts.at(-1),/останется в чате/);
 });
 test('recording reuses 1.9.6 media-byte validation: false MP4 declaration and HEIF container cannot be sent as audio or video',async()=>{
- const f=fixture();f.click('record-mode');f.click('voice-record');await settle();f.click('record-send');f.rec().completed(chunk('video/mp4',24,'heic'));await settle();
+ const f=fixture();f.switchMode();f.click('voice-record');await settle();f.click('record-send');f.rec().completed(chunk('video/mp4',24,'heic'));await settle();
  assert.equal(f.uploadCalls.length,0);assert.ok(f.session.recordDrafts.get('a').unsupported);
  const g=fixture();g.click('voice-record');await settle();g.click('record-send');g.rec().completed(new Blob(['fake bytes'],{type:'audio/mp4'}));await settle();
  assert.equal(g.uploadCalls.length,0);assert.equal(g.session.recordDrafts.get('a').file.type,'application/octet-stream');
@@ -162,4 +162,23 @@ test('combined production lifecycle keeps both independent draft families wired'
  assert.match(app,/mediaChosenContact=null;cancelInlineRecording\(\);closeMediaViewIfOpen\(\);clearInlineRecordedPlayers\(\)/);
  assert.match(app,/resetCalls\(\);resetRecordingOwnerSession\(\);cleanupMediaModal\(\).*clearMediaUploadDrafts\(\)/);
  assert.match(app,/sendMediaFile\(file,contact,progress,messageId\)/);
+});
+
+test('single native record control: short pointer tap toggles without permission, long release starts selected camera only once',async()=>{
+ const f=fixture(),b=f.$('voice-record'),p={isTrusted:true,isPrimary:true,button:0,pointerId:7,clientX:10,clientY:10};
+ b.emit('pointerdown',p);f.advance(100);b.emit('pointerup',p);b.emit('click',{isTrusted:true,detail:1});assert.equal(b.dataset.recordGlyph,'video');assert.equal(f.mediaCalls.length,0);
+ b.emit('pointerdown',p);f.advance(500);assert.equal(b.dataset.recordHold,'armed');assert.equal(f.mediaCalls.length,0);
+ b.emit('pointerup',p);b.emit('lostpointercapture',p);assert.equal(b.dataset.recordHold,undefined);assert.equal(f.mediaCalls.length,0);
+ b.emit('click',{isTrusted:true,detail:1});assert.equal(f.mediaCalls.length,1);assert.ok(f.mediaCalls[0].video);await settle();
+ assert.equal(f.uploadCalls.length,0);f.click('record-delete');await settle();assert.ok(f.tracks.every(t=>t.stops===1));
+});
+test('pointer movement, cancellation, capture loss, untrusted click and chat switch never start or toggle',()=>{
+ const f=fixture(),b=f.$('voice-record'),p={isTrusted:true,isPrimary:true,button:0,pointerId:7,clientX:10,clientY:10};
+ for(const cancel of ['pointermove','pointercancel','lostpointercapture']){
+  b.emit('pointerdown',p);f.advance(500);b.emit(cancel,{...p,clientX:40});b.emit('pointerup',p);b.emit('click',{isTrusted:true,detail:1});b.emit('click',{isTrusted:true,detail:0,pointerType:'touch'});b.emit('click',{isTrusted:true,detail:0});assert.equal(b.dataset.recordGlyph,'audio');assert.equal(f.mediaCalls.length,0);
+ }
+ b.emit('pointerdown',p);f.advance(500);f.session.switchChat('b');b.emit('pointerup',p);b.emit('click',{isTrusted:true,detail:1});assert.equal(f.mediaCalls.length,0);
+ b.emit('click',{isTrusted:false,detail:0});assert.equal(f.mediaCalls.length,0);
+ f.switchMode();assert.equal(b.dataset.recordGlyph,'video');assert.equal(f.mediaCalls.length,0);
+ b.emit('keydown',{isTrusted:true,key:'Enter',shiftKey:false,repeat:false});b.emit('click',{isTrusted:true,detail:0});assert.equal(f.mediaCalls.length,1);f.click('record-delete');
 });

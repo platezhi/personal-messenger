@@ -120,12 +120,11 @@ test('recording keeps native SVGs and no longer preloads unused raised record ma
 });
 test('actual recording mode painter keeps audio/video icon, sprite cell and aria label in sync',()=>{
  const code=app.slice(app.indexOf('function paintRecordMode('),app.indexOf('function liveRecord('));
- const e={};for(const k of ['voice-record','record-mode'])e[k]={dataset:{},replaceChildren(x){this.icon=x;},setAttribute(k,v){this[k]=v;}};
+ const e={};for(const k of ['voice-record'])e[k]={dataset:{},replaceChildren(x){this.icon=x;},setAttribute(k,v){this[k]=v;}};
  const ctx=vm.createContext({$:k=>e[k],recordIcon:k=>k,uiText:s=>s,recordingMode:'audio',inlineRecord:null,recordUpload:null,localStorage:{setItem(){}}});
  vm.runInContext(code+';globalThis.ui={paintRecordMode,toggleRecordMode}',ctx);
  ctx.ui.paintRecordMode();
- assert.equal(e['voice-record'].dataset.recordGlyph,'audio');assert.equal(e['voice-record'].icon,'audio');assert.equal(e['voice-record']['aria-label'],'Записать голосовое сообщение');
- assert.equal(e['record-mode'].dataset.recordGlyph,'video');assert.equal(e['record-mode']['aria-label'],'Переключить на видеокружок');
- ctx.ui.toggleRecordMode();assert.equal(e['voice-record'].dataset.recordGlyph,'video');assert.equal(e['voice-record']['aria-label'],'Записать видеокружок');assert.equal(e['record-mode'].dataset.recordGlyph,'audio');assert.equal(e['record-mode']['aria-label'],'Переключить на голосовое');
+ assert.equal(e['voice-record'].dataset.recordGlyph,'audio');assert.equal(e['voice-record'].icon,'audio');assert.match(e['voice-record']['aria-label'],/^Записать голосовое сообщение · /);
+ ctx.ui.toggleRecordMode();assert.equal(e['voice-record'].dataset.recordGlyph,'video');assert.match(e['voice-record']['aria-label'],/^Записать видеокружок · /);
  ctx.inlineRecord={};ctx.ui.toggleRecordMode();assert.equal(e['voice-record'].dataset.recordGlyph,'video');
 });

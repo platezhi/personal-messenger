@@ -5,7 +5,7 @@ const get=n=>readFileSync(new URL('../public/'+n,import.meta.url),'utf8');
 const css=get('style.css'),app=get('app.js'),html=get('index.html'),block=css.slice(css.indexOf('/* Unified composer card.'),css.indexOf('/* The compact header already presents 36px circles'));
 test('one composer form, text-first actual DOM, all native controls remain direct children and existing handlers unchanged',()=>{
  const form=html.slice(html.indexOf('<form id="composer"'),html.indexOf('</form>',html.indexOf('<form id="composer"')));
- const order=['id="message"','id="attach-media"','id="record-status"','id="voice-record"','id="record-mode"','class="send"'];
+ const order=['id="message"','id="attach-media"','id="record-status"','id="voice-record"','class="send"'];
  for(let i=1;i<order.length;i++)assert.ok(form.indexOf(order[i-1])<form.indexOf(order[i]));
  assert.match(form,/<textarea id="message"[^>]*><\/textarea><button id="attach-media"/);
  assert.match(app,/compose.append\(field,plus,send\);footer.append\(attachmentPreview,attachmentInput,compose,setup\)/);
@@ -18,11 +18,11 @@ test('card grid holds full-width growing text above existing 44px actions, inclu
  assert.match(block,/display:grid;grid-template-rows:auto auto;align-items:center/);
  assert.match(block,/grid-column:1\/-1;grid-row:1;width:100%;min-width:0;min-height:46px/);
  assert.match(block,/border:1px solid var\(--input-line\);border-radius:24px;background:var\(--input\)/);
- assert.match(block,/grid-template-columns:44px minmax\(0,1fr\) repeat\(3,44px\)/);
+ assert.match(block,/grid-template-columns:44px minmax\(0,1fr\) repeat\(2,44px\)/);
  assert.match(block,/#attach-media\{grid-area:2\/1\}/);
  assert.match(block,/#voice-record\{grid-area:2\/3\}/);
- assert.match(block,/#record-mode\{grid-area:2\/4\}/);
- assert.match(block,/\.send\{grid-area:2\/5\}/);
+ assert.doesNotMatch(html,/id="record-mode"/);
+ assert.match(block,/\.send\{grid-area:2\/4\}/);
  assert.match(block,/\.ai-chat-plus\{grid-area:2\/1\}/);
  assert.doesNotMatch(block,/\.ai-chat-attach\{grid-area/);
  assert.match(block,/\.ai-chat-send\{grid-area:2\/3\}/);
