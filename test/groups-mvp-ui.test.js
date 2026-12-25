@@ -17,8 +17,8 @@ function fixture(base,letter){
  async function api(path,body){
   const res=await fetch(base+'/'+letter+'/api/'+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+local.key,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const data=await res.json();if(!res.ok)throw Error(data.error);if(local.dropAck===path){local.dropAck=null;throw Error('synthetic lost ACK');}return data;
  }
- const context=vm.createContext({uiText:globalThis.uiText,uiServerError:globalThis.uiServerError,uiLocale:globalThis.uiLocale,get key(){return local.key;},get me(){return local.me;},contacts,node,btn,aiDialogFilterAllows:()=>true,aiDialogFilterBar(){},renderContacts(){},contactRenderSig:'',$:id=>elements[id],api,toast:s=>logs.push(s),sheetCard:(...items)=>{const e=node('div');e.append(...items);return e;},clearModalHistory(){},cleanupMediaModal(){},closeModal(){elements.modal.open=false;elements.modal.childNodes=[];},renderModalScreen(title,children){elements.modal.open=true;elements['modal-title'].textContent=title;elements.modal.childNodes=children;},location:{origin,pathname:'/'},history:{replaceState(_a,_b,path){logs.push(path);}},document:{hidden:false},setTimeout:fn=>{timers.set(++seq,fn);return seq;},clearTimeout:n=>timers.delete(n),workerOrigin:s=>{try{const u=new URL(s);return u.protocol==='https:'&&u.hostname.endsWith('.workers.dev')&&u.pathname==='/'&&u.origin===s?s:null;}catch{return null;}},id:()=>crypto.randomUUID().replaceAll('-',''),linkBox:link=>{const e=node('input');e.value=link;return [e];},confirm:()=>true,URL,Date,JSON,crypto});
- vm.runInContext(code+'\n globalThis.ui={probe:probeGroupsMvp,reset:resetGroupsMvp,available:()=>groupsMvpEntry,list:groupsMvpList,rows:()=>groupsMvpRows,join:groupsMvpJoin,decode:groupsMvpDecode,shape:groupsMvpInviteShape,link:readGroupsMvpFragment};',context);
+ const context=vm.createContext({uiText:globalThis.uiText,uiServerError:globalThis.uiServerError,uiLocale:globalThis.uiLocale,get key(){return local.key;},get me(){return local.me;},contacts,node,btn,uniqueContactCards:(list)=>[...new Map(list.map(c=>[c.peer,c])).values()],paintAvatar(){},avatarImage(){},invitationEntry(){},showInviteMenu(){},select(){},modal(title,...children){elements.modal.open=true;elements['modal-title'].textContent=title;elements.modal.childNodes=children;},aiDialogFilterAllows:()=>true,aiDialogFilterBar(){},renderContacts(){},contactRenderSig:'',$:id=>elements[id],api,toast:s=>logs.push(s),sheetCard:(...items)=>{const e=node('div');e.append(...items);return e;},clearModalHistory(){},cleanupMediaModal(){},closeModal(){elements.modal.open=false;elements.modal.childNodes=[];},renderModalScreen(title,children){elements.modal.open=true;elements['modal-title'].textContent=title;elements.modal.childNodes=children;},location:{origin,pathname:'/'},history:{replaceState(_a,_b,path){logs.push(path);}},document:{hidden:false},setTimeout:fn=>{timers.set(++seq,fn);return seq;},clearTimeout:n=>timers.delete(n),workerOrigin:s=>{try{const u=new URL(s);return u.protocol==='https:'&&u.hostname.endsWith('.workers.dev')&&u.pathname==='/'&&u.origin===s?s:null;}catch{return null;}},id:()=>crypto.randomUUID().replaceAll('-',''),linkBox:link=>{const e=node('input');e.value=link;return [e];},confirm:()=>true,URL,Date,JSON,crypto});
+ vm.runInContext(code+'\n globalThis.ui={openCompose:openNewCompose,probe:probeGroupsMvp,reset:resetGroupsMvp,available:()=>groupsMvpEntry,list:groupsMvpList,rows:()=>groupsMvpRows,join:groupsMvpJoin,decode:groupsMvpDecode,shape:groupsMvpInviteShape,link:readGroupsMvpFragment};',context);
  return {context,local,contacts,origin,api,logs,timers,ui:context.ui,elements,get:(tag,text)=>{const e=find(elements.modal,x=>x.tag===tag&&(!text||x.textContent===text||x.attrs['aria-label']===text));assert.ok(e,'missing '+tag+' '+text);return e;},async click(text){return this.get('button',text).onclick();},async init(){contacts.push(...(await api('state')).contacts);this.ui.reset();await this.ui.probe();}};
 }
 test('gated production group UI operations traverse real synthetic Worker entrypoints',async t=>{
@@ -61,4 +61,42 @@ test('gated production group UI operations traverse real synthetic Worker entryp
  b.ui.join(second);b.elements.modal.childNodes.filter(x=>x.tag==='label').map(x=>x.childNodes[0]).forEach(x=>x.checked=true);await b.click('Вступить');assert.equal(b.elements['modal-title'].textContent,'Группы · чат');
  assert.ok(find(b.elements.modal,x=>x.tag==='button'&&x.textContent==='Отправить'));assert.ok(!find(b.elements.modal,x=>x.tag==='p'&&x.textContent==='Привет всем'));
  a.local.key='wrong-but-long-0000000000000000000000';await assert.rejects(a.ui.list(),/Сеанс изменился/);a.ui.reset();assert.equal(a.ui.available(),false);assert.equal(a.ui.rows().length,0);assert.equal(a.elements.modal.open,false);
+});
+
+test('new compose entry creates group and individual links after explicit consent, idempotent lost ACK',async t=>{
+ const proc=spawn(process.execPath,[new URL('../tools/groups-ui-test-server.mjs',import.meta.url).pathname],{stdio:['ignore','pipe','inherit']});
+ t.after(async()=>{if(proc.exitCode===null){proc.kill('SIGTERM');await once(proc,'exit');}});
+ const base=String((await once(proc.stdout,'data'))[0]).trim(),a=fixture(base,'a'),b=fixture(base,'b'),c=fixture(base,'c');
+ for(const n of [a,b,c])await n.init();
+ c.ui.openCompose();assert.ok(!find(c.elements.modal,x=>x.tag==='button'&&x.textContent==='Создать группу'));
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');assert.match(html,/id="new-compose"[^>]+aria-label="Написать сообщение"/);assert.match(src,/\$\('new-compose'\)\.onclick=openNewCompose/);
+ const invitation=await a.api('invite',{});await c.api('connect',{link:invitation.link});a.contacts.splice(0,a.contacts.length,...(await a.api('state')).contacts);
+ a.ui.openCompose();assert.equal(a.elements['modal-title'].textContent,'Написать сообщение');
+ await a.click('Создать группу');assert.equal(a.elements['modal-title'].textContent,'Выбор участников');
+ const selected=a.get('input','B');selected.checked=true;selected.onchange();const second=a.get('input','C');second.checked=true;second.onchange();
+ const search=a.get('input','Поиск контактов');search.value='missing';search.oninput();assert.ok(!find(a.elements.modal,x=>x.tag==='input'&&x.type==='checkbox'));
+ search.value='';search.oninput();assert.equal(a.get('input','B').checked,true);
+ await a.click('Далее');a.get('input','Название группы').value='Новая семья';
+ await assert.rejects(a.click('Создать группу и пригласить'),/Подтверди предупреждение/);
+ assert.equal((await a.api('groups/list',{})).hosted.length,0);
+ find(a.elements.modal,x=>x.tag==='input'&&x.type==='checkbox').checked=true;
+ a.local.dropAck='groups/create';await a.click('Создать группу и пригласить');
+ assert.equal((await a.api('groups/list',{})).hosted.length,1);
+ a.local.dropAck='groups/invite';await a.click('Повторить незавершённое');
+ await a.click('Повторить незавершённое');
+ const link=a.get('input').value,raw=new URLSearchParams(new URL(link).hash.slice(1)).get('groupJoin');
+ const invite=JSON.parse(raw);
+ assert.match(link,/^https:\/\/b\.group-test\.workers\.dev\/#groupJoin=/);
+ assert.ok(b.ui.decode(raw));const state=await a.api('groups/state',{group:invite.group});
+ assert.equal(state.members.length,1);assert.equal(state.invitations.length,2);
+ const links=a.elements.modal.childNodes.filter(x=>x.tag==='div').flatMap(x=>x.childNodes).filter(x=>x.tag==='input').map(x=>new URL(x.value).origin);assert.deepEqual(new Set(links),new Set([b.origin,c.origin]));
+ assert.deepEqual((await a.api('messages?contact='+invite.contact)).messages,[]);
+ await a.click('Открыть чат');assert.equal(a.elements['modal-title'].textContent,'Группы · чат');
+ // The picker is bounded at 24 distinct peers and filters pending/archived rows.
+ a.contacts.push(...Array.from({length:25},(_,i)=>({id:(i+1).toString(16).padStart(32,'0'),peer:'https://p'+i+'.group-test.workers.dev',name:'P'+String(i).padStart(2,'0')})),{id:'archived',peer:'https://archived.group-test.workers.dev',name:'Archived',archived:true},{id:'pending',name:'Pending'});
+ a.ui.openCompose();await a.click('Создать группу');
+ for(let i=0;i<25;i++){const x=a.get('input','P'+String(i).padStart(2,'0'));x.checked=true;x.onchange();assert.equal(x.checked,i<24);}
+ assert.ok(!find(a.elements.modal,x=>x.attrs['aria-label']==='Archived'||x.attrs['aria-label']==='Pending'));
+ assert.ok(find(a.elements.modal,x=>x.textContent==='Выбрано: 24 / 24'));
+ assert.equal((await a.api('groups/list',{})).hosted.length,1);
 });

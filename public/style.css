@@ -431,7 +431,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-49;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-51;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 .bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid var(--nav-edge);border-radius:999px;background:var(--nav-glass);box-shadow:var(--nav-shadow);-webkit-backdrop-filter:blur(20px) saturate(155%);backdrop-filter:blur(20px) saturate(155%)}
@@ -956,3 +956,16 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 }
 @media(hover:hover) and (pointer:fine){#modal.detail-sheet .ai-chat-field:focus-visible{border-color:var(--link)}}
 @media(forced-colors:active){#modal.detail-sheet .ai-chat-field:focus-visible{outline:2px solid Highlight;outline-offset:1px}}
+
+/* New-message picker shares existing panel, avatar and action colors. */
+#sidebar.contacts-section #new-compose,#sidebar.calls-section #new-compose{display:none!important}
+.new-compose-action{margin-left:8px;flex-shrink:0}
+.new-compose-list{display:grid;gap:1px;overflow:hidden;border-radius:20px;background:var(--panel)}
+#modal .new-compose-contact,#modal .new-compose-choice{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 13px;min-height:52px;width:100%;border:0;border-radius:0;background:transparent;color:var(--text);font-weight:500}
+#modal .new-compose-contact:focus-visible,#modal .new-compose-choice:focus-within{outline:2px solid var(--accent);outline-offset:-2px}
+.new-compose-name{flex:1;min-width:0;overflow-wrap:anywhere}
+#modal .new-compose-choice input[type="checkbox"]{appearance:none;display:grid;place-items:center;width:25px;height:25px;min-width:25px;padding:0;margin:0;border:1.5px solid var(--muted);border-radius:50%;background:transparent;cursor:pointer}
+#modal .new-compose-choice input[type="checkbox"]:checked{background:var(--accent);border-color:var(--accent)}
+#modal .new-compose-choice input[type="checkbox"]:checked::after{content:"";width:9px;height:5px;border:solid var(--dark);border-width:0 0 2px 2px;transform:rotate(-45deg) translateY(-1px)}
+.new-compose-count{font-size:15px;font-weight:600}
+#modal .new-compose-avatar{width:86px;height:86px;margin:auto}
