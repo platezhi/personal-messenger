@@ -138,3 +138,14 @@ test('guide gives a matching JSON example for message-only and notification-only
   assert.ok(!f.copies[1].includes('f'.repeat(64)));
  }
 });
+
+test('actual modal Back restores group picker header and closing scrubs detached header callback',async()=>{
+ const f=fixture(),n=f.nodes;n['group-picker-count']=makeNode('span');n['group-picker-next']=makeNode('button');
+ let calls=0;const count=makeNode('p','2 / 24','new-compose-count'),next=makeNode('button','Далее','new-compose-next');
+ next.disabled=false;next.onclick=()=>{calls++;};
+ f.ui.modal('Группа',count,next);assert.equal(n['group-picker-count'].textContent,'2 / 24');assert.equal(n['group-picker-next'].hidden,false);
+ await n['group-picker-next'].onclick();assert.equal(calls,1);
+ f.ui.modal('Новая группа',makeNode('input'));assert.equal(n['group-picker-next'].hidden,true);assert.equal(n['group-picker-next'].onclick,null);
+ f.ui.back();assert.equal(n['modal-title'].textContent,'Группа');assert.equal(n['group-picker-count'].textContent,'2 / 24');assert.equal(n['group-picker-next'].hidden,false);
+ const oldAction=n['group-picker-next'].onclick;f.ui.close();assert.equal(n.modal.open,false);assert.equal(n['group-picker-next'].hidden,true);assert.equal(n['group-picker-next'].onclick,null);assert.equal(n['group-picker-count'].textContent,'');await oldAction();assert.equal(calls,1);f.ui.modal('Другая страница',makeNode('p','safe'));await oldAction();assert.equal(calls,1);
+});

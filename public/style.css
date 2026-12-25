@@ -431,7 +431,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-55;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-57;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 .bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid var(--nav-edge);border-radius:999px;background:var(--nav-glass);box-shadow:var(--nav-shadow);-webkit-backdrop-filter:blur(20px) saturate(155%);backdrop-filter:blur(20px) saturate(155%)}
@@ -1018,3 +1018,17 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 #modal.detail-sheet .group-chat-field{flex:1;width:auto;min-width:0;min-height:46px;max-height:120px;border-radius:26px;border:1px solid var(--input-line);background:var(--input);padding:12px 13px;font:inherit;overflow:auto;resize:none}
 #modal .group-chat-send{flex:0 0 42px;width:42px;height:42px;min-height:42px;border-radius:50%;padding:0;font-size:25px;color:var(--dark);background:var(--accent);border:0}
 @media(max-width:680px){#modal.group-chat-modal[open]{position:fixed;inset:var(--app-vtop,0px) 0 auto;margin:0;width:100%;max-width:none;height:var(--app-vh,100dvh);max-height:none;border:0;border-radius:0;box-shadow:none}#modal.group-chat-modal .modal-head{min-height:calc(var(--svyaz-head-row) + var(--svyaz-head-top) + var(--svyaz-head-bottom));padding-top:var(--svyaz-head-top);padding-bottom:var(--svyaz-head-bottom);padding-inline:12px}}
+
+/* Owner-only group AI: local answer tray, never a network member row. */
+.group-ai-roster{display:grid;gap:8px;padding:12px;border-radius:16px;background:var(--panel)}
+.group-ai-roster>small,.group-ai-warning{font-size:12px;line-height:1.35;color:var(--muted)}
+.group-ai-choice{display:flex;align-items:center;gap:8px;min-width:0}
+.group-ai-choice>span:not(.ai-avatar):not(.avatar){flex:1;min-width:0;overflow-wrap:anywhere}
+.group-ai-choice .ai-avatar,.group-ai-choice .avatar{width:32px;height:32px;flex:0 0 32px}
+.group-ai-choice button{flex:none;padding:8px 10px;font-size:13px}
+.group-ai-local{display:grid;gap:5px;padding:6px 12px;border-top:1px solid var(--line);max-height:min(38dvh,280px);overflow-y:auto;min-width:0;background:var(--panel)}
+.group-ai-mentions{display:flex;gap:6px;overflow-x:auto;min-width:0;scrollbar-width:thin}
+.group-ai-mention{display:flex;align-items:center;flex-direction:row-reverse;gap:5px;background:var(--button-soft);color:var(--button-link);padding:4px 8px;border-radius:18px;white-space:nowrap;font-size:12px;flex:none}
+.group-ai-mention .ai-avatar,.group-ai-mention .avatar{width:20px;height:20px;flex:0 0 20px;font-size:9px}
+.group-ai-local-result{display:grid;gap:6px;padding:8px 10px;border:1px solid var(--line);border-radius:16px;background:var(--input);min-width:0;overflow-wrap:anywhere}
+.group-ai-local-result button{padding:7px 10px;font-size:13px;justify-self:start}

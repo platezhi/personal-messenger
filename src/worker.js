@@ -1,5 +1,6 @@
 import {receiverEnabled,receiverIngress,receiverOwner,pruneReceiverEvents} from './receiver.js';
 import {parseOfficeArtifact} from '../public/office-artifacts.js';
+import {groupAiOwner} from './group-ai.js';
 const encoder = new TextEncoder();
 const token = (size=32) => Array.from(crypto.getRandomValues(new Uint8Array(size)), n=>n.toString(16).padStart(2,'0')).join('');
 const validId = x => typeof x === 'string' && /^[a-f0-9]{32}$/.test(x);
@@ -222,7 +223,7 @@ function visionBase64(data){
 function redactVisionText(value,owner,secret){
  let text=String(value);
  for(const k of [owner,secret])if(k)text=text.split(k).join('[ключ скрыт]');
- return text.replace(/\b(?:sk-|xai-|AIza|AQ\.)[A-Za-z0-9_.-]{16,}/g,'[API-ключ скрыт]').replace(/#(?:key|invite|join)=[^\s]+/gi,'#[секретная ссылка скрыта]').replace(/\bBearer\s+[A-Za-z0-9._~-]{16,}/gi,'Bearer [ключ скрыт]');
+ return text.replace(/\b(?:sk-|xai-|AIza|AQ\.)[A-Za-z0-9_.-]{16,}/g,'[API-ключ скрыт]').replace(/(?:#|%(?:25)*23)(?:key|invite|join|groupJoin)(?:=|%(?:25)*3d)[^\s]+/gi,'#[секретная ссылка скрыта]').replace(/\bBearer\s+[A-Za-z0-9._~-]{16,}/gi,'Bearer [ключ скрыт]');
 }
 async function buildVisionInput(db,b,owner,secret,signal){
  const content=[{type:'input_text',text:redactVisionText(b.prompt.trim(),owner,secret)}];
@@ -442,7 +443,7 @@ function agentResultFailure(p,d){
 function redactAgentText(value,owner,secret){
  let text=String(value);
  for(const k of [owner,secret])if(k)text=text.split(k).join('[ключ скрыт]');
- return text.replace(/\b(?:sk-|xai-|AIza|AQ\.)[A-Za-z0-9_.-]{16,}/g,'[API-ключ скрыт]').replace(/#(?:key|invite|join)=[^\s"'<>]+/gi,'#[секретная ссылка скрыта]').replace(/\bBearer\s+[A-Za-z0-9._~-]{16,}/gi,'Bearer [ключ скрыт]');
+ return text.replace(/\b(?:sk-|xai-|AIza|AQ\.)[A-Za-z0-9_.-]{16,}/g,'[API-ключ скрыт]').replace(/(?:#|%(?:25)*23)(?:key|invite|join|groupJoin)(?:=|%(?:25)*3d)[^\s"'<>]+/gi,'#[секретная ссылка скрыта]').replace(/\bBearer\s+[A-Za-z0-9._~-]{16,}/gi,'Bearer [ключ скрыт]');
 }
 async function callConfiguredAgent(p,owner,secret,model,input,instructions,externalSignal){
  const known=p==='gpt'?gptModels.has(model):otherProvider(p)&&otherAgentModels[p].includes(model);
@@ -1727,6 +1728,7 @@ export default {async scheduled(_event,env,ctx){if(receiverEnabled(env)&&Number.
  if(!await same(bearer(r),env.OWNER_KEY)){const limited=await rateGate(env,'LOGIN_FAILURE_RATE',directEdgeIdentity(r));return limited||err('Неверный личный ключ',401);}
  if(p==='/api/grok-access')return await checkGrokAccess(r,env,url);
  if(p.startsWith('/api/receiver/'))return await receiverOwner(r,env,url,json);
+ if(p.startsWith('/api/group-ai/'))return await groupAiOwner(r,env,url,{json,err,first,rows,run,payload,config:aiDialogConfig,validModel:(p,m)=>p==='gpt'?gptModels.has(m):otherProvider(p)&&otherAgentModels[p].includes(m),openKey:openGptKey,validKey:(p,s)=>p==='gpt'?validGptKey(s):validOtherAgentKey(p,s),redact:redactAgentText,call:callConfiguredAgent});
  if(p.startsWith('/api/groups/'))return await gmOwner(r,env,url);
  if(p.startsWith('/api/ai-dialogs/'))return await aiDialogOwner(r,env,url);
  if(r.method==='POST'&&p==='/api/media-part')return await mediaOwnerPart(r,env,url);
