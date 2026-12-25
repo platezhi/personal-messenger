@@ -5,7 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
 import worker from '../src/worker.js';
 const migrationDir=new URL('../migrations/',import.meta.url),files=readdirSync(migrationDir).filter(f=>f.endsWith('.sql')).sort();
-const schema=(old=false)=>files.filter(f=>!old||!f.startsWith('0025_')).map(f=>readFileSync(new URL(f,migrationDir),'utf8')).join('\n');
+const schema=(old=false)=>files.filter(f=>!old||!f.startsWith('0025_')&&!f.startsWith('0031_')).map(f=>readFileSync(new URL(f,migrationDir),'utf8')).join('\n');
 const id=n=>n.toString(16).padStart(32,'0');
 function makeNode(t,enabled=true,old=false){
  const local=new DatabaseSync(':memory:');local.exec('PRAGMA foreign_keys=ON;'+schema(old));

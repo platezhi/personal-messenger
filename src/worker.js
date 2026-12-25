@@ -554,15 +554,34 @@ const aiDialogNames={gpt:'GPT',...otherAgentNames};
 const aiDialogConfig=(db,p)=>p==='gpt'?gptConfig(db):otherAgentConfig(db,p);
 const aiDialogPublicConfig=(db,p)=>p==='gpt'?publicGptConfig(db):publicOtherAgentConfig(db,p);
 const aiDialogFields="id,prompt,answer,error,model,created,status,CASE substr(prompt_digest,1,12) WHEN 'office:docx:' THEN 'docx' WHEN 'office:xlsx:' THEN 'xlsx' ELSE NULL END AS artifact_type";
-const aiDialogTurn=(db,p,id)=>first(db,'SELECT '+aiDialogFields+' FROM ai_dialog_turns WHERE provider=? AND id=?',p,id);
+const aiUnreadField=",EXISTS(SELECT 1 FROM ai_dialog_unread u WHERE u.provider=ai_dialog_turns.provider AND u.id=ai_dialog_turns.id) AS unread";
+const aiUnreadBool=x=>x&&Object.hasOwn(x,'unread')?{...x,unread:!!x.unread}:x;
+async function aiDialogTurn(db,p,id){
+ const tail=' FROM ai_dialog_turns WHERE provider=? AND id=?';
+ try{return aiUnreadBool(await first(db,'SELECT '+aiDialogFields+aiUnreadField+tail,p,id));}
+ catch{return first(db,'SELECT '+aiDialogFields+tail,p,id);}
+}
 async function aiDialogList(db){
  const configs=(await listAgentConfigs(db)).agents;
- const activity=await rows(db,'SELECT provider,max(created) AS updated,count(*) AS turns FROM ai_dialog_turns GROUP BY provider');
- return configs.map(c=>({...c,source:'ai',updated:activity.find(a=>a.provider===c.provider)?.updated||0,turns:activity.find(a=>a.provider===c.provider)?.turns||0}));
+ const aggregate='SELECT provider,max(created) AS updated,count(*) AS turns FROM ai_dialog_turns GROUP BY provider';
+ let activity,supported=true;try{activity=await rows(db,'SELECT a.*,COALESCE(u.unread,0) AS unread FROM ('+aggregate+') a LEFT JOIN (SELECT provider,count(*) AS unread FROM ai_dialog_unread GROUP BY provider) u ON u.provider=a.provider');}catch{supported=false;activity=await rows(db,aggregate);}
+ return {dialogs:configs.map(c=>{const a=activity.find(a=>a.provider===c.provider);return {...c,source:'ai',updated:a?.updated||0,turns:a?.turns||0,...(supported?{unread:a?.unread||0}:{})};}),unreadSupported:supported};
 }
 async function aiDialogHistory(db,p,before=null){
- const page=await rows(db,'SELECT '+aiDialogFields+' FROM ai_dialog_turns WHERE provider=?'+(before?' AND (created<? OR (created=? AND id<?))':'')+' ORDER BY created DESC,id DESC LIMIT 41',p,...(before?[before.created,before.created,before.id]:[]));
- return {provider:p,config:await aiDialogPublicConfig(db,p),turns:page.slice(0,40).reverse(),more:page.length>40};
+ const tail=' FROM ai_dialog_turns WHERE provider=?'+(before?' AND (created<? OR (created=? AND id<?))':'')+' ORDER BY created DESC,id DESC LIMIT 41',args=[p,...(before?[before.created,before.created,before.id]:[])];
+ let page,supported=true;try{page=await rows(db,'SELECT '+aiDialogFields+aiUnreadField+tail,...args);}catch{supported=false;page=await rows(db,'SELECT '+aiDialogFields+tail,...args);}
+ return {provider:p,config:await aiDialogPublicConfig(db,p),turns:page.slice(0,40).reverse().map(aiUnreadBool),more:page.length>40,unreadSupported:supported};
+}
+async function aiDialogRead(db,b){
+ if(!aiDialogProvider(b.provider)||!Array.isArray(b.ids)||b.ids.length<1||b.ids.length>40||new Set(b.ids).size!==b.ids.length||b.ids.some(x=>!validId(x))||Object.keys(b).some(k=>!['provider','ids'].includes(k)))return err('Некорректное подтверждение просмотра',400);
+ if(!await first(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='ai_dialog_unread'"))return err('Учёт прочтения недоступен',404);
+ const args=[b.provider,...b.ids],filter="provider=? AND id IN ("+b.ids.map(()=>'?').join(',')+")",answered="status='answered' AND answer IS NOT NULL AND length(trim(answer))>0";
+ const seen=await first(db,'SELECT count(*) AS n FROM ai_dialog_turns WHERE '+filter+' AND '+answered,...args);if(seen.n!==b.ids.length)return err('Ответы изменились. Обнови переписку.',409);
+ // Re-check all observed IDs in the write itself; no pending/error turn can be
+ // accidentally acknowledged by an old client response.
+ await run(db,'DELETE FROM ai_dialog_unread WHERE '+filter+' AND (SELECT count(*) FROM ai_dialog_turns WHERE '+filter+' AND '+answered+')=?',...args,...args,b.ids.length);
+ const still=await first(db,'SELECT count(*) AS n FROM ai_dialog_turns WHERE '+filter+' AND '+answered,...args);if(still.n!==b.ids.length)return err('Ответы изменились. Обнови переписку.',409);
+ const result=await first(db,'SELECT count(*) AS unread FROM ai_dialog_unread WHERE provider=?',b.provider);return json({unread:result.unread});
 }
 async function aiDialogInput(db,p,prompt){
  const recent=await rows(db,"SELECT prompt,answer FROM ai_dialog_turns WHERE provider=? AND status='answered' AND prompt_digest NOT LIKE 'analysis:%' ORDER BY created DESC,id DESC LIMIT 12",p);
@@ -636,13 +655,14 @@ async function aiDialogSend(db,owner,b,signal,officeEnabled=false,analysis=false
 async function aiDialogOwner(r,env,url){
  if(!aiDialogEnabled(env))return err('Личные диалоги ИИ пока недоступны',404);
  const db=env.DB,p=url.searchParams.get('provider'),route=url.pathname;
- if(r.method==='GET'&&route==='/api/ai-dialogs/list')return json({version:1,sources:[{id:'personal',name:'Личные'},{id:'ai',name:'ИИ'}],dialogs:await aiDialogList(db)});
+ if(r.method==='GET'&&route==='/api/ai-dialogs/list')return json({version:1,sources:[{id:'personal',name:'Личные'},{id:'ai',name:'ИИ'}],...await aiDialogList(db)});
  if(r.method==='GET'&&route==='/api/ai-dialogs/history'&&aiDialogProvider(p)){
   const beforeId=url.searchParams.get('beforeId'),beforeAt=url.searchParams.get('before'),created=Number(beforeAt);
   if((beforeId!==null||beforeAt!==null)&&(!validId(beforeId)||!Number.isSafeInteger(created)||created<=0))return err('Неверный курсор');
   const history=await aiDialogHistory(db,p,beforeId?{id:beforeId,created}:null);
   return json({...history,...(aiOfficeEnabled(env)?{officeArtifacts:1}:{}),...(aiAnalysisEnabled(env)?{attachmentAnalysis:{version:1,model:history.config.model,formats:aiAnalysisFormats(p,history.config.model),imageMax:AI_ANALYSIS_IMAGE_MAX,textMax:AI_ANALYSIS_TEXT_MAX}}:{})});
  }
+ if(r.method==='POST'&&route==='/api/ai-dialogs/read')return aiDialogRead(db,await payload(r));
  if(r.method==='POST'&&route==='/api/ai-dialogs/analyze'){
   if(!aiAnalysisEnabled(env))return err('Анализ вложений пока недоступен',404);
   let body;try{body=await payload(r,4*Math.ceil(AI_ANALYSIS_IMAGE_MAX/3)+30000);}catch{return err('Некорректный или слишком большой файл',400);}
@@ -1656,10 +1676,58 @@ async function gmLocalEvent(db,origin,m,b,input){
  const result=await gmAttempt(db,origin,m.group_id,'send',true);
  return json(result.status==='sent'&&result.clientId!==b.clientId?{status:'queued'}:result,result.status==='rejected'?409:200);
 }
+// Local group read acknowledgement. A migrated high-water floor avoids old
+// unread counts; exact post-floor visible message seqs are sparse marks until
+// the contiguous incoming prefix is accounted for. Scope/member bind rejoin.
+function gmUnreadSpec(host){
+ const scope=host?'host':'local',table=host?'gm_groups':'gm_local',events=host?'gm_events':'gm_local_events',gid=host?'id':'group_id',origin=host?'origin':'local_origin',member=host?'owner_member':'member_id',cursor=host?'seq':'cursor';
+ const active=host?"s.archived=0 AND EXISTS(SELECT 1 FROM gm_members me WHERE me.group_id=s.id AND me.member_id=s.owner_member AND me.status='active')":"s.archived=0 AND s.status='active' AND s.joined_seq>0";
+ const floor="MAX(s.clear_seq,"+(host?'0':'s.joined_seq-1')+",COALESCE((SELECT f.through FROM gm_read_floor f WHERE f.scope='"+scope+"' AND f.group_id=s."+gid+" AND f.member_id=s."+member+"),0))";
+ const visible=a=>a+".kind='message' AND "+a+".seq>MAX(s.clear_seq,"+(host?'0':'s.joined_seq-1')+") AND "+a+".seq<=s."+cursor;
+ // Host-generated AI responses are incoming only when the exact owner event
+ // matches an actually answered sidecar receipt, not a forged textual label.
+ const incoming=a=>host?"("+a+".actor<>s.owner_member OR EXISTS(SELECT 1 FROM gm_ai_turns t WHERE t.group_id=s.id AND t.id="+a+".client_id AND t.status='answered' AND t.answer IS NOT NULL AND "+a+".actor=s.owner_member AND "+a+".body=json_object('text','[ИИ '||CASE t.provider WHEN 'gpt' THEN 'GPT' WHEN 'grok' THEN 'Grok' WHEN 'claude' THEN 'Claude' WHEN 'gemini' THEN 'Gemini' WHEN 'deepseek' THEN 'DeepSeek' END||' от владельца] '||t.answer)))":a+".actor<>s.member_id";
+ const unread=a=>visible(a)+" AND "+a+".seq>"+floor+" AND "+incoming(a)+" AND NOT EXISTS(SELECT 1 FROM gm_read_events r WHERE r.scope='"+scope+"' AND r.group_id=s."+gid+" AND r.member_id=s."+member+" AND r.seq="+a+".seq)";
+ const count="CASE WHEN "+active+" THEN (SELECT count(*) FROM "+events+" e WHERE e.group_id=s."+gid+" AND "+unread('e')+") ELSE 0 END";
+ const where="s."+gid+"=? AND s."+origin+"=? AND s."+member+"=?";
+ return {scope,table,events,gid,origin,member,cursor,active,floor,visible,incoming,unread,count,where};
+}
+async function gmUnreadList(db,origin){
+ const h=gmUnreadSpec(true),l=gmUnreadSpec(false),host='SELECT id,title,avatar,archived',local='SELECT group_id,title,avatar,archived,status,role',hostTail=' FROM gm_groups s WHERE origin=? ORDER BY created DESC',localTail=' FROM gm_local s WHERE local_origin=? ORDER BY created DESC';
+ let hosted,memberships,supported=true;
+ try{hosted=await rows(db,host+','+h.count+' AS unread'+hostTail,origin);memberships=await rows(db,local+','+l.count+' AS unread'+localTail,origin);}catch{supported=false;hosted=await rows(db,host+hostTail,origin);memberships=await rows(db,local+localTail,origin);}
+ const attach=(x)=>supported?{unread:x.unread}:{};return {hosted:hosted.map(x=>({...gmPublicGroup(x),...attach(x)})),memberships:memberships.map(x=>({...gmPublicGroup(x),status:x.status,role:x.role,...attach(x)})),unreadSupported:supported};
+}
+async function gmUnreadDecorate(db,host,origin,state,events){
+ const p=gmUnreadSpec(host),raw=events.map(gmPublicEvent);
+ try{
+  if(!events.length){const installed=await first(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='gm_read_events'");return {events:raw,unreadSupported:!!installed};}
+  const flags=await rows(db,'SELECT e.seq,CASE WHEN '+p.active+' AND '+p.unread('e')+' THEN 1 ELSE 0 END AS unread FROM '+p.table+' s JOIN '+p.events+' e ON e.group_id=s.'+p.gid+' WHERE '+p.where+' AND e.seq IN ('+events.map(()=>'?').join(',')+')',state[p.gid],origin,state[p.member],...events.map(e=>e.seq));
+  // If clear/rejoin raced the state snapshot, do not claim support for stale rows.
+  if(flags.length!==raw.length)return {events:raw,unreadSupported:false};const map=new Map(flags.map(x=>[x.seq,!!x.unread]));
+  return {unreadSupported:true,events:raw.map(e=>({...e,unread:map.get(e.seq)===true}))};
+ }catch{return {events:raw,unreadSupported:false};}
+}
+async function gmUnreadRead(db,origin,host,state,b){
+ const p=gmUnreadSpec(host),seqs=b.seqs;
+ if(!validId(b.member)||!Array.isArray(seqs)||seqs.length<1||seqs.length>20||new Set(seqs).size!==seqs.length||seqs.some(n=>!gmCursor(n)||!n)||Object.keys(b).some(k=>!['group','member','seqs'].includes(k)))return err('Некорректное подтверждение просмотра',400);
+ if(!await first(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='gm_read_events'"))return err('Учёт прочтения недоступен',404);
+ if(state[p.member]!==b.member)return err('Состав группы изменился. Обнови переписку.',409);
+ const args=[b.group,origin,b.member],place=seqs.map(()=>'?').join(','),valid=" AND (SELECT count(*) FROM "+p.events+" v WHERE v.group_id=s."+p.gid+" AND "+p.visible('v')+" AND v.seq IN ("+place+"))=?",guard=p.where+' AND '+p.active+valid,guardArgs=[...args,...seqs,seqs.length];
+ const present=await first(db,'SELECT 1 FROM '+p.table+' s WHERE '+guard,...guardArgs);if(!present)return err('Сообщения изменились. Обнови переписку.',409);
+ // Own regular messages are valid visible IDs but do not generate read marks.
+ const statements=[
+  db.prepare("INSERT OR IGNORE INTO gm_read_events(scope,group_id,member_id,seq) SELECT '"+p.scope+"',s."+p.gid+",s."+p.member+",e.seq FROM "+p.table+" s JOIN "+p.events+" e ON e.group_id=s."+p.gid+" WHERE "+guard+" AND e.seq IN ("+place+") AND "+p.unread('e')).bind(...guardArgs,...seqs),
+  db.prepare("INSERT INTO gm_read_floor(scope,group_id,member_id,through) SELECT '"+p.scope+"',s."+p.gid+",s."+p.member+",MAX("+p.floor+",COALESCE((SELECT min(e.seq)-1 FROM "+p.events+" e WHERE e.group_id=s."+p.gid+" AND "+p.unread('e')+"),s."+p.cursor+")) FROM "+p.table+" s WHERE "+guard+" ON CONFLICT(scope,group_id,member_id) DO UPDATE SET through=MAX(gm_read_floor.through,excluded.through)").bind(...guardArgs),
+  db.prepare("DELETE FROM gm_read_events WHERE scope=? AND group_id=? AND member_id=? AND seq<=COALESCE((SELECT through FROM gm_read_floor WHERE scope=? AND group_id=? AND member_id=?),0)").bind(p.scope,b.group,b.member,p.scope,b.group,b.member)
+ ];
+ await db.batch(statements);
+ const result=await first(db,'SELECT '+p.count+' AS unread FROM '+p.table+' s WHERE '+guard,...guardArgs);return result?json({unread:result.unread}):err('Состав группы изменился. Обнови переписку.',409);
+}
 async function gmOwner(r,env,url){
  if(!gmEnabled(env))return err('Не найдено',404);if(r.method!=='POST')return err('Метод не поддерживается',405);
  const db=env.DB,origin=url.origin,op=url.pathname.slice('/api/groups/'.length);
- if(!['create','invite','recover-invite','revoke-invite','recover-rejoin','accept','refuse','list','event','sync','resume','clear','state','poll'].includes(op))return err('Не найдено',404);
+ if(!['create','invite','recover-invite','revoke-invite','recover-rejoin','accept','refuse','list','event','sync','resume','clear','state','poll','read'].includes(op))return err('Не найдено',404);
  const b=await payload(r),profile=await first(db,'SELECT name FROM settings WHERE id=1');
  if(!gmOrigin(origin)||!profile)return gmError('group_invalid','Нужен собственный подключённый сервер и профиль',400);
  if(op==='create')return gmHostCreate(db,origin,profile,b);
@@ -1668,12 +1736,12 @@ async function gmOwner(r,env,url){
  if(op==='revoke-invite')return gmHostRevokeInvite(db,origin,b);
  if(op==='accept'||op==='refuse')return gmLocalInvite(db,origin,profile,b,op==='refuse');
  if(op==='list'){
-  const hosted=await rows(db,'SELECT id,title,avatar,archived FROM gm_groups WHERE origin=? ORDER BY created DESC',origin),local=await rows(db,'SELECT group_id,title,avatar,archived,status,role FROM gm_local WHERE local_origin=? ORDER BY created DESC',origin);
-  return json({hosted:hosted.map(gmPublicGroup),memberships:local.map(x=>({...gmPublicGroup(x),status:x.status,role:x.role})),warning:gmWarning});
+  return json({...await gmUnreadList(db,origin),warning:gmWarning});
  }
  if(!validId(b.group))return gmError('group_invalid','Некорректная группа',400);
  const g=await first(db,'SELECT * FROM gm_groups WHERE id=? AND origin=?',b.group,origin),m=g?null:await first(db,'SELECT * FROM gm_local WHERE group_id=? AND local_origin=?',b.group,origin);
  if(!g&&!m)return err('Не найдено',404);
+ if(op==='read')return gmUnreadRead(db,origin,!!g,g||m,b);
  if(op==='event'){
   const input=gmEventInput(b);
   if(!input||!validId(b.clientId))return gmError('group_invalid','Некорректное действие',400);
@@ -1700,13 +1768,13 @@ async function gmOwner(r,env,url){
  }
  if(op==='state'){
   const after=b.after??0;if(!gmCursor(after))return gmError('group_cursor','Некорректный курсор',400);
-  if(g){const result=await gmBatch(db,[['SELECT * FROM gm_groups WHERE id=? AND origin=?',g.id,origin],['SELECT e.seq,e.actor,e.client_id,e.kind,e.body,e.target,e.created FROM gm_events e JOIN gm_groups g ON g.id=e.group_id WHERE g.id=? AND g.origin=? AND e.seq>MAX(g.clear_seq,?) ORDER BY e.seq LIMIT 20',g.id,origin,after],["SELECT member_id,name,role FROM gm_members WHERE group_id=? AND status='active' ORDER BY member_id",g.id],["SELECT m.member_id,m.contact_id,m.expires,CASE WHEN m.invite_nonce IS NOT NULL THEN 1 ELSE 0 END AS recoverable FROM gm_members m JOIN gm_groups g ON g.id=m.group_id JOIN gm_members a ON a.group_id=g.id AND a.member_id=g.owner_member WHERE m.group_id=? AND m.status='invited' AND m.expires>? AND g.archived=0 AND a.role='admin' AND a.status='active' ORDER BY m.expires",g.id,Date.now()]]);const fresh=gmRows(result[0])[0],events=gmRows(result[1]),members=gmRows(result[2]);return json({group:gmPublicGroup(fresh),hosted:true,member:fresh.owner_member,members:members.map(gmPublicMember),invitations:gmRows(result[3]).map(i=>({member:i.member_id,contact:i.contact_id,expires:i.expires,recoverable:!!i.recoverable})),events:events.map(gmPublicEvent),cursor:fresh.seq,clearSeq:fresh.clear_seq,more:(events.at(-1)?.seq??Math.max(fresh.clear_seq,after))<fresh.seq,warning:gmWarning});}
+  if(g){const result=await gmBatch(db,[['SELECT * FROM gm_groups WHERE id=? AND origin=?',g.id,origin],['SELECT e.seq,e.actor,e.client_id,e.kind,e.body,e.target,e.created FROM gm_events e JOIN gm_groups g ON g.id=e.group_id WHERE g.id=? AND g.origin=? AND e.seq>MAX(g.clear_seq,?) ORDER BY e.seq LIMIT 20',g.id,origin,after],["SELECT member_id,name,role FROM gm_members WHERE group_id=? AND status='active' ORDER BY member_id",g.id],["SELECT m.member_id,m.contact_id,m.expires,CASE WHEN m.invite_nonce IS NOT NULL THEN 1 ELSE 0 END AS recoverable FROM gm_members m JOIN gm_groups g ON g.id=m.group_id JOIN gm_members a ON a.group_id=g.id AND a.member_id=g.owner_member WHERE m.group_id=? AND m.status='invited' AND m.expires>? AND g.archived=0 AND a.role='admin' AND a.status='active' ORDER BY m.expires",g.id,Date.now()]]);const fresh=gmRows(result[0])[0],events=gmRows(result[1]),members=gmRows(result[2]);return json({group:gmPublicGroup(fresh),hosted:true,member:fresh.owner_member,members:members.map(gmPublicMember),invitations:gmRows(result[3]).map(i=>({member:i.member_id,contact:i.contact_id,expires:i.expires,recoverable:!!i.recoverable})),...await gmUnreadDecorate(db,true,origin,fresh,events),cursor:fresh.seq,clearSeq:fresh.clear_seq,more:(events.at(-1)?.seq??Math.max(fresh.clear_seq,after))<fresh.seq,warning:gmWarning});}
   const result=await gmBatch(db,[
    ['SELECT * FROM gm_local WHERE group_id=? AND local_origin=?',m.group_id,origin],
    ['SELECT e.seq,e.actor,e.client_id,e.kind,e.body,e.target,e.created FROM gm_local_events e JOIN gm_local l ON l.group_id=e.group_id WHERE l.group_id=? AND l.local_origin=? AND e.seq>MAX(l.clear_seq,?) AND e.seq<=l.cursor ORDER BY e.seq LIMIT 20',m.group_id,origin,after],
    ['SELECT p.client_id,p.kind,p.body,p.target,p.status,p.error FROM gm_pending p JOIN gm_local l ON l.group_id=p.group_id WHERE l.group_id=? AND l.local_origin=? ORDER BY p.created,p.client_id LIMIT 50',m.group_id,origin]
   ]),fresh=gmRows(result[0])[0],events=gmRows(result[1]),pending=gmRows(result[2]);if(!fresh)return err('Не найдено',404);
-  return json({group:gmPublicGroup(fresh),hosted:false,member:fresh.member_id,status:fresh.status,rejoinExpired:!!await first(db,'SELECT 1 FROM gm_rejoin_pending WHERE group_id=? AND old_member=? AND old_status=? AND expires<=?',fresh.group_id,fresh.member_id,fresh.status,Date.now()),role:fresh.role,members:JSON.parse(fresh.members),events:events.map(gmPublicEvent),cursor:fresh.cursor,clearSeq:fresh.clear_seq,pending:pending.map(x=>({clientId:x.client_id,kind:x.kind,body:JSON.parse(x.body),target:x.target,status:x.status,error:x.error})),more:(events.at(-1)?.seq??Math.max(fresh.clear_seq,after))<fresh.cursor,warning:gmWarning});
+  return json({group:gmPublicGroup(fresh),hosted:false,member:fresh.member_id,status:fresh.status,rejoinExpired:!!await first(db,'SELECT 1 FROM gm_rejoin_pending WHERE group_id=? AND old_member=? AND old_status=? AND expires<=?',fresh.group_id,fresh.member_id,fresh.status,Date.now()),role:fresh.role,members:JSON.parse(fresh.members),...await gmUnreadDecorate(db,false,origin,fresh,events),cursor:fresh.cursor,clearSeq:fresh.clear_seq,pending:pending.map(x=>({clientId:x.client_id,kind:x.kind,body:JSON.parse(x.body),target:x.target,status:x.status,error:x.error})),more:(events.at(-1)?.seq??Math.max(fresh.clear_seq,after))<fresh.cursor,warning:gmWarning});
  }
  return err('Не найдено',404);
 }

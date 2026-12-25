@@ -87,5 +87,5 @@ test('localized owner settings button invokes exactly once per explicit click, n
  lang='ru';assert.match(ui.format({status:'ok',keyBlocked:'yes'}),/Ключ заблокирован: Да/);
  const again=button.onclick();modal.open=false;resolve({status:'ok'});await again;assert.equal(result.textContent,'Проверяем доступ Grok…');
  assert.match(app,/provider==='grok'&&d.configured\)children.push\(grokAccessControl\(title\)\)/);
- assert.match(app,/\['retry','call-ack','call-usage','call-send','read','grok-access'\]/);
+ assert.match(app,/\['retry','call-ack','call-usage','call-send','read','groups\/read','ai-dialogs\/read','grok-access'\]/);
 });

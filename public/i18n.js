@@ -98,6 +98,8 @@ const english=Object.freeze({
  "Отправить людям": "Send to people",
  "Вернуть выбор ИИ": "Return to AI selection",
  "Ответ ИИ · только тебе, вопрос может быть в группе": "AI answer · only you, question may be in group",
+ "Только личные сообщения; ИИ пока недоступен": "Personal messages only; AI unread unavailable",
+ "Непрочитанные пока недоступны": "Unread messages are not available yet",
  "ИИ на твоём сервере": "AI on your server",
  "Отключить ИИ в этой группе?": "Disable AI in this group?",
  "Настройка ИИ не подтверждена": "AI setting was not confirmed",
