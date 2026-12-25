@@ -16,7 +16,7 @@ assert.equal((await ga('list')).status,404);assert.equal((await ga('latest')).st
 const cfg={gpt:['sk-local-gpt-fixture-abcdefghijkl','gpt-6-luna'],grok:['xai-local-fixture-abcdefghijkl','grok-4.7'],claude:['sk-ant-local-fixture-abcdefghijkl','claude-haiku-5-5'],gemini:['localfixtureabcdefghijklmnop','gemini-helium'],deepseek:['sk-local-fixture-abcdefghijkl','deepseek-flash']};
 for(const [p,[secret,model]] of Object.entries(cfg))await ok(await call(p==='gpt'?'/api/gpt-config':'/api/agent-config',{...(p==='gpt'?{}:{provider:p}),key:secret,model,instructions:'PRIVATE_CONFIG_INSTRUCTIONS',limit:1}));
 assert.equal((await ok(await ga('list'))).agents.length,5);
-const caps=await ok(await call('/api/group-ai/capabilities',{}));assert.deepEqual(caps.agents.map(a=>a.provider),Object.keys(cfg));assert.ok(caps.agents.every(a=>a.configured&&Object.keys(a).sort().join(',')==='configured,model,provider'));assert.ok(!JSON.stringify(caps).includes('PRIVATE_CONFIG_INSTRUCTIONS'));assert.equal(count,0);
+const caps=await ok(await call('/api/group-ai/capabilities',{}));assert.equal(caps.soloDirect,false);assert.equal((await ok(await ga('list'))).soloDirect,false);assert.deepEqual(caps.agents.map(a=>a.provider),Object.keys(cfg));assert.ok(caps.agents.every(a=>a.configured&&Object.keys(a).sort().join(',')==='configured,model,provider'));assert.ok(!JSON.stringify(caps).includes('PRIVATE_CONFIG_INSTRUCTIONS'));assert.equal(count,0);
 for(const [i,p] of Object.keys(cfg).entries()){
  const model=cfg[p][1],rid=id(i+1),ask={provider:p,id:rid,model,text:'@'+p+' test prompt',consent:true};
  assert.equal((await ga('ask',ask)).status,409);
@@ -68,4 +68,50 @@ local.prepare("INSERT INTO gm_ai_turns(group_id,provider,id,receipt,model,revisi
 const pending=await ok(await ga2('latest'));assert.equal(pending.turn.status,'pending');assert.equal(pending.turn.answer,null);assert.equal(count,7);
 env.SVYAZ_AI_GROUPS='0';assert.equal((await ga2('latest')).status,404);assert.equal((await ga2('dismiss',{provider:'gpt',id:id(905),confirm:true})).status,404);env.SVYAZ_AI_GROUPS='1';
 await ok(await ga2('dismiss',{provider:'gpt',id:id(905),confirm:true}));assert.equal((await ok(await ga2('latest'))).turn,null);
+
+// Real SQLite batch: only explicit direct solo mode saves a redacted question
+// and may publish the same answer automatically while the audience stays solo.
+local.exec('DELETE FROM gpt_requests');
+const direct={provider:'gpt',id:id(906),model:cfg.gpt[1],text:'@gpt Hello solo',consent:true,solo:true};
+assert.equal((await ga2('ask',direct)).status,409);assert.equal(count,7);env.SVYAZ_AI_SOLO_DIRECT='1';assert.equal((await ok(await ga2('list'))).soloDirect,true);
+assert.equal((await ga2('ask',{...direct,solo:false})).status,400);assert.equal((await ga2('ask',{...direct,text:'@gpt '+ 'я'.repeat(1100)})).status,400);
+const beforeSolo=local.prepare('SELECT count(*) n FROM gm_events WHERE group_id=?').get(second).n;
+const soloAnswer=(await ok(await ga2('ask',direct))).turn;assert.equal(soloAnswer.solo,true);assert.equal(soloAnswer.status,'answered');assert.equal(count,8);
+assert.equal(local.prepare('SELECT count(*) n FROM gm_events WHERE group_id=?').get(second).n,beforeSolo+1);
+const questionEvent=local.prepare("SELECT actor,body,client_id FROM gm_events WHERE group_id=? AND kind='message' ORDER BY seq DESC LIMIT 1").get(second);assert.equal(questionEvent.actor,secondMember);assert.deepEqual(JSON.parse(questionEvent.body),{text:'Hello solo'});assert.notEqual(questionEvent.client_id,direct.id);
+assert.equal((await ok(await ga2('latest'))).turn.solo,true);assert.equal((await ok(await ga2('ask',direct))).turn.solo,true);assert.equal(count,8);
+const seq=local.prepare('SELECT seq FROM gm_groups WHERE id=?').get(second).seq,pub={provider:'gpt',id:direct.id,consent:true,expectedSeq:seq,solo:true};
+env.SVYAZ_AI_SOLO_DIRECT='0';assert.equal((await ok(await ga2('latest'))).turn.solo,true);assert.equal((await ga2('publish',pub)).status,409);assert.equal(local.prepare('SELECT count(*) n FROM gm_events WHERE group_id=?').get(second).n,beforeSolo+1);env.SVYAZ_AI_SOLO_DIRECT='1';
+assert.equal((await ga2('publish',{...pub,expectedSeq:999})).status,409);
+local.prepare("INSERT INTO gm_members(group_id,member_id,origin,name,role,status) VALUES(?,?,?,?,'member','active')").run(second,id(907),'https://other.synthetic.workers.dev','Human');
+assert.equal((await ga2('publish',pub)).status,409);assert.equal(local.prepare('SELECT count(*) n FROM gm_events WHERE group_id=?').get(second).n,beforeSolo+1);
+local.prepare('DELETE FROM gm_members WHERE group_id=? AND member_id=?').run(second,id(907));
+await ok(await ga2('set',{provider:'grok',enabled:true,consent:true}));assert.equal((await ga2('publish',pub)).status,409);await ok(await ga2('set',{provider:'grok',enabled:false,consent:true}));
+await ok(await ga2('publish',pub));await ok(await ga2('publish',pub));assert.equal(local.prepare('SELECT count(*) n FROM gm_events WHERE group_id=?').get(second).n,beforeSolo+2);assert.equal((await ok(await ga2('latest'))).turn,null);assert.equal(count,8);
+assert.deepEqual((await ok(await ga2('transcript',{ids:[direct.id,questionEvent.client_id]}))).published,[{id:direct.id,provider:'gpt'}]);assert.deepEqual((await ok(await ga('transcript',{ids:[direct.id]}))).published,[]);
+assert.equal((await call('/api/group-ai/transcript',{group:second,ids:[direct.id]},'wrong')).status,401);
+local.exec('DELETE FROM gpt_requests');await ok(await ga2('set',{provider:'grok',enabled:true,consent:true}));assert.equal((await ga2('ask',{...direct,id:id(908)})).status,409);assert.equal(count,8);await ok(await ga2('set',{provider:'grok',enabled:false,consent:true}));
+
+// A named command cannot charge when a real active member has an alias of that
+// provider, even if the client could not see the new member yet. Explicit @
+// is a distinct, owner-authorized request and may still be submitted.
+local.exec('DELETE FROM gpt_requests');
+local.prepare("INSERT INTO gm_members(group_id,member_id,origin,name,role,status) VALUES(?,?,?,?,'member','active')").run(second,id(909),'https://named.synthetic.workers.dev','ГПТ');
+const named={...direct,id:id(910),text:'@gpt named conflict',named:true};delete named.solo;
+assert.equal((await ga2('ask',named)).status,409);assert.equal(count,8);
+const explicit={...named,id:id(911)};delete explicit.named;assert.equal((await ok(await ga2('ask',explicit))).turn.status,'answered');assert.equal(count,9);
+await ok(await ga2('dismiss',{provider:'gpt',id:explicit.id,confirm:true}));local.prepare('DELETE FROM gm_members WHERE group_id=? AND member_id=?').run(second,id(909));local.exec('DELETE FROM gpt_requests');
+const goodNamed={...named,id:id(912),text:'@gpt named without collision'};assert.equal((await ok(await ga2('ask',goodNamed))).turn.status,'answered');assert.equal(count,10);const wrongReceipt={...goodNamed};delete wrongReceipt.named;assert.equal((await ga2('ask',wrongReceipt)).status,409);
+
+// Force the precise race at the local DB adapter boundary. Member IDs and
+// names are checked atomically at claim, and read again before provider call.
+await ok(await ga2('dismiss',{provider:'gpt',id:goodNamed.id,confirm:true}));local.exec('DELETE FROM gpt_requests');
+const originalBatch=db.batch;
+const conflictId=id(913),insertConflict=()=>local.prepare("INSERT INTO gm_members(group_id,member_id,origin,name,role,status) VALUES(?,?,?,?,'member','active')").run(second,conflictId,'https://race.synthetic.workers.dev','ChatGPT');
+db.batch=async stmts=>{db.batch=originalBatch;insertConflict();return originalBatch(stmts);};
+const beforeRace=await ga2('ask',{...goodNamed,id:id(914)});assert.equal(beforeRace.status,429);assert.equal(count,10);assert.equal(local.prepare('SELECT count(*) n FROM gm_ai_turns WHERE id=?').get(id(914)).n,0);
+local.prepare('DELETE FROM gm_members WHERE group_id=? AND member_id=?').run(second,conflictId);
+db.batch=async stmts=>{db.batch=originalBatch;const batchResult=await originalBatch(stmts);insertConflict();return batchResult;};
+const afterRace=await ok(await ga2('ask',{...goodNamed,id:id(915)}));assert.equal(afterRace.turn.status,'error');assert.equal(count,10);assert.equal(local.prepare('SELECT status FROM gm_ai_turns WHERE id=?').get(id(915)).status,'error');
+local.prepare('DELETE FROM gm_members WHERE group_id=? AND member_id=?').run(second,conflictId);
 console.log('PASS exact worker 5 providers, owner gate/roster/quota/duplicates/publish, no private instructions or history, no federation changes');

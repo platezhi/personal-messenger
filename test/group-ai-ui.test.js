@@ -10,14 +10,14 @@ const error=status=>Object.assign(Error('synthetic '+status),{status});
 const tick=()=>new Promise(r=>setImmediate(r));
 function element(tag,text='',className=''){return {tag,textContent:text||'',className,value:'',files:[],checked:false,open:false,childNodes:[],attrs:{},style:{},dataset:{},scrollHeight:100,scrollTop:0,clientHeight:50,append(...items){this.childNodes.push(...items);},replaceChildren(...items){this.childNodes=items;},setAttribute(k,v){this.attrs[k]=v;},focus(){},remove(){},classList:{add(){}}};}
 const find=(e,p)=>p(e)?e:e.childNodes.map(x=>find(x,p)).find(Boolean);
-function fixture({gate=true,host=true,admin=true}={}){
- const requests=[],toasts=[],timers=new Map(),contacts=[{id:contact,name:'Person',peer:'https://peer.synthetic.workers.dev'}],local={key:'a'.repeat(32),me:'Owner',gate,host,admin},elements={'modal':element('dialog'),'modal-title':element('h2'),contacts:element('nav')};
+function fixture({gate=true,host=true,admin=true,humans=2,secondAi=false,soloDirect=true}={}){
+ const requests=[],toasts=[],timers=new Map(),contacts=[{id:contact,name:'Person',peer:'https://peer.synthetic.workers.dev'}],local={key:'a'.repeat(32),me:'Owner',gate,host,admin,humans,secondAi,soloDirect,model:'mock-model'},elements={'modal':element('dialog'),'modal-title':element('h2'),contacts:element('nav')};
  const serverTurns=new Map(),events=new Map([[gid,[]],[other,[]]]),roster=new Map([[gid,true],[other,false]]),names={gpt:'GPT',grok:'Grok',claude:'Claude',gemini:'Gemini',deepseek:'DeepSeek'};let counter=0;
- const config=()=>({version:1,localHostOnly:true,history:false,agents:[{provider:'gpt',configured:true,model:'mock-model',enabled:roster.get(local.currentGroup)===true},{provider:'grok',configured:false,model:'unconfigured'}]});
+ const config=()=>({version:1,localHostOnly:true,history:false,soloDirect:local.soloDirect,agents:[{provider:'gpt',configured:true,model:local.model,enabled:roster.get(local.currentGroup)===true},{provider:'grok',configured:local.secondAi,enabled:local.secondAi,model:'mock-grok'}]});
  const api=async(path,body)=>{
   requests.push({path,body});
   if(path==='groups/list')return {hosted:[],memberships:[]};
-  if(path==='groups/state'){const group=body.group;return {group:{id:group,title:group===gid?'Group A':'Group B',archived:false},hosted:local.host,member,members:[{id:member,name:'Owner',role:local.admin?'admin':'member'}],status:'active',events:events.get(group)||[],cursor:1+(events.get(group)||[]).length,clearSeq:0,more:false,invitations:[]};}
+  if(path==='groups/state'){const group=body.group;return {group:{id:group,title:group===gid?'Group A':'Group B',archived:false},hosted:local.host,member,members:[{id:member,name:'Owner',role:local.admin?'admin':'member'},...(local.humans>1?[{id:'e'.repeat(32),name:local.humanName||'Another human',role:'member'}]:[])],status:'active',events:events.get(group)||[],cursor:1+(events.get(group)||[]).length,clearSeq:0,more:false,invitations:[]};}
   if(path==='groups/create')return {group:{id:other}};
   if(path==='groups/invite'){local.inviteCount=(local.inviteCount||0)+1;return {invite:{group:body.group,contact:body.contact,host:origin,recipient:contacts[0].peer,member:'e'.repeat(32),nonce:'f'.repeat(32),v:1,expires:Date.now()+10000}};}
   if(path==='groups/event'){const arr=events.get(body.group);arr.push({seq:2+arr.length,kind:'message',actor:member,body:body.body,created:Date.now()});return {status:'sent'};}
@@ -26,11 +26,12 @@ function fixture({gate=true,host=true,admin=true}={}){
    local.currentGroup=body.group;
    if(path==='group-ai/capabilities')return {...config(),agents:[{provider:'gpt',configured:true,model:'mock-model'}]};
    if(path==='group-ai/list')return config();
-   if(path==='group-ai/latest'){const t=serverTurns.get(body.group);return {group:body.group,turn:t&&!t.dismissed&&!t.published&&roster.get(body.group)?{id:t.id,provider:t.provider,model:t.model,status:t.status,answer:t.answer,created:t.created}:null};}
+   if(path==='group-ai/latest'){const t=serverTurns.get(body.group);return {group:body.group,turn:t&&!t.dismissed&&!t.published&&roster.get(body.group)?{id:t.id,provider:t.provider,model:t.model,status:t.status,answer:t.answer,created:t.created,...(t.solo?{solo:true}:{})}:null};}
+   if(path==='group-ai/transcript'){const t=serverTurns.get(body.group);return {group:body.group,published:t?.published&&body.ids.includes(t.id)?[{id:t.id,provider:t.provider}]:[]};}
    if(path==='group-ai/dismiss'){const t=serverTurns.get(body.group);if(!t||t.id!==body.id)return {dismissed:false,missing:true};if(t.published)return {dismissed:false,published:true};t.dismissed=true;return {dismissed:true};}
    if(path==='group-ai/set'){roster.set(body.group,body.enabled);return {provider:body.provider,enabled:body.enabled};}
-   if(path==='group-ai/ask'){if(local.askDeferred){await local.askDeferred;}const turn={id:body.id,provider:body.provider,model:body.model,status:'answered',answer:'Synthetic private answer',created:Date.now()};serverTurns.set(body.group,turn);if(local.dropAsk)throw Error('lost ACK');return {turn};}
-   if(path==='group-ai/publish'){const t=serverTurns.get(body.group);if(t)t.published=true;const arr=events.get(body.group);arr.push({seq:2+arr.length,kind:'message',actor:member,body:{text:'[ИИ GPT от владельца] Synthetic private answer'},created:Date.now()});if(local.dropPublish)throw Error('lost publish ACK');return {published:true,seq:2};}
+   if(path==='group-ai/ask'){if(local.askDeferred){await local.askDeferred;}if(local.rejectAsk)throw error(409);if(body.solo&&(!local.soloDirect||local.humans!==1||local.secondAi||!local.admin))throw error(409);const turn={id:body.id,provider:body.provider,model:body.model,status:'answered',answer:'Synthetic private answer',created:Date.now(),...(body.solo?{solo:true}:{})};serverTurns.set(body.group,turn);if(body.solo){const arr=events.get(body.group);arr.push({seq:2+arr.length,clientId:'f'.repeat(32),kind:'message',actor:member,body:{text:body.text.replace(/^@[^ ]+ /,'')},created:Date.now()});}if(local.joinAfterAsk)local.humans=2;if(local.dropAsk)throw Error('lost ACK');return {turn};}
+   if(path==='group-ai/publish'){const t=serverTurns.get(body.group);if(t?.published)return {published:true,seq:events.get(body.group).at(-1).seq};if(body.solo&&(!local.soloDirect||local.humans!==1||local.secondAi||!local.admin))throw error(409);if(local.stalePublish){local.stalePublish=false;throw error(409);}if(t)t.published=true;const arr=events.get(body.group);arr.push({seq:2+arr.length,clientId:body.id,kind:'message',actor:member,body:{text:'[ИИ '+names[body.provider]+' от владельца] Synthetic private answer'},created:Date.now()});if(local.dropPublish)throw Error('lost publish ACK');return {published:true,seq:arr.at(-1).seq};}
   }
   throw Error(path);
  };
@@ -43,7 +44,7 @@ function fixture({gate=true,host=true,admin=true}={}){
 }
 test('owner-host roster never fabricates group members; explicit ask is private then publish uses same id and cursor',async()=>{
  const f=fixture();await f.init();await f.ui.profile(gid);
- assert.ok(f.get('strong','ИИ на твоём сервере'));assert.ok(f.get('span','GPT · ИИ'));assert.equal(f.get('span','Grok · ИИ'),undefined);assert.equal(f.get('summary','Участники · 1').textContent,'Участники · 1');
+ assert.ok(f.get('strong','ИИ на твоём сервере'));assert.ok(f.get('span','GPT · ИИ'));assert.equal(f.get('span','Grok · ИИ'),undefined);assert.equal(f.get('summary','Участники · 2').textContent,'Участники · 2');
  await f.click('Открыть чат');await f.send('@gpt private question');
  const asks=f.requests.filter(r=>r.path==='group-ai/ask');assert.equal(asks.length,1);assert.deepEqual(JSON.parse(JSON.stringify(asks[0].body)),{group:gid,provider:'gpt',id:asks[0].body.id,model:'mock-model',text:'@gpt private question',consent:true});
  assert.equal(f.events.get(gid).length,0);assert.equal(f.get('p','Synthetic private answer').textContent,'Synthetic private answer');assert.ok(f.get('small','GPT · ИИ · только тебе'));
@@ -81,15 +82,15 @@ test('lost paid ACK is recovered after fresh owner session without reasking; cro
  const f=fixture();await f.init();await f.ui.view(gid);f.local.dropAsk=true;await f.send('@gpt paid but lost ACK');assert.equal(f.ui.turns().get(gid).status,'unknown');
  f.ui.reset();await f.ui.probe();await f.ui.view(other);assert.equal(f.get('p','Synthetic private answer'),undefined);await f.ui.view(gid);
  assert.equal(f.get('p','Synthetic private answer').textContent,'Synthetic private answer');assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);assert.equal(f.requests.filter(r=>r.path==='group-ai/publish').length,0);
- f.local.dropAsk=false;await f.click('Опубликовать в группе');f.ui.reset();await f.ui.probe();await f.ui.view(gid);assert.ok(!f.get('p','Synthetic private answer'));assert.equal(f.events.get(gid).length,1);assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);
- await f.send('@gpt another explicit request');await f.click('Закрыть результат');f.ui.reset();await f.ui.probe();await f.ui.view(gid);assert.equal(f.get('p','Synthetic private answer'),undefined);assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,2);assert.equal(f.requests.filter(r=>r.path==='group-ai/dismiss').length,1);
+ f.local.dropAsk=false;await f.click('Опубликовать в группе');f.ui.reset();await f.ui.probe();await f.ui.view(gid);assert.equal(find(f.elements.modal,e=>e.className==='group-ai-local-result'),undefined);assert.equal(f.events.get(gid).length,1);assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);
+ await f.send('@gpt another explicit request');await f.click('Закрыть результат');f.ui.reset();await f.ui.probe();await f.ui.view(gid);assert.equal(find(f.elements.modal,e=>e.className==='group-ai-local-result'),undefined);assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,2);assert.equal(f.requests.filter(r=>r.path==='group-ai/dismiss').length,1);
  f.local.gate=false;f.ui.reset();await f.ui.probe();await f.ui.view(gid);assert.equal(find(f.elements.modal,e=>e.className==='group-ai-local').hidden,true);assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,2);
 });
 
 test('lost publish ACK after reload is only the existing public group event, never a restored private result or re-ask',async()=>{
  const f=fixture();await f.init();await f.ui.view(gid);await f.send('@gpt one request');f.local.dropPublish=true;await f.click('Опубликовать в группе');
  f.ui.reset();await f.ui.probe();await f.ui.view(gid);
- assert.equal(f.get('p','Synthetic private answer'),undefined);assert.equal(f.get('button','Опубликовать в группе'),undefined);assert.equal(f.events.get(gid).length,1);assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);assert.equal(f.requests.filter(r=>r.path==='group-ai/publish').length,1);
+ assert.equal(find(f.elements.modal,e=>e.className==='group-ai-local-result'),undefined);assert.equal(f.get('button','Опубликовать в группе'),undefined);assert.equal(f.events.get(gid).length,1);assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);assert.equal(f.requests.filter(r=>r.path==='group-ai/publish').length,1);
 });
 
 test('fresh owner session with disabled group AI never sends a provider command as public human text',async()=>{
@@ -97,4 +98,64 @@ test('fresh owner session with disabled group AI never sends a provider command 
  assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,0);
  assert.equal(f.events.get(gid).length,0);
  await f.send('ordinary text');assert.equal(f.events.get(gid).length,1);
+});
+
+test('solo direct normal Send records question and publishes exactly one verified answer, no repeated button',async()=>{
+ const f=fixture({humans:1});await f.init();await f.ui.view(gid);
+ assert.equal(f.get('textarea').placeholder,'Сообщение для GPT');assert.equal(f.get('button','Спросить ИИ GPT').attrs['aria-pressed'],'true');
+ await f.send('Привет');const asks=f.requests.filter(r=>r.path==='group-ai/ask'),pub=f.requests.filter(r=>r.path==='group-ai/publish');
+ assert.equal(asks.length,1);assert.equal(asks[0].body.text,'@gpt Привет');assert.equal(asks[0].body.solo,true);assert.equal(pub.length,1);assert.equal(pub[0].body.id,asks[0].body.id);assert.equal(pub[0].body.solo,true);assert.equal(pub[0].body.expectedSeq,2);
+ assert.equal(f.events.get(gid).length,2);assert.equal(f.events.get(gid)[0].body.text,'Привет');assert.ok(f.get('p','Synthetic private answer'));assert.ok(f.get('small','GPT · ИИ от владельца'));assert.equal(f.get('button','Опубликовать в группе'),undefined);assert.equal(f.ui.turns().size,0);
+ assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);
+});
+test('mixed humans or multiple AIs never auto-target ordinary words; explicit names and @ stay private until manual publish',async()=>{
+ for(const opts of [{humans:2},{humans:1,secondAi:true}]){
+  const f=fixture(opts);await f.init();await f.ui.view(gid);await f.send('Привет');assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,0);assert.equal(f.events.get(gid).length,1);
+  await f.send('ГПТ, что думаешь?');const ask=f.requests.filter(r=>r.path==='group-ai/ask');assert.equal(ask.length,1);assert.equal(ask[0].body.text,'@gpt что думаешь?');assert.equal(ask[0].body.solo,undefined);assert.equal(f.requests.filter(r=>r.path==='group-ai/publish').length,0);assert.ok(f.get('button','Опубликовать в группе'));
+ }
+ const f=fixture({humans:2});await f.init();await f.ui.view(gid);await f.send('Я думаю ГПТ хорош');await f.send('Грок, привет');assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,0);assert.equal(f.events.get(gid).length,1);
+});
+test('pinned direct draft survives stale group, roster, model or gate without paid call or accidental public event',async()=>{
+ for(const change of [x=>x.humans=2,x=>x.secondAi=true,x=>x.model='changed',x=>x.gate=false,x=>x.admin=false]){
+  const f=fixture({humans:1});await f.init();await f.ui.view(gid);const field=f.get('textarea');field.value='Private draft';field.oninput();change(f.local);await f.click('Отправить');
+  assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,0);assert.equal(f.events.get(gid).length,0);assert.equal(field.value,'Private draft');
+ }
+ // Poll rebuild when a human joins must retain the private draft intent.
+ const f=fixture({humans:1});await f.init();await f.ui.view(gid);const field=f.get('textarea');field.value='Private before join';field.oninput();f.local.humans=2;await [...f.timers.values()].at(-1)();assert.equal(f.get('textarea').value,'Private before join');await f.click('Отправить');assert.equal(f.events.get(gid).length,0);
+});
+test('solo stale publish cursor retries only same publish once; lost ask ACK restores answer after reload without re-ask',async()=>{
+ const f=fixture({humans:1});await f.init();await f.ui.view(gid);f.local.stalePublish=true;await f.send('Hello');const pub=f.requests.filter(r=>r.path==='group-ai/publish');assert.equal(pub.length,2);assert.equal(pub[0].body.id,pub[1].body.id);assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);assert.equal(f.events.get(gid).length,2);
+ const g=fixture({humans:1});await g.init();await g.ui.view(gid);g.local.dropAsk=true;await g.send('Lost ACK');assert.equal(g.events.get(gid).length,1);g.ui.reset();await g.ui.probe();await g.ui.view(gid);assert.equal(g.requests.filter(r=>r.path==='group-ai/ask').length,1);assert.equal(g.events.get(gid).length,2);assert.equal(g.get('button','Опубликовать в группе'),undefined);
+});
+test('group composer focus is single-border on touch and visible to keyboard/forced colors',()=>{
+ const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');assert.match(css,/group-chat-field:focus-visible\{outline:none;box-shadow:none;border-color:var\(--input-line\)\}/);assert.match(css,/@media\(hover:hover\) and \(pointer:fine\)\{#modal\.detail-sheet \.group-chat-field:focus-visible\{border-color:var\(--link\)/);
+});
+
+test('explicit names with comma or colon, ordinary mention and real participant collision never guess or fan out',async()=>{
+ for(const text of ['Грок, привет','Грок: привет']){
+  const f=fixture({humans:2,secondAi:true});await f.init();await f.ui.view(gid);await f.send(text);
+  const ask=f.requests.filter(r=>r.path==='group-ai/ask');assert.equal(ask.length,1);assert.equal(ask[0].body.provider,'grok');assert.equal(ask[0].body.text,'@grok привет');assert.equal(ask[0].body.named,true);assert.equal(f.requests.filter(r=>r.path==='group-ai/publish').length,0);
+ }
+ const f=fixture({humans:2,secondAi:true});f.local.humanName='Грок';await f.init();await f.ui.view(gid);await f.send('мы обсуждали Грока');assert.equal(f.events.get(gid).length,1);await f.send('Grok, привет');assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,0);assert.equal(f.events.get(gid).length,1);
+ await f.send('@grok привет');assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);
+ const disabled=fixture({humans:2});await disabled.init();await disabled.ui.view(gid);await disabled.send('Грок, привет');assert.equal(disabled.requests.filter(r=>r.path==='group-ai/ask').length,0);assert.equal(disabled.events.get(gid).length,0);
+});
+test('human joins after solo paid request: no automatic answer publication, prior private reply never auto-publishes',async()=>{
+ const f=fixture({humans:1});await f.init();await f.ui.view(gid);f.local.joinAfterAsk=true;await f.send('Private question');assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);assert.equal(f.requests.filter(r=>r.path==='group-ai/publish').length,0);assert.equal(f.events.get(gid).length,1);assert.ok(f.get('button','Опубликовать в группе'));
+ const g=fixture({humans:2});await g.init();await g.ui.view(gid);await g.send('@gpt previous private');g.local.humans=1;g.ui.reset();await g.ui.probe();await g.ui.view(gid);assert.equal(g.requests.filter(r=>r.path==='group-ai/publish').length,0);assert.ok(g.get('button','Опубликовать в группе'));
+});
+
+test('known rejected ask preserves original named/plain draft; no public fallback and no automatic repeat',async()=>{
+ for(const [opts,text] of [[{humans:1},'Keep this'],[{humans:2,secondAi:true},'Грок, сохрани']]){
+  const f=fixture(opts);await f.init();await f.ui.view(gid);f.local.rejectAsk=true;await f.send(text);
+  assert.equal(f.get('textarea').value,text);assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);assert.equal(f.requests.filter(r=>r.path==='group-ai/publish').length,0);assert.equal(f.events.get(gid).length,0);assert.equal(f.ui.turns().size,0);
+ }
+});
+
+test('solo direct capability defaults off independently: old explicit commands stay manual and recovered solo reply does not auto-publish',async()=>{
+ const f=fixture({humans:1,soloDirect:false});await f.init();await f.ui.view(gid);assert.equal(f.get('textarea').placeholder,'Сообщение…');await f.send('ordinary old workflow');assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,0);assert.equal(f.events.get(gid).length,1);
+ await f.send('@gpt explicit');const ask=f.requests.find(r=>r.path==='group-ai/ask');assert.equal(ask.body.solo,undefined);assert.equal(f.requests.filter(r=>r.path==='group-ai/publish').length,0);assert.ok(f.get('button','Опубликовать в группе'));
+ const g=fixture({humans:1});await g.init();await g.ui.view(gid);g.local.dropAsk=true;await g.send('Recover but gate off');g.local.soloDirect=false;g.ui.reset();await g.ui.probe();await g.ui.view(gid);
+ assert.equal(g.requests.filter(r=>r.path==='group-ai/ask').length,1);assert.equal(g.requests.filter(r=>r.path==='group-ai/publish').length,0);assert.equal(g.events.get(gid).length,1);assert.ok(g.get('button','Опубликовать в группе'));
+ const h=fixture({humans:1});await h.init();await h.ui.view(gid);const field=h.get('textarea');field.value='Pinned before opt-out';field.oninput();h.local.soloDirect=false;await [...h.timers.values()].at(-1)();await h.click('Отправить');assert.equal(h.requests.filter(r=>r.path==='group-ai/ask').length,0);assert.equal(h.events.get(gid).length,0);assert.equal(h.get('textarea').value,'Pinned before opt-out');
 });

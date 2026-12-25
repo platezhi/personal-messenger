@@ -421,6 +421,40 @@ dialog::backdrop{background:#0005}
 .settings-value{color:var(--muted);font-size:13px;text-align:right;max-width:31%;overflow-wrap:anywhere}
 .settings-chevron{display:grid;place-items:center;color:var(--muted);opacity:.65;flex:0 0 17px;width:17px}
 .settings-row.settings-logout .settings-label{color:var(--danger-ink)}
+/* Settings only: actual transparent artwork from the supplied clay icon sheet.
+   Keep all tiles at the existing 30×30. Native SVG fallback survives asset failure. */
+#modal.settings-screen[data-settings-clay-ready="true"] .settings-icon:is(
+ [data-settings-clay-kind="profile"],[data-settings-clay-kind="ai"],
+ [data-settings-clay-kind="link-purple"],[data-settings-clay-kind="link-blue"],[data-settings-clay-kind="link-green"],
+ [data-settings-clay-kind="bell"],[data-settings-clay-kind="theme"],[data-settings-clay-kind="info"],
+ [data-settings-clay-kind="update"],[data-settings-clay-kind="logout"]){
+ background:transparent url('/settings-clay-sprite-v1.png') no-repeat center var(--settings-clay-y);
+ background-size:100% 1000%;border-radius:0;
+}
+#modal.settings-screen[data-settings-clay-ready="true"] .settings-icon:is(
+ [data-settings-clay-kind="profile"],[data-settings-clay-kind="ai"],
+ [data-settings-clay-kind="link-purple"],[data-settings-clay-kind="link-blue"],[data-settings-clay-kind="link-green"],
+ [data-settings-clay-kind="bell"],[data-settings-clay-kind="theme"],[data-settings-clay-kind="info"],
+ [data-settings-clay-kind="update"],[data-settings-clay-kind="logout"]) svg{visibility:hidden}
+#modal.settings-screen [data-settings-clay-kind="profile"]{--settings-clay-y:0%}
+#modal.settings-screen [data-settings-clay-kind="ai"]{--settings-clay-y:11.111111%}
+#modal.settings-screen [data-settings-clay-kind="link-purple"]{--settings-clay-y:22.222222%}
+#modal.settings-screen [data-settings-clay-kind="link-green"],#modal.settings-screen [data-settings-clay-kind="link-blue"]{--settings-clay-y:33.333333%}
+#modal.settings-screen[data-settings-clay-ready="true"] [data-settings-clay-kind="link-blue"]{filter:hue-rotate(84deg)}
+#modal.settings-screen [data-settings-clay-kind="bell"]{--settings-clay-y:55.555556%}
+#modal.settings-screen [data-settings-clay-kind="theme"]{--settings-clay-y:66.666667%}
+#modal.settings-screen [data-settings-clay-kind="info"]{--settings-clay-y:77.777778%}
+#modal.settings-screen [data-settings-clay-kind="update"]{--settings-clay-y:88.888889%}
+#modal.settings-screen [data-settings-clay-kind="logout"]{--settings-clay-y:100%}
+/* No matching asset in source for install/storage: keep truthful glyphs on soft clay discs. */
+#modal.settings-screen [data-settings-clay-kind="install"]{background:radial-gradient(circle at 28% 23%,#ffd88c,#efb55d 60%,#dfa04b);border-radius:10px;box-shadow:0 1px 2px #6c52302b}
+#modal.settings-screen [data-settings-clay-kind="storage"]{background:radial-gradient(circle at 28% 23%,#a5d9fb,#64b3e7 60%,#4697d2);border-radius:10px;box-shadow:0 1px 2px #23486c2b}
+#modal.settings-screen :is([data-settings-clay-kind="install"],[data-settings-clay-kind="storage"]) svg{filter:drop-shadow(0 1px 1px #34516f45)}
+@media(forced-colors:active){
+ #modal.settings-screen[data-settings-clay-ready="true"] .settings-icon,#modal.settings-screen .settings-icon{background:Canvas!important;color:CanvasText!important;filter:none;box-shadow:none}
+ #modal.settings-screen[data-settings-clay-ready="true"] .settings-icon svg,#modal.settings-screen .settings-icon svg{visibility:visible!important;filter:none}
+}
+
 .settings-version{text-align:center;color:var(--muted);font-size:12px;flex:none;margin:0 0 4px}
 @media(max-width:680px){
  #modal.settings-screen{position:fixed;inset:0;width:100%;max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none}
@@ -1037,12 +1071,12 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 :is(#notification-button,#update-button,#settings,#new-compose,#back),
 #modal.detail-sheet:is(.settings-screen,.attachment-sheet,.photo-gallery,.group-chat-modal,:has(.ai-chat-screen)) #close,
 #modal.detail-sheet #close{
- color:#fff;background:radial-gradient(circle at 30% 22%,#55a6ee 0%,#3384d6 48%,#2566b3 100%);
- border-color:#2d78c4;box-shadow:inset 0 1px 2px #ffffff60,inset 0 -2px 3px #17436e60,0 2px 4px #152b4038;
+ color:#fff;background:radial-gradient(circle at 30% 22%,#388bd6 0%,#3384d6 48%,#2566b3 100%);
+ border-color:transparent;box-shadow:0 2px 5px #152b4030;
 }
 #update-button.update-available{
- color:#fff;background:radial-gradient(circle at 30% 22%,#f46f78 0%,#d9404a 52%,#b62f39 100%);
- border-color:#c93744;box-shadow:inset 0 1px 2px #ffffff55,inset 0 -2px 3px #6e1c2860,0 2px 4px #40151b38;
+ color:#fff;background:radial-gradient(circle at 30% 22%,#e35a64 0%,#d9404a 52%,#b62f39 100%);
+ border-color:transparent;box-shadow:0 2px 5px #40151b30;
 }
 :is(#notification-button,#update-button,#settings,#new-compose,#back) svg,
 #modal.detail-sheet:is(.settings-screen,.attachment-sheet,.photo-gallery,.group-chat-modal,:has(.ai-chat-screen)) #close svg,
@@ -1052,8 +1086,14 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 :is(#notification-button,#update-button,#settings,#new-compose,#back):hover,#modal.detail-sheet #close:hover{filter:brightness(1.06)}
 :is(#notification-button,#update-button,#settings,#new-compose,#back):focus-visible,#modal.detail-sheet #close:focus-visible{outline:2px solid var(--link);outline-offset:2px}
 :root[data-theme="dark"] :is(#notification-button,#update-button,#settings,#new-compose,#back),
-:root[data-theme="dark"] #modal.detail-sheet #close{box-shadow:inset 0 1px 2px #ffffff50,inset 0 -2px 3px #102e5060,0 2px 4px #0006}
+:root[data-theme="dark"] #modal.detail-sheet #close{box-shadow:0 2px 5px #0005}
 
+/* Pointer-origin focus rings are suppressed for interactive buttons/rows throughout
+   the app, including group/ordinary chat headings and modal back/close. Leave text
+   field focus and any keyboard navigation indication intact. */
+:is(button,a[href],[role="button"],[role="link"],[tabindex]:not(input,textarea,select,[contenteditable])){-webkit-tap-highlight-color:transparent}
+:is(button,a[href],[role="button"],[role="link"],[tabindex]:not(input,textarea,select,[contenteditable])):focus:not(:focus-visible),
+html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"],[tabindex]:not(input,textarea,select,[contenteditable])):focus{outline:none!important}
 /* Initials only, never photos or AI. */
 .avatar[data-clay-tone="0"]{--clay-avatar-light:#f3f5fa;--clay-avatar-mid:#dce2ed;--clay-avatar-edge:#b9c2d0}
 .avatar[data-clay-tone="1"]{--clay-avatar-light:#fffaf2;--clay-avatar-mid:#f2e9d9;--clay-avatar-edge:#d6c9b7}
@@ -1099,3 +1139,11 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
  .ai-avatar[data-ai-default-provider]:not([data-local-ai-logo-present="true"])::after{content:none}
  .ai-chat-header-avatar[data-ai-default-provider]:not([data-local-ai-logo-present="true"])::before{content:attr(data-ai-header-label)}
 }
+
+/* Direct group AI target is visible; mobile typing uses the same single border as chats. */
+.group-ai-direct-status{padding:3px 12px;font-size:12px;line-height:1.35;color:var(--muted);background:var(--panel)}
+.group-ai-mention[aria-pressed="true"]{background:var(--button-bg);color:var(--button-ink);font-weight:650}
+#modal.detail-sheet .group-chat-field:focus,#modal.detail-sheet .group-chat-field:focus-visible{outline:none;box-shadow:none;border-color:var(--input-line)}
+@media(hover:hover) and (pointer:fine){#modal.detail-sheet .group-chat-field:focus-visible{border-color:var(--link)}}
+@media(forced-colors:active){#modal.detail-sheet .group-chat-field:focus-visible{outline:2px solid Highlight;outline-offset:1px}}
+#modal .group-chat-send{background:var(--accent);color:var(--dark);display:grid;place-items:center;line-height:1;box-shadow:none}
