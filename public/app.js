@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.35-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.37-i18n1';
 let uiLanguage=initialLanguage(localStorage);
 const uiText=source=>translateUi(uiLanguage,source);
 const uiLocale=()=>localeCode(uiLanguage);
@@ -948,8 +948,20 @@ function contactCallBytes(list,peer,usage){return contactConnections(list,peer).
 
 // Independently gated API receiver source categories. A key alone is only configured;
 // show a chat filter after the source has delivered at least one authenticated event.
-let receiverCatalog=[],receiverCatalogEpoch=0,receiverCatalogJob=null,receiverCatalogChecked=0;
+let receiverCatalog=[],receiverCatalogEpoch=0,receiverCatalogJob=null,receiverCatalogChecked=0,homeReceiverFilter='all';
 const receiverFilterId=id=>'receiver:'+id;
+const receiverCategories=['device','service','subscription'];
+const receiverCategory=s=>receiverCategories.includes(s.category)?s.category:'service';
+function receiverCategoryLabel(category){return uiText(({device:'Устройства',service:'Сервисы',subscription:'Подписки'})[category]||'Сервисы');}
+function receiverModeLabel(mode){return uiText(({quiet:'Тихо',priority:'Приоритетные',digest:'Дневная сводка',muted:'Без оповещений'})[mode]||'Тихо');}
+function receiverPriorityLabel(priority){return uiText(priority==='urgent'?'Срочное':'Обычное');}
+const receiverIcon=category=>({device:'IoT',service:'API',subscription:'🔔'})[category]||'API';
+function receiverCategoryFilters(){
+ if(typeof receiverAvailable==='undefined'||!receiverAvailable)return [];
+ const visible=receiverCatalog.filter(s=>s.active&&s.lastReceived>0);
+ if(!visible.length)return [];
+ return [['all',uiText('Все')],...receiverCategories.filter(category=>visible.some(s=>receiverCategory(s)===category)).map(category=>[category,receiverCategoryLabel(category)])];
+}
 function receiverSourceOptions(){
  if(typeof receiverAvailable==='undefined'||!receiverAvailable)return [];
  return receiverCatalog.filter(s=>s.active&&s.lastReceived>0).map(s=>[receiverFilterId(s.id),s.name]);
@@ -957,10 +969,10 @@ function receiverSourceOptions(){
 function resetReceiverCatalog(){
  // Like private AI dialogs, detached receiver screens (including a one-time key)
  // cannot survive an owner change, gate removal, or login reset.
- const receiverTitles=['API-приёмник','Источники API','Настройки источника','Новый источник API','Ключ источника'].map(uiText);
+ const receiverTitles=['API-приёмник','Источники API','Настройки источника','Новый источник API','Ключ источника','Сводка за 24 часа'].map(uiText);
  const receiverTitle=title=>receiverTitles.includes(title);
  if(($('modal')?.open&&receiverTitle($('modal-title')?.textContent))||(typeof modalHistory!=='undefined'&&modalHistory.some(x=>receiverTitle(x.title))))closeModal();
- receiverCatalogEpoch++;receiverCatalog=[];receiverCatalogJob=null;receiverCatalogChecked=0;
+ receiverCatalogEpoch++;receiverCatalog=[];receiverCatalogJob=null;receiverCatalogChecked=0;homeReceiverFilter='all';
  if(aiDialogFilter==='receiver'||aiDialogFilter.startsWith('receiver:'))aiDialogFilter='personal';
 }
 function setReceiverAvailability(enabled){
@@ -974,6 +986,7 @@ function applyReceiverCatalog(sources,fromPoll=false){
  const next=sources.filter(s=>typeof s.id==='string'&&/^[a-f0-9]{32}$/.test(s.id)&&typeof s.name==='string'&&typeof s.active==='boolean'&&Number.isSafeInteger(s.lastReceived)&&s.lastReceived>=0).slice(0,10);
  if(JSON.stringify(receiverCatalog)===JSON.stringify(next))return;
  receiverCatalog=next;
+ if(!receiverCategoryFilters().some(([value])=>value===homeReceiverFilter))homeReceiverFilter='all';
  aiDialogFilterBar();contactRenderSig='';renderContacts();
 }
 async function refreshReceiverCatalog(force=false){
@@ -986,11 +999,17 @@ async function refreshReceiverCatalog(force=false){
 function receiverVisibleSources(q){
  if(typeof receiverAvailable==='undefined'||!receiverAvailable)return [];
  const term=String(q||'').toLocaleLowerCase('ru-RU');
- return receiverCatalog.filter(s=>s.active&&s.lastReceived>0&&aiDialogFilterAllows('receiver')&&s.name.toLocaleLowerCase('ru-RU').includes(term));
+ return receiverCatalog.filter(s=>s.active&&s.lastReceived>0&&aiDialogFilterAllows('receiver')&&(homeReceiverFilter==='all'||receiverCategory(s)===homeReceiverFilter)&&s.name.toLocaleLowerCase('ru-RU').includes(term));
 }
 function appendReceiverCards(list,sources){
- for(const s of sources){const row=node('div',undefined,'contact receiver-source-row'),b=btn('',()=>showReceiverFeed(s.id),'contact-main'),avatar=node('span','API','avatar receiver-source-avatar'),desc=node('span',undefined,'desc');
-  desc.append(node('strong',s.name),node('small','API · '+new Date(s.lastReceived).toLocaleString(uiLocale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})));
+ for(const s of sources){const row=node('div',undefined,'contact receiver-source-row'),b=btn('',()=>showReceiverFeed(s.id),'contact-main'),avatar=node('span',receiverIcon(receiverCategory(s)),'avatar receiver-source-avatar'),desc=node('span',undefined,'desc');
+  desc.append(node('strong',s.name),node('small',receiverCategoryLabel(receiverCategory(s))+' · '+new Date(s.lastReceived).toLocaleString(uiLocale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})));
+  if(s.deliveryMode==='muted')desc.append(node('small',receiverModeLabel('muted')));
+  else if(s.deliveryMode==='digest')desc.append(node('small',receiverModeLabel('digest')));
+  if(s.unreadCount>0&&s.deliveryMode!=='muted'&&s.deliveryMode!=='digest'){
+   const count=node('span',String(s.unreadCount),'receiver-unread');count.setAttribute('aria-label',uiText('Непрочитанные')+': '+s.unreadCount);desc.append(count);
+   if(s.deliveryMode==='priority'&&s.urgentCount>0)desc.append(node('small',receiverPriorityLabel('urgent')+' · '+s.urgentCount,'receiver-priority'));
+  }
   row.dataset.chatUpdated=String(s.lastReceived);b.append(avatar,desc);row.append(b);list.append(row);
  }
  // Same existing ordering convention as AI cards; do not include ordinary contacts in selected source mode.
@@ -1027,10 +1046,13 @@ function aiDialogFilterBar(){
  const choices=homeChatCategories();
  if(!choices.some(([v])=>v===aiDialogFilter))aiDialogFilter='personal';
  const visible=homeSection==='chats'&&!!key&&!!me;
- tabs.hidden=!visible;filters.hidden=!visible||aiDialogFilter!=='personal';
+ const sourceChoices=aiDialogFilter==='receiver'&&typeof receiverCategoryFilters==='function'?receiverCategoryFilters():[];
+ const sourceSelection=sourceChoices.length?homeReceiverFilter:'all';
+ tabs.hidden=!visible;filters.hidden=!visible||!(aiDialogFilter==='personal'||sourceChoices.length);
+ filters.classList.toggle('receiver-category-filters',visible&&sourceChoices.length>0);
  const sidebar=$('sidebar');sidebar?.classList?.toggle('home-nonpersonal',visible&&aiDialogFilter!=='personal');
  if(visible){const label=choices.find(([v])=>v===aiDialogFilter)?.[1]||'Чаты';$('contacts-title').textContent=uiText(label);}
- const signature=JSON.stringify([visible,aiDialogFilter,homePersonalFilter,choices.map(([v,label])=>[v,uiText(label)])]);
+ const signature=JSON.stringify([visible,aiDialogFilter,homePersonalFilter,sourceSelection,sourceChoices,choices.map(([v,label])=>[v,uiText(label)])]);
  if(homeTabSignature===signature)return;homeTabSignature=signature;tabs.replaceChildren();filters.replaceChildren();
  for(const [value,label] of choices){
   const b=btn(uiText(label),()=>setHomeChatCategory(value),'home-chat-tab');
@@ -1040,6 +1062,11 @@ function aiDialogFilterBar(){
   for(const [value,label] of [['all','Все'],['unread','Непрочитанные']]){
    const b=btn(uiText(label),()=>{homePersonalFilter=value;contactRenderSig='';aiDialogFilterBar();renderContacts();$('contacts').scrollTop=0;},'home-chat-filter');
    b.dataset.filter=value;b.setAttribute('aria-pressed',String(value===homePersonalFilter));filters.append(b);
+  }
+ }else if(visible&&sourceChoices.length){
+  for(const [value,label] of sourceChoices){
+   const b=btn(label,()=>{homeReceiverFilter=value;contactRenderSig='';aiDialogFilterBar();renderContacts();$('contacts').scrollTop=0;},'home-chat-filter');
+   b.dataset.receiverCategory=value;b.setAttribute('aria-pressed',String(value===sourceSelection));filters.append(b);
   }
  }
 }
@@ -1281,7 +1308,7 @@ function renderContacts(){
  const hasHistory=c=>last(c)>0||c.unread>0||!!chatCache.get(c.id)?.items.length||!!(storageByChat[c.id]?.text.count||storageByChat[c.id]?.media.count);
  const visible=isChats?contacts.filter(c=>aiDialogFilterAllows('personal')&&c.peer&&contactMatches(c,q)&&hasHistory(c)&&(homePersonalFilter!=='unread'||Number(c.unread)>0)):uniqueContactCards(contacts,q,contactMatches);
  visible.sort(isChats?(a,b)=>last(b)-last(a): (a,b)=>(a.name||'').localeCompare(b.name||'','ru'));
- const sig=JSON.stringify([homeSection,active,q,aiDialogFilter,homePersonalFilter,groupCards,isChats?aiDialogVisible(q):aiContacts,!isChats&&aiDialogEntry,receiverCards.map(s=>[s.id,s.name,s.lastReceived]),visible.map(c=>[c.id,c.name,c.peer,c.archived,c.unread,c.profile_version,c.avatar_present,last(c),chatWeight(c.id),isChats?callUsageByContact[c.id]||0:contactCallBytes(contacts,c.peer,callUsageByContact)])]);
+ const sig=JSON.stringify([homeSection,active,q,aiDialogFilter,homePersonalFilter,groupCards,isChats?aiDialogVisible(q):aiContacts,!isChats&&aiDialogEntry,receiverCards.map(s=>[s.id,s.name,s.lastReceived,s.category,s.deliveryMode,s.unreadCount,s.urgentCount]),visible.map(c=>[c.id,c.name,c.peer,c.archived,c.unread,c.profile_version,c.avatar_present,last(c),chatWeight(c.id),isChats?callUsageByContact[c.id]||0:contactCallBytes(contacts,c.peer,callUsageByContact)])]);
  if(contactRenderSig===sig)return;contactRenderSig=sig;const scroll=list.scrollTop;list.replaceChildren();
  if(groupMode){appendHomeGroupCards(list,groupCards,q);list.scrollTop=scroll;return;}
  const aiSectionAdded=!isChats&&appendAiContactSection(list,aiContacts,q);
@@ -1390,7 +1417,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.35';
+const CLIENT_VERSION='1.9.37';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -1482,43 +1509,75 @@ async function receiverOwnerMutation(path,data){receiverMutationBusy++;try{retur
 // The server's owner-authenticated state advertises the flag; no probe or control while off.
 function receiverKindLabel(kind){return kind==='notification'?uiText('Уведомление'):kind==='message'?uiText('Сообщение'):uiText('Все события');}
 function receiverScreenLive(session,marker){return key===session&&receiverAvailable&&$('modal').open&&marker.isConnected;}
-async function showReceiverFeed(source=null){
+function receiverSelect(label,options,value){const select=node('select');select.setAttribute('aria-label',label);for(const [v,name] of options){const option=node('option',name);option.value=v;select.append(option);}select.value=value||'';return select;}
+function receiverFeedPath(source,filters){const q=new URLSearchParams();if(source)q.set('source',source);for(const k of ['category','kind','priority','unread','mode'])if(filters[k])q.set(k,filters[k]);const query=q.toString();return 'receiver/feed'+(query?'?'+query:'');}
+async function showReceiverFeed(source=null,filters={}){
  if(!receiverAvailable)return;
  const title=uiText('API-приёмник'),session=key,loading=node('p',uiText('Загружаем отдельную ленту…'));modal(title,loading);
  try{
-  const [feed,config]=await Promise.all([api('receiver/feed'+(source?'?source='+encodeURIComponent(source):'')),api('receiver/sources')]);
+  const [feed,config]=await Promise.all([api(receiverFeedPath(source,filters)),api('receiver/sources')]);
   if(!receiverScreenLive(session,loading))return;applyReceiverCatalog(config.sources);
-  const chooser=node('select');chooser.setAttribute('aria-label',uiText('Источник ленты'));const all=node('option',uiText('Все источники'));all.value='';chooser.append(all);
-  for(const x of config.sources){const option=node('option',x.name);option.value=x.id;chooser.append(option);}chooser.value=source||'';chooser.onchange=()=>showReceiverFeed(chooser.value||null);
+  const chooser=receiverSelect(uiText('Источник ленты'),[['',uiText('Все источники')],...config.sources.map(x=>[x.id,x.name])],source);chooser.onchange=()=>showReceiverFeed(chooser.value||null,filters);
+  const filterBox=node('div',undefined,'receiver-feed-filters');
+  const controls=[
+   ['category',uiText('Категория источника'),[['',uiText('Все категории')],...receiverCategories.map(v=>[v,receiverCategoryLabel(v)])]],
+   ['kind',uiText('Тип событий'),[['',uiText('Все события')],...['message','notification'].map(v=>[v,receiverKindLabel(v)])]],
+   ['priority',uiText('Важность'),[['',uiText('Любая важность')],...['normal','urgent'].map(v=>[v,receiverPriorityLabel(v)])]],
+   ['unread',uiText('Прочтение'),[['',uiText('Все события')],['1',uiText('Непрочитанные')]]],
+   ['mode',uiText('Режим источника'),[['',uiText('Все режимы')],...['quiet','priority','digest','muted'].map(v=>[v,receiverModeLabel(v)])]]
+  ];
+  for(const [k,label,options] of controls){const select=receiverSelect(label,options,filters[k]);select.onchange=()=>showReceiverFeed(source,{...filters,[k]:select.value});const wrap=node('label');wrap.append(node('small',label),select);filterBox.append(wrap);}
   const list=node('div',undefined,'receiver-feed');
   for(const event of feed.events){
-   const heading=node('strong',event.title||receiverKindLabel(event.kind)),meta=node('small',event.source_name+' · '+receiverKindLabel(event.kind)+' · '+new Date(event.received_at).toLocaleString(uiLocale())),body=node('p',event.body,'receiver-event-body');
-   list.append(sheetCard(meta,heading,body));
+   const heading=node('strong',event.title||receiverKindLabel(event.kind)),meta=node('small',event.source_name+' · '+receiverCategoryLabel(event.category)+' · '+receiverKindLabel(event.kind)+' · '+new Date(event.received_at).toLocaleString(uiLocale())),body=node('p',event.body,'receiver-event-body');
+   const status=node('small',receiverPriorityLabel(event.priority)+(event.read_at===null?' · '+uiText('Непрочитано'):''),'receiver-event-status');
+   if(event.priority==='urgent')status.classList.add('receiver-priority');
+   list.append(sheetCard(meta,heading,status,body));
   }
   if(!feed.events.length)list.append(node('p',uiText('Нет событий в этой ленте')));
-  modal(title,node('small',uiText('Это входящие данные внешних источников, не личная переписка. Ничего не пересылается и не отправляется ИИ автоматически.')),chooser,btn(uiText('Источники API'),showReceiverSources),btn(uiText('Обновить'),()=>showReceiverFeed(source)),list,...(feed.events.length?[btn(uiText('Очистить ленту'),async()=>{if(key!==session||!confirm(uiText('Удалить текст и заголовки выбранной ленты? Идентификаторы повторов сохранятся до срока.')))return;await receiverOwnerMutation('receiver/clear',{confirm:true,...(source?{id:source}:{})});if(key===session)showReceiverFeed(source);},'secondary')]:[]));
- }catch(e){if(receiverScreenLive(session,loading))modal(title,node('p',e.message),btn(uiText('Повторить'),()=>showReceiverFeed(source)));}
+  const unread=feed.events.filter(event=>event.read_at===null),buttons=[];
+  if(unread.length)buttons.push(btn(uiText('Отметить показанные прочитанными'),async()=>{
+   if(!receiverScreenLive(session,list))return;
+   const groups=new Map();for(const event of unread){if(!groups.has(event.source_id))groups.set(event.source_id,[]);groups.get(event.source_id).push(event.event_id);}
+   for(const [id,ids] of groups){for(let start=0;start<ids.length;start+=80){if(!receiverScreenLive(session,list))return;await receiverOwnerMutation('receiver/mark-read',{id,eventIds:ids.slice(start,start+80)});}}
+   if(receiverScreenLive(session,list))showReceiverFeed(source,filters);
+  }));
+  if(feed.events.length&&!Object.values(filters).some(Boolean))buttons.push(btn(uiText('Очистить ленту'),async()=>{if(key!==session||!confirm(uiText('Удалить текст и заголовки выбранной ленты? Идентификаторы повторов сохранятся до срока.')))return;await receiverOwnerMutation('receiver/clear',{confirm:true,...(source?{id:source}:{})});if(key===session)showReceiverFeed(source,filters);},'secondary'));
+  const selected=config.sources.find(x=>x.id===source);
+  modal(title,node('small',uiText('Это входящие данные внешних источников, не личная переписка. Ничего не пересылается и не отправляется ИИ автоматически.')),...(selected?[node('h3',selected.name),node('small',receiverCategoryLabel(selected.category)+' · '+receiverModeLabel(selected.deliveryMode))]:[]),chooser,filterBox,btn(uiText('Источники API'),showReceiverSources),btn(uiText('Сводка за 24 часа'),showReceiverSummary),btn(uiText('Обновить'),()=>showReceiverFeed(source,filters)),...buttons,list);
+ }catch(e){if(receiverScreenLive(session,loading))modal(title,node('p',e.message),btn(uiText('Повторить'),()=>showReceiverFeed(source,filters)));}
+}
+async function showReceiverSummary(){
+ if(!receiverAvailable)return;
+ const title=uiText('Сводка за 24 часа'),session=key,loading=node('p',uiText('Загружаем отдельную ленту…'));modal(title,loading);
+ try{
+  const data=await api('receiver/summary');if(!receiverScreenLive(session,loading))return;
+  const cards=data.summary.map(x=>sheetCard(node('strong',x.source_name),node('small',receiverCategoryLabel(x.category)+' · '+receiverModeLabel(x.delivery_mode)),node('p',uiText('События')+': '+x.count+' · '+uiText('Непрочитанные')+': '+x.unread_count+' · '+uiText('Срочное')+': '+x.urgent_count),btn(uiText('Открыть ленту источника'),()=>showReceiverFeed(x.source_id))));
+  modal(title,node('small',uiText('Локальная сводка по количеству событий за последние 24 часа. Без отправки данных, ИИ или фонового оповещения.')),...(cards.length?cards:[node('p',uiText('Нет событий в этой ленте'))]),btn(uiText('Лента API'),()=>showReceiverFeed()));
+ }catch(e){if(receiverScreenLive(session,loading))modal(title,node('p',e.message),btn(uiText('Повторить'),showReceiverSummary));}
 }
 async function showReceiverSources(){
  if(!receiverAvailable)return;
  const title=uiText('Источники API'),session=key,loading=node('p',uiText('Загружаем источники…'));modal(title,loading);
  try{
   const data=await api('receiver/sources');if(!receiverScreenLive(session,loading))return;applyReceiverCatalog(data.sources);
-  const cards=data.sources.map(s=>settingsRow(s.name,'link',s.active?'green':'gray',()=>showReceiverSourceForm(s),(s.active?uiText('Подключён'):uiText('Отозван'))+(s.filteredCount?uiText(' · скрыто ')+s.filteredCount:'')));
+  const cards=data.sources.map(s=>settingsRow(s.name,'link',s.active?'green':'gray',()=>showReceiverSourceForm(s),(s.active?uiText('Подключён'):uiText('Отозван'))+' · '+receiverCategoryLabel(s.category)+' · '+receiverModeLabel(s.deliveryMode)+(s.filteredCount?uiText(' · скрыто ')+s.filteredCount:'')));
   modal(title,node('p',uiText('Каждый источник имеет свой ключ подписи. Ключ показывается один раз при создании или ротации. Не делись личным ключом OWNER_KEY.')),node('small',uiText('До 10 источников, 60 событий в час и 200 за сутки на источник, 500 за сутки всего. Лимит хранения 2000 событий, окно ленты и дедупликации 7 дней.')),btn(uiText('Добавить источник'),()=>showReceiverSourceForm(null),'primary'),...(cards.length?[settingsGroup(...cards)]:[node('p',uiText('Источников пока нет'))]),btn(uiText('Лента API'),()=>showReceiverFeed()));
  }catch(e){if(receiverScreenLive(session,loading))modal(title,node('p',e.message),btn(uiText('Повторить'),showReceiverSources));}
 }
 function showReceiverSourceForm(source){
  if(!receiverAvailable)return;
- const session=key,title=source?uiText('Настройки источника'):uiText('Новый источник API'),name=node('input'),kind=node('select'),blocked=node('textarea');
+ const session=key,title=source?uiText('Настройки источника'):uiText('Новый источник API'),name=node('input'),kind=node('select'),blocked=node('textarea'),priorityTerms=node('textarea');
+ const category=receiverSelect(uiText('Категория источника'),receiverCategories.map(v=>[v,receiverCategoryLabel(v)]),source?.category||'service'),mode=receiverSelect(uiText('Режим источника'),['quiet','priority','digest','muted'].map(v=>[v,receiverModeLabel(v)]),source?.deliveryMode||'quiet');
  name.maxLength=80;name.value=source?.name||'';name.placeholder=uiText('Название источника');name.setAttribute('aria-label',uiText('Название источника'));
  for(const v of ['both','message','notification']){const o=node('option',receiverKindLabel(v));o.value=v;kind.append(o);}kind.value=source?.allowedKind||'both';kind.setAttribute('aria-label',uiText('Разрешённые события'));
  blocked.maxLength=410;blocked.value=(source?.blockedTerms||[]).join('\n');blocked.placeholder=uiText('Блокируемые фразы, по одной на строку');blocked.setAttribute('aria-label',uiText('Блокируемые фразы'));
- const form=sheetCard(node('p',uiText('Название')),name,node('p',uiText('Тип событий')),kind,node('p',uiText('До 10 фраз по 40 символов. Совпадения скрываются, но учитываются в лимите.')),blocked);
+ priorityTerms.maxLength=410;priorityTerms.value=(source?.priorityTerms||[]).join('\n');priorityTerms.setAttribute('aria-label',uiText('Срочные фразы'));priorityTerms.placeholder=uiText('Срочные фразы, по одной на строку');
+ const form=sheetCard(node('p',uiText('Название')),name,node('p',uiText('Категория источника')),category,node('p',uiText('Режим источника')),mode,node('small',uiText('Тихо — обычная лента; приоритетные — заметный срочный счётчик; сводка и без оповещений — без счётчика в чатах. Системный Push пока не используется.')),node('p',uiText('Тип событий')),kind,node('p',uiText('До 10 фраз по 40 символов. Совпадения скрываются, но учитываются в лимите.')),blocked,node('p',uiText('Срочные фразы')),node('small',uiText('Только выбранные владельцем до 10 фраз отмечают события срочными. Блокировка важнее срочности.')),priorityTerms);
  const action=async(op,confirmText,next)=>{if(key!==session||!receiverAvailable||!confirm(confirmText))return;const d=await receiverOwnerMutation('receiver/'+op,{id:source.id,confirm:true});if(key!==session||!$('modal').open||!name.isConnected)return;if(next==='secret')showReceiverSecret(d,session);else await showReceiverSources();};
  const buttons=[btn(source?uiText('Сохранить'):uiText('Создать источник'),async()=>{
   if(key!==session||!receiverAvailable||!name.isConnected)return;
-  const payload={name:name.value.trim(),allowedKind:kind.value,blockedTerms:blocked.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),...(source?{id:source.id}:{})};
+  const payload={name:name.value.trim(),allowedKind:kind.value,blockedTerms:blocked.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),category:category.value,deliveryMode:mode.value,priorityTerms:priorityTerms.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),...(source?{id:source.id}:{})};
   const d=await receiverOwnerMutation('receiver/'+(source?'configure':'create'),payload);
   if(key!==session||!name.isConnected||!$('modal').open)return;
   if(source)await showReceiverSources();else showReceiverSecret(d,session);

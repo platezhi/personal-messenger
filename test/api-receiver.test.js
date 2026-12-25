@@ -173,3 +173,74 @@ test('source filter catalog advertises only signed-received evidence and never c
   assert.equal(n.local.prepare('SELECT count(*) n FROM gm_groups').get().n,0);
  }finally{n.close();}
 });
+
+test('IoT signed battery/leak events, owner-only urgency, categories, type filters, mute and filtered privacy',async()=>{
+ const n=makeNode();try{
+  const device=await result(await call(n,'create',{name:'Датчик',allowedKind:'both',blockedTerms:['ignore'],category:'device',deliveryMode:'priority',priorityTerms:['Протечка']}),201);
+  const service=await result(await call(n,'create',{name:'CRM',allowedKind:'both',blockedTerms:[],category:'service',deliveryMode:'muted',priorityTerms:[]}),201);
+  assert.equal((await ingress(n,device,eventId(1),payload('Батарея 15%'))).status,202);
+  assert.equal((await ingress(n,device,eventId(2),payload('Протечка'))).status,202);
+  assert.equal((await ingress(n,device,eventId(3),payload('Протечка ignore'))).status,202);
+  assert.equal((await ingress(n,service,eventId(2),payload('Счёт','message'))).status,202);
+  assert.equal((await ingress(n,service,eventId(3),JSON.stringify({v:1,kind:'notification',text:'urgent',priority:'urgent'}))).status,400);
+  const urgent=(await result(await call(n,'feed?category=device&kind=notification&priority=urgent&unread=1'),200)).events;
+  assert.equal(urgent.length,1);assert.equal(urgent[0].body,'Протечка');assert.equal(urgent[0].read_at,null);
+  const normal=(await result(await call(n,'feed?source='+device.id+'&priority=normal'),200)).events;assert.equal(normal[0].body,'Батарея 15%');
+  assert.equal((await result(await call(n,'feed?mode=muted'),200)).events[0].body,'Счёт');
+  for(const q of ['category=bad','category=device&category=service','kind=both','priority=high','unread=0','mode=push','unknown=1'])assert.equal((await call(n,'feed?'+q)).status,400);
+  const sources=(await result(await call(n,'sources'),200)).sources;
+  assert.equal(sources.find(s=>s.id===device.id).unreadCount,2);assert.equal(sources.find(s=>s.id===device.id).urgentCount,1);
+  const tomb=n.local.prepare('SELECT title,body,priority,visible FROM receiver_events WHERE source_id=? AND event_id=?').get(device.id,eventId(3));
+  assert.deepEqual({...tomb},{title:null,body:null,priority:'normal',visible:0});
+  assert.equal((await call(n,'summary',undefined,'bad')).status,401);
+  const digest=(await result(await call(n,'summary'),200)).summary;
+  assert.equal(digest.find(x=>x.source_id===device.id).count,2);assert.equal(digest.find(x=>x.source_id===device.id).urgent_count,1);
+  assert.ok(!JSON.stringify(digest).includes('Протечка'));
+ }finally{n.close();}
+});
+
+test('mark shown read is explicit, scoped by source and IDs, idempotent, and never consumes a later event',async()=>{
+ const n=makeNode();try{
+  const a=await create(n,'A'),b=await create(n,'B');
+  for(const s of [a,b])assert.equal((await ingress(n,s,eventId(1),payload())).status,202);
+  const shown=(await feed(n,a.id)).map(x=>x.event_id);
+  assert.equal((await ingress(n,a,eventId(2),payload('arrives later'))).status,202);
+  assert.equal((await call(n,'mark-read',{id:a.id,eventIds:shown},'bad')).status,401);
+  assert.equal((await call(n,'mark-read',{id:a.id,eventIds:[shown[0],shown[0]]})).status,400);
+  assert.equal((await result(await call(n,'mark-read',{id:a.id,eventIds:shown}),200)).marked,1);
+  assert.equal((await result(await call(n,'mark-read',{id:a.id,eventIds:shown}),200)).marked,0);
+  const unread=(await result(await call(n,'feed?unread=1'),200)).events;
+  assert.deepEqual(unread.map(e=>[e.source_id,e.event_id]).sort(),[[a.id,eventId(2)],[b.id,eventId(1)]].sort());
+  assert.equal((await result(await call(n,'clear',{id:a.id,confirm:true}),200)).cleared,2);
+  assert.equal(n.local.prepare('SELECT count(*) n FROM receiver_events WHERE source_id=? AND read_at IS NOT NULL').get(a.id).n,0);
+  assert.equal((await ingress(n,a,eventId(1),payload())).status,200);assert.equal((await feed(n,a.id)).length,0);
+ }finally{n.close();}
+});
+
+test('configuration category/mode/terms are bounded, legacy configure keeps preferences, new rules guard revision',async()=>{
+ const n=makeNode();try{
+  const base={name:'Device',allowedKind:'both',blockedTerms:[]};
+  for(const attrs of [{category:'arbitrary'},{deliveryMode:'push'},{priorityTerms:['x'.repeat(41)]},{priorityTerms:['']},{priorityTerms:'leak'}])assert.equal((await call(n,'create',{...base,...attrs})).status,400);
+  const s=await result(await call(n,'create',{...base,category:'device',deliveryMode:'digest',priorityTerms:['Battery']}),201);
+  await result(await call(n,'configure',{...base,id:s.id}),200);
+  let row=(await result(await call(n,'sources'),200)).sources[0];
+  assert.equal(row.category,'device');assert.equal(row.deliveryMode,'digest');assert.deepEqual(row.priorityTerms,['battery']);
+  n.hook(db=>db.prepare('UPDATE receiver_sources SET revision=revision+1,priority_terms=? WHERE id=?').run('["leak"]',s.id));
+  assert.equal((await ingress(n,s,eventId(1),payload('battery'))).status,409);
+  assert.equal((await ingress(n,s,eventId(1),payload('battery'))).status,202);
+  assert.equal((await feed(n,s.id))[0].priority,'normal');
+ }finally{n.close();}
+});
+
+test('late 0027 preserves installed 0026 events, source HMAC inputs and dedupe; old visible history starts read',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  db.exec(files.filter(x=>!x.startsWith('0027_')).map(x=>readFileSync(new URL(x,dir),'utf8')).join('\n'));
+  const sid=eventId(1),eid=eventId(2),time=Date.now();
+  db.prepare('INSERT INTO receiver_sources(id,name,generation,active,allowed_kind,blocked_terms,created,changed) VALUES(?,?,?,?,?,?,?,?)').run(sid,'Legacy','a'.repeat(64),1,'both','[]',time,time);
+  db.prepare('INSERT INTO receiver_events(source_id,event_id,digest,kind,title,body,outcome,visible,received_at) VALUES(?,?,?,?,?,?,?,?,?)').run(sid,eid,'b'.repeat(64),'message','Old','Legacy event','accepted',1,time);
+  db.exec(readFileSync(new URL('0027_receiver_inbox_preferences.sql',dir),'utf8'));
+  const source=db.prepare('SELECT * FROM receiver_sources').get(),event=db.prepare('SELECT * FROM receiver_events').get();
+  assert.equal(source.category,'service');assert.equal(source.delivery_mode,'quiet');assert.equal(source.generation,'a'.repeat(64));assert.equal(source.revision,0);
+  assert.equal(event.read_at,time);assert.equal(event.digest,'b'.repeat(64));assert.equal(event.body,'Legacy event');assert.equal(event.priority,'normal');
+ }finally{db.close();}
+});

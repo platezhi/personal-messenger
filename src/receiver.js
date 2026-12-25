@@ -19,6 +19,9 @@ const unavailable=json=>err(json,503,'receiver_unavailable','Приёмник в
 const object=x=>x&&typeof x==='object'&&!Array.isArray(x);
 const exact=(x,required,optional=[])=>object(x)&&required.every(k=>Object.hasOwn(x,k))&&Object.keys(x).every(k=>required.includes(k)||optional.includes(k));
 const allowedKind=x=>x==='both'||x==='message'||x==='notification';
+const categoryOk=x=>['device','service','subscription'].includes(x);
+const modeOk=x=>['quiet','priority','digest','muted'].includes(x);
+const priorityOk=x=>x==='normal'||x==='urgent';
 const cleanText=(x,max,empty=false)=>typeof x==='string'&&x.length<=max&&(empty||x.trim().length>0)&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(x);
 const fold=s=>s.normalize('NFKC').toLowerCase();
 function filters(value){
@@ -26,6 +29,7 @@ function filters(value){
  const normalized=[...new Set(value.map(x=>fold(x.trim())))];return normalized.every(x=>cleanText(x,40))?normalized:null;
 }
 function sourceFilters(row){try{return filters(JSON.parse(row.blocked_terms));}catch{return null;}}
+function sourcePriorityTerms(row){try{return filters(JSON.parse(row.priority_terms));}catch{return null;}}
 function validEvent(value){
  if(!exact(value,['v','kind','text'],['title'])||value.v!==1||!['message','notification'].includes(value.kind)||!cleanText(value.text,2000))return null;
  if(Object.hasOwn(value,'title')&&!cleanText(value.title,120,true))return null;
@@ -99,7 +103,7 @@ export async function pruneReceiverEvents(db,now=Date.now()){
  return run(db,'DELETE FROM receiver_events WHERE received_at<?',now-RECEIVER_LIMITS.retentionMs);
 }
 function rowPublic(r){
- return {id:r.id,name:r.name,active:!!r.active,allowedKind:r.allowed_kind,blockedTerms:sourceFilters(r)||[],filteredCount:Number(r.filtered_count)||0,lastReceived:Number(r.last_received)||0,created:r.created,changed:r.changed};
+ return {id:r.id,name:r.name,active:!!r.active,allowedKind:r.allowed_kind,blockedTerms:sourceFilters(r)||[],category:r.category,deliveryMode:r.delivery_mode,priorityTerms:sourcePriorityTerms(r)||[],filteredCount:Number(r.filtered_count)||0,unreadCount:Number(r.unread_count)||0,urgentCount:Number(r.urgent_count)||0,lastReceived:Number(r.last_received)||0,created:r.created,changed:r.changed};
 }
 async function currentReceipt(db,source,eventId,generation){
  return first(db,'SELECT e.digest,e.outcome FROM receiver_events e JOIN receiver_sources s ON s.id=e.source_id WHERE e.source_id=? AND e.event_id=? AND s.active=1 AND s.generation=?',source,eventId,generation);
@@ -124,20 +128,23 @@ export async function receiverIngress(req,env,url,json){
   let event;try{event=parseEvent(raw);}catch{}if(!event)return bad(json);
   const storedDigest=await receiptDigest(env.OWNER_KEY,source,digest);
   const old=await currentReceipt(db,source,eventId,row.generation);if(old)return receipt(json,old,storedDigest);
-  const blocked=sourceFilters(row);if(!blocked||!allowedKind(row.allowed_kind))return unavailable(json);
-  const filtered=(row.allowed_kind!=='both'&&row.allowed_kind!==event.kind)||blocked.some(term=>fold(event.title+'\n'+event.body).includes(term));
+  const blocked=sourceFilters(row),terms=sourcePriorityTerms(row);if(!blocked||!terms||!allowedKind(row.allowed_kind)||!categoryOk(row.category)||!modeOk(row.delivery_mode))return unavailable(json);
+  const searchable=fold(event.title+'\n'+event.body);
+  const filtered=(row.allowed_kind!=='both'&&row.allowed_kind!==event.kind)||blocked.some(term=>searchable.includes(term));
+  // Only owner-supplied rules permit urgency; signed senders cannot set it themselves.
+  const priority=!filtered&&terms.some(term=>searchable.includes(term))?'urgent':'normal';
   const now=Date.now();await pruneReceiverEvents(db,now);
   // One SQLite write statement is the linearization point for generation, configuration,
   // idempotency and every quota; neither check-then-insert nor in-memory limits.
   const inserted=await run(db,`INSERT OR IGNORE INTO receiver_events
-   (source_id,event_id,digest,kind,title,body,outcome,visible,received_at)
-   SELECT id,?,?,?,?,?,?,?,? FROM receiver_sources
+   (source_id,event_id,digest,kind,title,body,outcome,visible,received_at,priority)
+   SELECT id,?,?,?,?,?,?,?,?,? FROM receiver_sources
    WHERE id=? AND active=1 AND generation=? AND revision=?
    AND (SELECT count(*) FROM receiver_events WHERE source_id=? AND received_at>=?)<?
    AND (SELECT count(*) FROM receiver_events WHERE source_id=? AND received_at>=?)<?
    AND (SELECT count(*) FROM receiver_events WHERE received_at>=?)<?
    AND (SELECT count(*) FROM receiver_events)<?`,
-   eventId,storedDigest,event.kind,filtered?null:event.title,filtered?null:event.body,filtered?'filtered':'accepted',filtered?0:1,now,
+   eventId,storedDigest,event.kind,filtered?null:event.title,filtered?null:event.body,filtered?'filtered':'accepted',filtered?0:1,now,priority,
    source,row.generation,row.revision,source,now-3600000,RECEIVER_LIMITS.sourceHour,source,now-86400000,RECEIVER_LIMITS.sourceDay,now-86400000,RECEIVER_LIMITS.totalDay,RECEIVER_LIMITS.totalRows);
   if(changes(inserted))return json({ok:true,duplicate:false},202);
   const replay=await currentReceipt(db,source,eventId,row.generation);if(replay)return receipt(json,replay,storedDigest);
@@ -152,32 +159,54 @@ export async function receiverOwner(req,env,url,json){
  const db=env.DB,op=url.pathname.slice('/api/receiver/'.length);
  try{
   if(req.method==='GET'&&op==='sources'&&!url.search){
-   const sources=await rows(db,"SELECT s.*,(SELECT count(*) FROM receiver_events e WHERE e.source_id=s.id AND e.outcome='filtered' AND e.received_at>=?) AS filtered_count,(SELECT MAX(e.received_at) FROM receiver_events e WHERE e.source_id=s.id AND e.received_at>=?) AS last_received FROM receiver_sources s ORDER BY s.created DESC,s.id",Date.now()-RECEIVER_LIMITS.retentionMs,Date.now()-RECEIVER_LIMITS.retentionMs);return json({sources:sources.map(rowPublic),limits:RECEIVER_LIMITS});
+   const cutoff=Date.now()-RECEIVER_LIMITS.retentionMs;
+   const sources=await rows(db,`SELECT s.*,
+    (SELECT count(*) FROM receiver_events e WHERE e.source_id=s.id AND e.outcome='filtered' AND e.received_at>=?) AS filtered_count,
+    (SELECT MAX(e.received_at) FROM receiver_events e WHERE e.source_id=s.id AND e.visible=1 AND e.received_at>=?) AS last_received,
+    (SELECT count(*) FROM receiver_events e WHERE e.source_id=s.id AND e.visible=1 AND e.read_at IS NULL AND e.received_at>=?) AS unread_count,
+    (SELECT count(*) FROM receiver_events e WHERE e.source_id=s.id AND e.visible=1 AND e.read_at IS NULL AND e.priority='urgent' AND e.received_at>=?) AS urgent_count
+    FROM receiver_sources s ORDER BY s.created DESC,s.id`,cutoff,cutoff,cutoff,cutoff);return json({sources:sources.map(rowPublic),limits:RECEIVER_LIMITS});
   }
   if(req.method==='GET'&&op==='feed'){
-   const query=url.searchParams,source=query.get('source');
-   if([...query.keys()].some(k=>k!=='source')||query.getAll('source').length>1||(source!==null&&!idOk(source)))return bad(json);
-   const events=await rows(db,`SELECT e.source_id,e.event_id,e.kind,e.title,e.body,e.received_at,s.name AS source_name
+   const q=url.searchParams,source=q.get('source'),category=q.get('category'),kind=q.get('kind'),priority=q.get('priority'),unread=q.get('unread'),mode=q.get('mode');
+   const keys=['source','category','kind','priority','unread','mode'];
+   if([...q.keys()].some(k=>!keys.includes(k)||q.getAll(k).length!==1)||(source!==null&&!idOk(source))||(category!==null&&!categoryOk(category))||(kind!==null&&!['message','notification'].includes(kind))||(priority!==null&&!priorityOk(priority))||(unread!==null&&unread!=='1')||(mode!==null&&!modeOk(mode)))return bad(json);
+   const clauses=['e.visible=1','e.received_at>=?'],args=[Date.now()-RECEIVER_LIMITS.retentionMs];
+   for(const [value,clause] of [[source,'e.source_id=?'],[category,'s.category=?'],[kind,'e.kind=?'],[priority,'e.priority=?'],[mode,'s.delivery_mode=?']])if(value!==null){clauses.push(clause);args.push(value);}
+   if(unread==='1')clauses.push('e.read_at IS NULL');
+   const events=await rows(db,`SELECT e.source_id,e.event_id,e.kind,e.title,e.body,e.received_at,e.priority,e.read_at,
+    s.name AS source_name,s.category,s.delivery_mode AS delivery_mode
     FROM receiver_events e JOIN receiver_sources s ON s.id=e.source_id
-    WHERE e.visible=1 AND e.received_at>=?${source?' AND e.source_id=?':''}
-    ORDER BY e.received_at DESC,e.source_id,e.event_id LIMIT 100`,Date.now()-RECEIVER_LIMITS.retentionMs,...(source?[source]:[]));
+    WHERE ${clauses.join(' AND ')}
+    ORDER BY e.received_at DESC,e.source_id,e.event_id LIMIT 100`,...args);
    return json({events});
+  }
+  if(req.method==='GET'&&op==='summary'&&!url.search){
+   const since=Date.now()-86400000;
+   const summary=await rows(db,`SELECT s.id AS source_id,s.name AS source_name,s.category,s.delivery_mode,
+    count(*) AS count,sum(CASE WHEN e.read_at IS NULL THEN 1 ELSE 0 END) AS unread_count,
+    sum(CASE WHEN e.priority='urgent' THEN 1 ELSE 0 END) AS urgent_count
+    FROM receiver_events e JOIN receiver_sources s ON s.id=e.source_id
+    WHERE e.visible=1 AND e.received_at>=? GROUP BY s.id,s.name,s.category,s.delivery_mode
+    ORDER BY s.name,s.id`,since);
+   return json({since,summary});
   }
   if(req.method!=='POST'||url.search)return missing(json);
   let b;try{b=parse(await boundedBody(req));}catch(e){return bodyError(json,e);}
   if(op==='create'||op==='configure'){
    const wantCreate=op==='create';
-   if(!exact(b,wantCreate?['name','allowedKind','blockedTerms']:['id','name','allowedKind','blockedTerms'])||(!wantCreate&&!idOk(b.id))||!cleanText(b.name,80)||!allowedKind(b.allowedKind))return bad(json);
-   const blocked=filters(b.blockedTerms);if(!blocked)return bad(json);
+   if(!exact(b,wantCreate?['name','allowedKind','blockedTerms']:['id','name','allowedKind','blockedTerms'],['category','deliveryMode','priorityTerms'])||(!wantCreate&&!idOk(b.id))||!cleanText(b.name,80)||!allowedKind(b.allowedKind))return bad(json);
+   const blocked=filters(b.blockedTerms),terms=Object.hasOwn(b,'priorityTerms')?filters(b.priorityTerms):null;
+   if(!blocked||(Object.hasOwn(b,'priorityTerms')&&!terms)||(Object.hasOwn(b,'category')&&!categoryOk(b.category))||(Object.hasOwn(b,'deliveryMode')&&!modeOk(b.deliveryMode)))return bad(json);
    const name=b.name.trim(),now=Date.now();
    if(wantCreate){
     const id=randomHex(16),generation=randomHex(32);
-    const result=await run(db,`INSERT INTO receiver_sources(id,name,generation,active,allowed_kind,blocked_terms,created,changed)
-     SELECT ?,?,?,1,?,?,?,? WHERE (SELECT count(*) FROM receiver_sources)<?`,id,name,generation,b.allowedKind,JSON.stringify(blocked),now,now,RECEIVER_LIMITS.maxSources);
+    const result=await run(db,`INSERT INTO receiver_sources(id,name,generation,active,allowed_kind,blocked_terms,created,changed,category,delivery_mode,priority_terms)
+     SELECT ?,?,?,1,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM receiver_sources)<?`,id,name,generation,b.allowedKind,JSON.stringify(blocked),now,now,b.category??'service',b.deliveryMode??'quiet',JSON.stringify(terms??[]),RECEIVER_LIMITS.maxSources);
     if(!changes(result))return err(json,409,'receiver_source_limit','Не более 10 источников');
     return json({id,secret:hex(await sourceSecret(env.OWNER_KEY,id,generation)),path:'/ingress/v1/'+id},201);
    }
-   const result=await run(db,'UPDATE receiver_sources SET name=?,allowed_kind=?,blocked_terms=?,revision=revision+1,changed=? WHERE id=?',name,b.allowedKind,JSON.stringify(blocked),now,b.id);
+   const result=await run(db,'UPDATE receiver_sources SET name=?,allowed_kind=?,blocked_terms=?,category=COALESCE(?,category),delivery_mode=COALESCE(?,delivery_mode),priority_terms=COALESCE(?,priority_terms),revision=revision+1,changed=? WHERE id=?',name,b.allowedKind,JSON.stringify(blocked),b.category??null,b.deliveryMode??null,terms!==null?JSON.stringify(terms):null,now,b.id);
    return changes(result)?json({ok:true}):missing(json);
   }
   if(op==='rotate'||op==='revoke'||op==='delete'){
@@ -195,9 +224,15 @@ export async function receiverOwner(req,env,url,json){
    const result=await run(db,'DELETE FROM receiver_sources WHERE id=? AND active=0',b.id);
    return changes(result)?json({ok:true}):err(json,409,'receiver_revoke_first','Сначала отзови источник');
   }
+  if(op==='mark-read'){
+   if(!exact(b,['id','eventIds'])||!idOk(b.id)||!Array.isArray(b.eventIds)||!b.eventIds.length||b.eventIds.length>80||!b.eventIds.every(idOk)||new Set(b.eventIds).size!==b.eventIds.length)return bad(json);
+   // Explicitly shown IDs only. Simultaneous incoming events are not marked by an unbounded timestamp.
+   const updated=await run(db,'UPDATE receiver_events SET read_at=? WHERE source_id=? AND visible=1 AND read_at IS NULL AND event_id IN ('+b.eventIds.map(()=>'?').join(',')+')',Date.now(),b.id,...b.eventIds);
+   return json({ok:true,marked:changes(updated)});
+  }
   if(op==='clear'){
    if(!exact(b,['confirm'],['id'])||b.confirm!==true||(Object.hasOwn(b,'id')&&!idOk(b.id)))return bad(json);
-   const result=await run(db,'UPDATE receiver_events SET title=NULL,body=NULL,visible=0 WHERE visible=1'+(b.id?' AND source_id=?':''),...(b.id?[b.id]:[]));
+   const result=await run(db,"UPDATE receiver_events SET title=NULL,body=NULL,visible=0,priority='normal',read_at=NULL WHERE visible=1"+(b.id?' AND source_id=?':''),...(b.id?[b.id]:[]));
    return json({ok:true,cleared:changes(result)});
   }
   return missing(json);

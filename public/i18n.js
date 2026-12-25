@@ -1296,7 +1296,32 @@ const english=Object.freeze({
  "ИИ отвечает…": "AI is replying…",
  "Не удалось загрузить историю": "Could not load history",
  "Не повторяем автоматически.": "No automatic retry.",
- "Профиль ИИ": "AI profile"
+ "Профиль ИИ": "AI profile",
+ "Устройства": "Devices",
+ "Сервисы": "Services",
+ "Подписки": "Subscriptions",
+ "Тихо": "Quiet",
+ "Приоритетные": "Priority",
+ "Дневная сводка": "Daily summary",
+ "Без оповещений": "Muted",
+ "Срочное": "Urgent",
+ "Обычное": "Normal",
+ "Категория источника": "Source category",
+ "Все категории": "All categories",
+ "Важность": "Priority level",
+ "Любая важность": "Any priority",
+ "Прочтение": "Read status",
+ "Режим источника": "Source mode",
+ "Все режимы": "All modes",
+ "Непрочитано": "Unread",
+ "Сводка за 24 часа": "24-hour summary",
+ "События": "Events",
+ "Срочные фразы": "Urgent phrases",
+ "Срочные фразы, по одной на строку": "Urgent phrases, one per line",
+ "Отметить показанные прочитанными": "Mark shown as read",
+ "Локальная сводка по количеству событий за последние 24 часа. Без отправки данных, ИИ или фонового оповещения.": "Local event count summary for the last 24 hours. No data transmission, AI, or background alert.",
+ "Тихо — обычная лента; приоритетные — заметный срочный счётчик; сводка и без оповещений — без счётчика в чатах. Системный Push пока не используется.": "Quiet uses the regular inbox; priority highlights urgent counts; summary and muted hide chat counters. System push is not used yet.",
+ "Только выбранные владельцем до 10 фраз отмечают события срочными. Блокировка важнее срочности.": "Only up to 10 owner-selected phrases mark events as urgent. Blocking takes precedence."
 });
 export const LANGUAGE_KEY='svyaz-interface-language';
 export function readLanguage(storage){try{const value=storage.getItem(LANGUAGE_KEY);return value==='ru'||value==='en'?value:null;}catch{return null;}}

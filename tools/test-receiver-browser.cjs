@@ -27,7 +27,7 @@ async function run(){
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));origin='http://127.0.0.1:'+server.address().port;
  // Actual Worker update checks receive only synthetic metadata; every other outbound request is blocked.
- globalThis.fetch=async(url,opt)=>{const x=String(url);if(x=== 'https://raw.githubusercontent.com/platezhi/personal-messenger/main/public/release.json')return Response.json({version:'1.9.28',notes:[]});throw Error('No outbound network');};
+ globalThis.fetch=async(url,opt)=>{const x=String(url);if(x=== 'https://raw.githubusercontent.com/platezhi/personal-messenger/main/public/release.json')return Response.json({version:'1.9.30',notes:[]});throw Error('No outbound network');};
  const browser=await chromium.launch({executablePath:process.env.SVYAZ_CHROMIUM||undefined,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
@@ -41,6 +41,7 @@ async function run(){
   await button('Источники API').click();await title('Источники API');await button('Добавить источник').click();await title('Новый источник API');
   await p.locator('#modal input[aria-label="Название источника"]').fill('Чаты');
   await p.locator('#modal textarea[aria-label="Блокируемые фразы"]').fill('BLOCKED');
+  await p.locator('#modal select[aria-label="Категория источника"]').selectOption('device');await p.locator('#modal select[aria-label="Режим источника"]').selectOption('priority');await p.locator('#modal textarea[aria-label="Срочные фразы"]').fill('Протечка');
   await button('Создать источник').click();await title('Ключ источника');
   const field=p.locator('#modal input[aria-label="Ключ подписи источника"]');assert.equal(await field.getAttribute('type'),'password');
   const secret=await field.inputValue(),url=await p.locator('#modal input[aria-label="Адрес входящих событий"]').inputValue(),path=new URL(url).pathname;
@@ -56,10 +57,14 @@ async function run(){
   assert.equal(await p.locator('.receiver-event-body').textContent(),literal);
   assert.equal(await p.locator('.receiver-event-body img').count(),0);
   assert.equal(await p.locator('.receiver-event-body').count(),1);
+  assert.equal((await send('6'.repeat(32),'Батарея 15%')).status,202);assert.equal((await send('7'.repeat(32),'Протечка')).status,202);
+  await p.locator('#modal select[aria-label="Важность"]').selectOption('urgent');await p.waitForFunction(()=>document.querySelector('.receiver-event-body')?.textContent==='Протечка');
+  await button('Отметить показанные прочитанными').click();await p.waitForFunction(()=>document.querySelector('.receiver-event-status')?.textContent==='Срочное');
+  await button('Сводка за 24 часа').click();await title('Сводка за 24 часа');await p.waitForFunction(()=>document.querySelector('#modal-body').innerText.includes('События: 3'));
   await closeAll();
   const filter=p.locator('#home-chat-tabs [data-category=receiver]');
   await filter.waitFor();assert.equal(await filter.textContent(),'Источники');assert.equal(await p.locator('#home-chat-tabs [data-category=ai]').count(),0);
-  await filter.click();assert.equal(await p.locator('#contacts .receiver-source-row').count(),1);assert.equal(await p.locator('#contacts').getByText('Personal fixture',{exact:true}).count(),0);
+  await filter.click();await p.locator('#home-chat-filters [data-receiver-category=device]').click();assert.deepEqual(await p.locator('#home-chat-filters button').allTextContents(),['Все','Устройства']);assert.equal(await p.locator('#contacts .receiver-source-row').count(),1);assert.equal(await p.locator('#contacts').getByText('Personal fixture',{exact:true}).count(),0);
   await p.locator('#home-chat-tabs [data-category=personal]').click();await p.locator('#contacts').getByText('Personal fixture',{exact:true}).waitFor();
   // Switch via real profile UI; source name equals a known UI label, but must stay literally Russian.
   await p.locator('#profile-button').click();await title('Мой профиль');
@@ -67,6 +72,7 @@ async function run(){
   await p.waitForFunction(()=>document.documentElement.lang==='en');await p.locator('#app').waitFor({state:'visible'});
   await p.locator('#home-chat-tabs [data-category=receiver]').waitFor();
   assert.equal(await p.locator('#home-chat-tabs [data-category=receiver]').textContent(),'Sources');await p.locator('#home-chat-tabs [data-category=receiver]').click();
+  await p.locator('#home-chat-filters [data-receiver-category=device]').waitFor();assert.equal(await p.locator('#home-chat-filters [data-receiver-category=device]').textContent(),'Devices');
   assert.equal(await p.locator('#contacts .receiver-source-row strong').textContent(),'Чаты');
   assert.equal((await send('5'.repeat(32),'Сообщение')).status,202);
   await p.locator('#contacts .receiver-source-row').click();await title('API receiver');
