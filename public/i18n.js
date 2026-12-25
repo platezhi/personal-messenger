@@ -3,7 +3,7 @@ const english=Object.freeze({
  "Файл не готов к отправке. Выбери другой или убери файл.": "File is not ready to send. Choose another or remove it.",
  "Выбери файл заново или убери его. Автоповтора нет.": "Choose the file again or remove it. No automatic retry.",
  "Выбрать файл для анализа": "Choose attachment to analyze",
- "Анализ: выбранный ИИ получит этот файл и вопрос без истории. Проверь личные сведения и метаданные файла. Ответ сохранится в чате; API может списать средства. Нажми отправить, чтобы подтвердить.": "Analysis: the selected AI receives this file and question without history. Check the file for sensitive information and metadata. The answer stays in the chat; API charges may apply. Tap send to confirm.",
+ "Анализ: выбранный ИИ получит этот файл и вопрос без истории. Проверь личные сведения и метаданные. Провайдер может хранить переданные данные по своим правилам; ответ может содержать фрагменты файла и сохранится в чате. API может списать средства. Нажми отправить, чтобы подтвердить.": "Analysis: the selected AI receives this file and question without history. Check sensitive information and metadata. The provider may retain submitted data under its own policies; the answer may contain parts of the file and stays in the chat. API charges may apply. Tap send to confirm.",
  "Убрать файл": "Remove file",
  "Предпросмотр": "Preview",
  "Недопустимый формат или размер файла": "Unsupported file format or size",

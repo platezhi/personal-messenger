@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
 import worker from '../src/worker.js';
@@ -122,7 +123,8 @@ test('Office artifacts are doubly gated, owner-only, single-call quota, typed JS
 });
 
 const onePng='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
-const analyze=(n,p,i,prompt='Explain this',extra={})=>call(n,'/api/ai-dialogs/analyze',{provider:p,id:id(i),prompt,consent:true,analysisConsent:true,model:configs[p][1],attachment:{mime:'image/png',base64:onePng},...extra});
+const grokPng='iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAIAAAD4YuoOAAAAIElEQVR4nGNsaGhgoCVgoqnpoxaMWjBqwagFoxZQCQAAfJcBoOX3c/8AAAAASUVORK5CYII=';
+const analyze=(n,p,i,prompt='Explain this',extra={})=>call(n,'/api/ai-dialogs/analyze',{provider:p,id:id(i),prompt,consent:true,analysisConsent:true,model:configs[p][1],attachment:{mime:'image/png',base64:p==='grok'?grokPng:onePng},...extra});
 test('private analysis default off, owner and explicit single attachment consent, strict bounds before quota',async t=>{
  const n=makeNode(t),requests=fakeProvider(t);await configure(n,'gpt');assert.equal((await analyze(n,'gpt',110)).status,404);
  assert.equal((await ok(await history(n,'gpt'))).attachmentAnalysis,undefined);n.env.SVYAZ_AI_ATTACHMENT_ANALYSIS='1';
@@ -146,17 +148,17 @@ test('one inline image call per provider, no history/context/upload, idempotency
   await configure(n,p);
   n.local.prepare("INSERT INTO ai_dialog_turns(provider,id,prompt,prompt_digest,answer,model,created,status) VALUES(?,?,'private history','digest','private-other-secret','fixture',1,'answered')").run(p,id(98));
   const d=await ok(await analyze(n,p,120));assert.equal(d.turn.status,'answered');const req=requests.at(-1),before=requests.length;
-  assert.ok(JSON.stringify(req.body).includes(onePng));assert.ok(!JSON.stringify(req.body).includes('private-other-secret'));assert.ok(!JSON.stringify(req.body).includes('private history'));
+  const photo=p==='grok'?grokPng:onePng;assert.ok(JSON.stringify(req.body).includes(photo));assert.ok(!JSON.stringify(req.body).includes('private-other-secret'));assert.ok(!JSON.stringify(req.body).includes('private history'));
   assert.equal(req.body.model,configs[p][1]);assert.ok(!Object.hasOwn(req.body,'tools'));
   const content=p==='gpt'?req.body.input[0].content:p==='grok'?req.body.input[1].content:p==='claude'?req.body.messages[0].content:p==='gemini'?req.body.input:req.body.messages[1].content;
   assert.equal(content.length,2);
   if(p==='claude')assert.deepEqual(content[1],{type:'image',source:{type:'base64',media_type:'image/png',data:onePng}});
-  else if(p==='gemini')assert.deepEqual(content[1],{type:'image',mime_type:'image/png',data:onePng});
-  else if(p==='deepseek')assert.equal(content[1].image_url.url,'data:image/png;base64,'+onePng);
-  else assert.equal(content[1].image_url,'data:image/png;base64,'+onePng);
+  else if(p==='gemini')assert.deepEqual(content[1],{type:'image',mime_type:'image/png',data:photo});
+  else if(p==='deepseek')assert.equal(content[1].image_url.url,'data:image/png;base64,'+photo);
+  else assert.equal(content[1].image_url,'data:image/png;base64,'+photo);
   await ok(await analyze(n,p,120));assert.equal(requests.length,before);
   assert.equal((await analyze(n,p,120,'changed')).status,409);assert.equal(requests.length,before);
-  const stored=JSON.stringify(n.local.prepare('SELECT * FROM ai_dialog_turns WHERE provider=?').all(p));assert.ok(!stored.includes(onePng));assert.ok(!stored.includes(configs[p][0]));
+  const stored=JSON.stringify(n.local.prepare('SELECT * FROM ai_dialog_turns WHERE provider=?').all(p));assert.ok(!stored.includes(photo));assert.ok(!stored.includes(configs[p][0]));
  }
  assert.equal(requests.length,5);
  await ok(await call(n,'/api/agent-config',{provider:'deepseek',model:'deepseek-v4-pro',instructions:'',limit:10}));
@@ -190,4 +192,46 @@ test('private analysis rejects header-only PNG/JPEG and dimension abuse before q
  for(const [mime,bytes] of [['image/png',emptyPng],['image/jpeg',noScan],['image/jpeg',tooWide]])assert.equal((await analyze(n,'gpt',140,'x',{attachment:{mime,base64:bytes.toString('base64')}})).status,400);
  assert.equal(requests.length,0);assert.equal((await ok(await history(n,'gpt'))).config.used,0);
  assert.equal((await ok(await analyze(n,'gpt',141,'x',{attachment:{mime:'image/jpeg',base64:'/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDyaiiivoDwT//Z'}}))).turn.status,'answered');assert.equal(requests.length,1);
+});
+
+
+test('Grok documented minimum image dimensions reject a tiny PNG before reservation or provider call',async t=>{
+ const n=makeNode(t),requests=fakeProvider(t);n.env.SVYAZ_AI_ATTACHMENT_ANALYSIS='1';await configure(n,'grok');
+ const response=await analyze(n,'grok',140,'Tiny image',{attachment:{mime:'image/png',base64:onePng}});
+ assert.equal(response.status,400);assert.equal(requests.length,0);
+ assert.equal((await ok(await history(n,'grok'))).config.used,0);
+});
+
+test('attachment receipt is keyed per owner, not an offline guessable file fingerprint',async t=>{
+ const first=makeNode(t),second=makeNode(t),requests=fakeProvider(t);
+ second.key='b'.repeat(32);second.env.OWNER_KEY=second.key;
+ const prompt='Known question',plaintext='low entropy file',base64=Buffer.from(plaintext).toString('base64');
+ const attachment={mime:'text/plain',base64};
+ for(const n of [first,second]){
+  n.env.SVYAZ_AI_ATTACHMENT_ANALYSIS='1';await configure(n,'gpt');
+  assert.equal((await ok(await analyze(n,'gpt',141,prompt,{attachment}))).turn.status,'answered');
+ }
+ const read=n=>n.local.prepare('SELECT prompt_digest FROM ai_dialog_turns WHERE provider=? AND id=?').get('gpt',id(141)).prompt_digest;
+ const hash=value=>createHash('sha256').update(value).digest('hex');
+ const guessed='analysis:'+hash(JSON.stringify([configs.gpt[1],prompt,attachment.mime,hash(Buffer.from(base64,'base64'))]));
+ assert.notEqual(read(first),guessed);assert.notEqual(read(first),read(second));assert.equal(requests.length,2);
+ await ok(await analyze(first,'gpt',141,prompt,{attachment}));assert.equal(requests.length,2);
+ assert.equal((await analyze(first,'gpt',141,prompt,{attachment:{...attachment,base64:Buffer.from('changed file').toString('base64')}})).status,409);
+ assert.equal(requests.length,2);
+});
+
+
+test('legacy unkeyed attachment receipt upgrades on matching retry, never repeats provider or quota',async t=>{
+ const n=makeNode(t),requests=fakeProvider(t);n.env.SVYAZ_AI_ATTACHMENT_ANALYSIS='1';await configure(n,'gpt');
+ const prompt='Known old question',file='legacy fixture',attachment={mime:'text/plain',base64:Buffer.from(file).toString('base64')};
+ const hash=value=>createHash('sha256').update(value).digest('hex');
+ const legacy='analysis:'+hash(JSON.stringify([configs.gpt[1],prompt,attachment.mime,hash(Buffer.from(attachment.base64,'base64'))]));
+ n.local.prepare("INSERT INTO ai_dialog_turns(provider,id,prompt,prompt_digest,answer,model,created,status) VALUES('gpt',?,?,?,?,?,?,'answered')").run(id(150),prompt,legacy,'old answer',configs.gpt[1],Date.now());
+ const request=()=>analyze(n,'gpt',150,prompt,{attachment});
+ for(const reply of await Promise.all([request(),request()]))assert.equal((await ok(reply)).turn.answer,'old answer');
+ const digest=n.local.prepare('SELECT prompt_digest FROM ai_dialog_turns WHERE provider=? AND id=?').get('gpt',id(150)).prompt_digest;
+ assert.notEqual(digest,legacy);assert.match(digest,/^analysis:hmac1:[a-f0-9]{64}$/);
+ assert.equal((await ok(await request())).turn.answer,'old answer');
+ assert.equal((await analyze(n,'gpt',150,'changed',{attachment})).status,409);
+ assert.equal(requests.length,0);assert.equal((await ok(await history(n,'gpt'))).config.used,0);
 });

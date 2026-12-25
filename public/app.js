@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.39-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.41-i18n1';
 let uiLanguage=initialLanguage(localStorage);
 const uiText=source=>translateUi(uiLanguage,source);
 const uiLocale=()=>localeCode(uiLanguage);
@@ -1246,7 +1246,7 @@ async function showAiDialog(p,before=null){
   attachmentPreview.replaceChildren();attachmentPreview.hidden=!attachment&&!attachmentIssue;
   if(attachmentIssue){const note=node('small',attachmentIssue,'ai-chat-live');note.setAttribute('role','status');attachmentPreview.append(note,btn(uiText('Убрать файл'),()=>{clearAttachment();updateComposer();},'ai-chat-icon'));return;}
   if(!attachment)return;
-  const warning=node('small',uiText('Анализ: выбранный ИИ получит этот файл и вопрос без истории. Проверь личные сведения и метаданные файла. Ответ сохранится в чате; API может списать средства. Нажми отправить, чтобы подтвердить.'));
+  const warning=node('small',uiText('Анализ: выбранный ИИ получит этот файл и вопрос без истории. Проверь личные сведения и метаданные. Провайдер может хранить переданные данные по своим правилам; ответ может содержать фрагменты файла и сохранится в чате. API может списать средства. Нажми отправить, чтобы подтвердить.'));
   const selected=node('small',attachment.name+' · '+attachment.size+' B · '+info.name+' / '+attachment.model);
   const remove=btn(uiText('Убрать файл'),()=>{clearAttachment();updateComposer();},'ai-chat-icon');
   attachmentPreview.append(selected,warning,remove);
@@ -1497,7 +1497,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.39';
+const CLIENT_VERSION='1.9.41';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}

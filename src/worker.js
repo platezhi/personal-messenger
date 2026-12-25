@@ -197,21 +197,21 @@ async function selectGptPhoto(db,contact,wanted){
  return m&&m.digest===wanted.digest&&m.mime===wanted.mime&&m.size===wanted.size?m:null;
 }
 function visionDimensions(w,h){return Number.isSafeInteger(w)&&Number.isSafeInteger(h)&&w>=1&&h>=1&&w<=8192&&h<=8192&&w*h<=24000000;}
-function jpegVisionDimensions(data){
+function jpegVisionDimensions(data,dimensions=visionDimensions){
  const view=new DataView(data.buffer,data.byteOffset,data.byteLength);let i=2;
  while(i<data.length-2){
   if(data[i++]!==255)return false;while(i<data.length&&data[i]===255)i++;
   const marker=data[i++];if(marker===0||marker===218||marker===217||i+2>data.length)return false;
   const length=view.getUint16(i);if(length<2||i+length>data.length)return false;
-  if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker))return length>=8&&visionDimensions(view.getUint16(i+5),view.getUint16(i+3));
+  if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker))return length>=8&&dimensions(view.getUint16(i+5),view.getUint16(i+3));
   i+=length;
  }
  return false;
 }
-function validVisionBytes(m,data){
+function validVisionBytes(m,data,dimensions=visionDimensions){
  const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
- if(m.mime==='image/png')return data.length>=45&&visionDimensions(view.getUint32(16),view.getUint32(20))&&[137,80,78,71,13,10,26,10].every((v,i)=>data[i]===v)&&[0,0,0,13,73,72,68,82].every((v,i)=>data[i+8]===v)&&[0,0,0,0,73,69,78,68,174,66,96,130].every((v,i)=>data[data.length-12+i]===v);
- return m.mime==='image/jpeg'&&data.length>=6&&data[0]===255&&data[1]===216&&data[2]===255&&data[data.length-2]===255&&data[data.length-1]===217&&jpegVisionDimensions(data);
+ if(m.mime==='image/png')return data.length>=45&&dimensions(view.getUint32(16),view.getUint32(20))&&[137,80,78,71,13,10,26,10].every((v,i)=>data[i]===v)&&[0,0,0,13,73,72,68,82].every((v,i)=>data[i+8]===v)&&[0,0,0,0,73,69,78,68,174,66,96,130].every((v,i)=>data[data.length-12+i]===v);
+ return m.mime==='image/jpeg'&&data.length>=6&&data[0]===255&&data[1]===216&&data[2]===255&&data[data.length-2]===255&&data[data.length-1]===217&&jpegVisionDimensions(data,dimensions);
 }
 function visionBase64(data){
  if(typeof data.toBase64==='function')return data.toBase64();
@@ -513,7 +513,7 @@ function aiAnalysisJpegStructure(data){
  }
  return false;
 }
-function aiAnalysisAttachment(b){
+function aiAnalysisAttachment(b,provider){
  if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).sort().join(',')!=='base64,mime')return null;
  const max=b.mime==='text/plain'?AI_ANALYSIS_TEXT_MAX:['image/jpeg','image/png'].includes(b.mime)?AI_ANALYSIS_IMAGE_MAX:0;
  if(!max||typeof b.base64!=='string'||!b.base64.length||b.base64.length>4*Math.ceil(max/3)||b.base64.length%4!==0||/[^A-Za-z0-9+/=]/.test(b.base64))return null;
@@ -525,9 +525,15 @@ function aiAnalysisAttachment(b){
    const decoded=new TextDecoder('utf-8',{fatal:true}).decode(data);
    if(!decoded.trim()||/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(decoded)||decoded.includes(e2eePrefix))return null;
    value.text=decoded;
-  }else if(!validVisionBytes(value,data)||!(b.mime==='image/png'?aiAnalysisPngStructure(data):aiAnalysisJpegStructure(data)))return null;
+  }else if(!validVisionBytes(value,data,(w,h)=>visionDimensions(w,h)&&(provider!=='grok'||(w>=8&&h>=8&&w*h>=512)))||!(b.mime==='image/png'?aiAnalysisPngStructure(data):aiAnalysisJpegStructure(data)))return null;
   return value;
  }catch{return null;}
+}
+// Retain the legacy digest only in memory, to recognise pre-HMAC retries. A
+// database-only reader cannot match new receipts to a guessed selected file.
+async function aiAnalysisReceipt(owner,p,id,legacyDigest){
+ const key=await crypto.subtle.importKey('raw',encoder.encode(owner),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ return 'analysis:hmac1:'+mediaHex(await crypto.subtle.sign('HMAC',key,encoder.encode(JSON.stringify(['svyaz-ai-analysis-receipt-v1',p,id,legacyDigest]))));
 }
 function aiAnalysisInput(p,attachment,question,owner,secret){
  if(attachment.mime==='text/plain')return JSON.stringify({question,selected_document:redactAgentText(attachment.text,owner,secret)});
@@ -576,12 +582,22 @@ async function aiDialogProviderAnswer(p,owner,secret,config,input,signal,artifac
 }
 async function aiDialogSend(db,owner,b,signal,officeEnabled=false,analysis=false){
  const p=b.provider,artifactType=b.artifactType;
- const attachment=analysis?aiAnalysisAttachment(b.attachment):null;
+ const attachment=analysis?aiAnalysisAttachment(b.attachment,p):null;
  if(analysis&&(!attachment||typeof b.model!=='string'||artifactType!==undefined||b.analysisConsent!==true))return err('Подтверди один выбранный файл JPEG/PNG или UTF-8 TXT');
  if(artifactType!==undefined&&(!officeEnabled||!aiOfficeFormats.includes(artifactType)))return err('Формат файла недоступен',400);
  if(!aiDialogProvider(p)||!validId(b.id)||typeof b.prompt!=='string'||!b.prompt.trim()||b.prompt.includes('\uFFFC')||b.prompt.length>3000||b.consent!==true||Object.keys(b).some(k=>!(analysis?['provider','id','prompt','consent','attachment','analysisConsent','model']:['provider','id','prompt','consent','artifactType']).includes(k)))return err('Подтверди отправку вопроса выбранному ИИ');
- const raw=b.prompt.trim(),digest=analysis?'analysis:'+await mediaHash(encoder.encode(JSON.stringify([b.model,raw,attachment.mime,await mediaHash(attachment.data)]))):(artifactType?'office:'+artifactType+':':'')+await mediaHash(encoder.encode(raw));
- const duplicate=async()=>{const prior=await first(db,'SELECT prompt_digest FROM ai_dialog_turns WHERE provider=? AND id=?',p,b.id);return prior?(prior.prompt_digest===digest?json({turn:await aiDialogTurn(db,p,b.id)}):err('Этот запрос уже существует',409)):null;};
+ const raw=b.prompt.trim(),legacyDigest=analysis?'analysis:'+await mediaHash(encoder.encode(JSON.stringify([b.model,raw,attachment.mime,await mediaHash(attachment.data)]))):null,digest=analysis?await aiAnalysisReceipt(owner,p,b.id,legacyDigest):(artifactType?'office:'+artifactType+':':'')+await mediaHash(encoder.encode(raw));
+ const duplicate=async()=>{
+  const prior=await first(db,'SELECT prompt_digest FROM ai_dialog_turns WHERE provider=? AND id=?',p,b.id);if(!prior)return null;
+  if(prior.prompt_digest===digest)return json({turn:await aiDialogTurn(db,p,b.id)});
+  // A matching pre-upgrade receipt is rekeyed in place. The existing turn
+  // is always replayed; concurrent retries never reserve or contact a provider.
+  if(analysis&&prior.prompt_digest===legacyDigest){
+   await run(db,'UPDATE ai_dialog_turns SET prompt_digest=? WHERE provider=? AND id=? AND prompt_digest=?',digest,p,b.id,legacyDigest);
+   return json({turn:await aiDialogTurn(db,p,b.id)});
+  }
+  return err('Этот запрос уже существует',409);
+ };
  const previous=await duplicate();if(previous)return previous;
  const config=await aiDialogConfig(db,p);
  if(!config.key_cipher)return err('Добавь API-ключ '+aiDialogNames[p]+' в настройках',409);
