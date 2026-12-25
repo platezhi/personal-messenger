@@ -35,6 +35,6 @@ test('flat neutral controls contrast in both themes; dark and high contrast fall
  assert.match(css,/html\[data-round-input="pointer"\][\s\S]*?outline:none!important/);
  assert.match(css,/button:focus-visible,input:focus-visible,/);
  assert.match(html,/id="attach-media"[^>]*aria-label=/);assert.match(html,/class="send" aria-label=/);
- assert.match(app,/plus.setAttribute\('aria-label',uiText\('Создать файл'\)\)/);assert.match(app,/attach.setAttribute\('aria-label',uiText\('Выбрать файл для анализа'\)\)/);
+ assert.match(app,/plus.setAttribute\('aria-label',uiText\('Выбрать файл для анализа'\)\)/);assert.doesNotMatch(app,/attach.setAttribute\('aria-label',uiText\('Выбрать файл для анализа'\)\)/);
  assert.match(app,/send.setAttribute\('aria-label',uiText\('Отправить'\)\)/);
 });

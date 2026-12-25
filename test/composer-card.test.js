@@ -2,13 +2,13 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const get=n=>readFileSync(new URL('../public/'+n,import.meta.url),'utf8');
-const css=get('style.css'),app=get('app.js'),html=get('index.html'),block=css.slice(css.indexOf('/* Unified composer card.'));
+const css=get('style.css'),app=get('app.js'),html=get('index.html'),block=css.slice(css.indexOf('/* Unified composer card.'),css.indexOf('/* The compact header already presents 36px circles'));
 test('one composer form, text-first actual DOM, all native controls remain direct children and existing handlers unchanged',()=>{
  const form=html.slice(html.indexOf('<form id="composer"'),html.indexOf('</form>',html.indexOf('<form id="composer"')));
  const order=['id="message"','id="attach-media"','id="record-status"','id="voice-record"','id="record-mode"','class="send"'];
  for(let i=1;i<order.length;i++)assert.ok(form.indexOf(order[i-1])<form.indexOf(order[i]));
  assert.match(form,/<textarea id="message"[^>]*><\/textarea><button id="attach-media"/);
- assert.match(app,/compose.append\(field,plus,attach,send\);footer.append\(formatMenu,attachmentPreview,attachmentInput,compose,setup\)/);
+ assert.match(app,/compose.append\(field,plus,send\);footer.append\(attachmentPreview,attachmentInput,compose,setup\)/);
  assert.match(app,/compose.append\(message,humanChoice,send\);body.append\(compose\)/);
  assert.match(css,/#composer\.recording #message,#composer\.recording #attach-media,#composer\.recording #voice-record,#composer\.recording #record-mode,#composer\.recording \.send\{display:none\}/);
  assert.match(css,/#composer\.recording #record-status\{display:grid/);
@@ -24,8 +24,8 @@ test('card grid holds full-width growing text above existing 44px actions, inclu
  assert.match(block,/#record-mode\{grid-area:2\/4\}/);
  assert.match(block,/\.send\{grid-area:2\/5\}/);
  assert.match(block,/\.ai-chat-plus\{grid-area:2\/1\}/);
- assert.match(block,/\.ai-chat-attach\{grid-area:2\/2\}/);
- assert.match(block,/\.ai-chat-send\{grid-area:2\/4\}/);
+ assert.doesNotMatch(block,/\.ai-chat-attach\{grid-area/);
+ assert.match(block,/\.ai-chat-send\{grid-area:2\/3\}/);
  assert.match(block,/\.group-ai-human-choice\{grid-area:2\/1;justify-self:start;align-self:center;min-width:44px;min-height:44px/);
  assert.match(block,/\.group-chat-send\{grid-area:2\/2\}/);
  for(const width of [320,350,375,430,680])assert.ok(width-28-14-176-24>=0);

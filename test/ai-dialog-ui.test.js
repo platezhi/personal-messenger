@@ -53,7 +53,7 @@ function fixture(enabled=true,language="ru",officeEnabled=false,configured=true,
   ctx.node=rich;ctx.btn=(text,fn,cl)=>Object.assign(rich('button',text,cl),{onclick:fn});ctx.crypto=webcrypto;ctx.TextEncoder=TextEncoder;ctx.addressB64=x=>Buffer.from(x).toString('base64');ctx.addressUnb64=x=>Uint8Array.from(Buffer.from(x,'base64'));ctx.localStorage={getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)};ctx.document={querySelectorAll:()=>nodes.filter(n=>n.dataset.localAiLogo)};
   vm.runInContext(logoSource+'\nglobalThis.logoTest={reset:resetLocalAiLogos,seal:localAiLogoSeal,read:readLocalAiLogos,write:v=>localStorage.setItem(localAiLogoSlot,v)};',ctx);
  }
- vm.runInContext(source.replace("const loadAiOfficeModule=()=>import('./office-artifacts.js');","const loadAiOfficeModule=()=>loadOffice();")+'\n'+modalBackSource+'\nglobalThis.testUI={back:modalBack,refresh:aiDialogRefresh,render:renderContacts,reset:aiDialogReset,resetChannels,filterBar:aiDialogFilterBar,select:showAiDialog,profile:openAiContactProfile,section:s=>{homeSection=s;aiDialogFilterBar();renderContacts();}};',ctx);
+ vm.runInContext(source.replace("const loadAiOfficeModule=()=>import('./office-artifacts.js');","const loadAiOfficeModule=()=>loadOffice();")+'\n'+modalBackSource+'\nglobalThis.testUI={back:modalBack,refresh:aiDialogRefresh,render:renderContacts,reset:aiDialogReset,resetChannels,filterBar:aiDialogFilterBar,select:showAiDialog,profile:openAiContactProfile,officePreview:(p,type,raw)=>showAiOfficePreview(p,type,raw,()=>true,agentInfo[p].name),section:s=>{homeSection=s;aiDialogFilterBar();renderContacts();}};',ctx);
  return {es,ctx,ui:ctx.testUI,requests,downloads,toasts,disable:status=>{gateStatus=status;},setModel:model=>{config.model=model;},startedSend,releaseSend:()=>releaseSend?.(),releaseCatalog:()=>releaseCatalog?.(),allow:()=>{allow=true;},click:async(e,label)=>{const x=find(e,y=>y.tag==='button'&&(y.textContent===label||y.attrs['aria-label']===label));assert.ok(x,label);return x.onclick();}};
 }
 test('source filter, search and unread contact preserved; AI chooser explicit send, no additional popup, placeholder guard and isolated payload',async()=>{
@@ -81,35 +81,23 @@ test('owner AI source labels, disclosure and input localize but written messages
  const f=fixture(true,'en');await f.ui.refresh();assert.deepEqual(f.es['home-chat-tabs'].children.map(x=>x.textContent),['Chats','AI','Channels']);await f.ui.select('gpt');assert.equal(f.es['modal-title'].textContent,'GPT');assert.ok(find(f.es['modal-body'],e=>e.textContent.includes('This chat is yours only')));const field=find(f.es['modal-body'],e=>e.tag==='textarea');field.value='Чаты';field.oninput();await f.click(f.es['modal-body'],'Send');assert.equal(f.requests.find(r=>r.body).body.prompt,'Чаты');assert.ok(find(f.es['modal-body'],e=>e.textContent==='тест-ответ'));
 });
 
-test('private Office controls localize RU/EN; spreadsheet, document and ordinary model answer never translate; download stays owner-only',async()=>{
- const off=fixture(true,'en');await off.ui.refresh();await off.ui.select('gpt');assert.equal(find(off.es['modal-body'],e=>e.textContent==='Create Word'),undefined);
+test('Office creation panel is absent even when enabled; saved Office status and guarded local preview remain supported',async()=>{
  const status='Word подготовлен. Файл доступен только в открытом предпросмотре; история хранит лишь эту отметку.';
  for(const language of ['ru','en']){
-  const f=fixture(true,language,true);await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'];
+  const f=fixture(true,language,true,true,{initialTurns:[{id:'old',prompt:'old',answer:status,status:'answered',artifact_type:'docx',created:1}]});await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'];
   const label=(ru,en)=>language==='ru'?ru:en;
-  assert.ok(find(body,e=>e.textContent.includes(label('API может списать средства','API charges may apply'))));
-  assert.ok(find(body,e=>e.textContent.includes(label('История не передаётся','No history is sent'))));
-  for(const [format,type,expected,content] of [['Word','docx','<script>не HTML</script>','Создать Word'],['Excel','xlsx','=SUM(1)','Создать Excel']]){
-   const field=find(body,e=>e.tag==='textarea');field.value='Чаты';field.oninput();
-   await f.click(body,label('Создать файл','Create file'));await f.click(body,label('Создать ','Create ')+format);
-   const writes=f.requests.filter(r=>r.body);
-   assert.equal(writes.at(-1).body.artifactType,type);assert.equal(writes.at(-1).body.prompt,'Чаты');assert.equal(writes.at(-1).body.consent,true);
-   assert.ok(find(body,e=>e.textContent===expected));assert.ok(find(body,e=>e.textContent===content));
-   assert.ok(find(body,e=>e.textContent===(''+label('Предпросмотр · ','Preview · ')+(type==='docx'?label('Документ.docx','Document.docx'):label('Таблица.xlsx','Spreadsheet.xlsx')))));
-   assert.equal(f.downloads.length,type==='docx'?0:1);
-   await f.click(body,label('Сохранить ','Save ')+format);
-   assert.ok(f.downloads.at(-1).name.endsWith('.'+type));const file=new Uint8Array(await f.downloads.at(-1).file.arrayBuffer());assert.deepEqual([...file.slice(0,4)],[80,75,3,4]);
-   assert.equal(f.requests.filter(r=>r.body).length,writes.length);
-   const stale=find(body,e=>e.textContent===label('Сохранить ','Save ')+format).onclick;
-   await f.click(body,label('Закрыть предпросмотр','Close preview'));await stale();assert.equal(f.downloads.length,type==='docx'?1:2);
-  }
+  for(const text of ['Создать Word','Создать Excel','Create Word','Create Excel','Создать файл','Create file'])assert.equal(find(body,e=>e.tag==='button'&&(e.textContent===text||e.attrs['aria-label']===text)),undefined);
+  assert.equal(find(body,e=>e.className==='ai-chat-format-menu'),undefined);
   assert.ok(find(body,e=>e.textContent===label(status,'Word file prepared. The file is only available in the open preview; history keeps only this status.')));
-  // Even a provider answer exactly equal to the known status string is data, not UI.
-  const field=find(body,e=>e.tag==='textarea');field.value='ordinary-marker';field.oninput();
-  await f.click(body,label('Отправить','Send'));assert.ok(find(body,e=>e.textContent===status));
-  const field2=find(body,e=>e.tag==='textarea');field2.value='invalid';field2.oninput();
-  await f.click(body,label('Создать файл','Create file'));await f.click(body,label('Создать Word','Create Word'));assert.ok(f.toasts.includes(label('Не удалось создать файл. Автоповтора нет.','Could not create the file. No automatic retry.')));
-  assert.equal(f.requests.filter(r=>r.body).length,4);assert.equal(f.downloads.length,2);
+  for(const [format,type,raw,expected] of [['Word','docx',{v:1,type:'docx',title:'Чаты',paragraphs:['<script>не HTML</script>']},'<script>не HTML</script>'],['Excel','xlsx',{v:1,type:'xlsx',sheet:'Контакты',rows:[['=SUM(1)']]},'=SUM(1)']]){
+   await f.ui.officePreview('gpt',type,JSON.stringify(raw));assert.ok(find(body,e=>e.textContent===expected));
+   const save=find(body,e=>e.textContent===label('Сохранить ','Save ')+format),stale=save.onclick;
+   await stale();assert.ok(f.downloads.at(-1).name.endsWith('.'+type));const bytes=new Uint8Array(await f.downloads.at(-1).file.arrayBuffer());assert.deepEqual([...bytes.slice(0,4)],[80,75,3,4]);
+   const count=f.downloads.length;await f.click(body,label('Закрыть предпросмотр','Close preview'));await stale();assert.equal(f.downloads.length,count);
+  }
+  assert.equal(f.requests.filter(r=>r.body).length,0);assert.equal(f.downloads.length,2);
+  const field=find(body,e=>e.tag==='textarea');field.value='ordinary-marker';field.oninput();await f.click(body,label('Отправить','Send'));assert.ok(find(body,e=>e.textContent===status));assert.equal(f.requests.filter(r=>r.body).length,1);assert.equal(f.requests.find(r=>r.body).body.artifactType,undefined);
+  await assert.rejects(f.ui.officePreview('gpt','docx','!'));assert.equal(f.downloads.length,2);
  }
 });
 
@@ -290,9 +278,9 @@ test('private AI composer clones the existing ordinary-chat SVGs and keeps acces
  const f=fixture(true,'en',false,true,{attachmentAnalysis:true});
  const selectors=[];f.ctx.document={querySelector(selector){selectors.push(selector);return {cloneNode(deep){assert.equal(deep,true);return element('svg','',selector);}};}};
  await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'];
- const send=find(body,e=>e.attrs['aria-label']==='Send'),attach=find(body,e=>e.attrs['aria-label']==='Choose attachment to analyze'),plus=find(body,e=>e.attrs['aria-label']==='Create file');
- assert.ok(send&&attach&&plus);assert.equal(send.textContent,'');assert.equal(attach.textContent,'');assert.equal(plus.textContent,'');assert.equal(plus.children[0].className,'#new-compose svg');
- assert.equal(send.children[0].className,'#composer .send svg');assert.equal(attach.children[0].className,'#attach-media svg');assert.deepEqual(selectors,['#new-compose svg','#composer .send svg','#attach-media svg']);
+ const send=find(body,e=>e.attrs['aria-label']==='Send'),plus=find(body,e=>e.attrs['aria-label']==='Choose attachment to analyze');
+ assert.ok(send&&plus);assert.equal(send.textContent,'');assert.equal(plus.textContent,'');assert.equal(plus.children[0].className,'#new-compose svg');
+ assert.equal(send.children[0].className,'#composer .send svg');assert.equal(find(body,e=>e.className==='ai-chat-icon ai-chat-attach'),undefined);assert.deepEqual(selectors,['#new-compose svg','#composer .send svg']);
 });
 
 
@@ -350,4 +338,12 @@ test('AI header info starts collapsed, explicit tap reveals quota and privacy; f
  const count=f.requests.length;await info.onclick();assert.equal(notice.hidden,false);assert.equal(info.attrs['aria-expanded'],'true');assert.match(find(notice,e=>e.className==='ai-chat-quota').textContent,/10 \/ 10/);
  assert.equal(f.requests.length,count);await info.onclick();assert.equal(notice.hidden,true);assert.equal(find(body,e=>e.className==='ai-chat-live').textContent,'Daily AI request limit reached');
  assert.equal(f.requests.filter(x=>x.body).length,0);f.ui.reset();await info.onclick();assert.equal(notice.hidden,true);
+});
+
+test('single attachment plus opens the native picker, rejects video locally without reading or sending across AI providers',async()=>{
+ for(const provider of ['gpt','grok'])for(const language of ['ru','en']){
+  const f=fixture(true,language,true,true,{attachmentAnalysis:true});await f.ui.refresh();await f.ui.select(provider);const body=f.es['modal-body'],plus=find(body,e=>e.className==='ai-chat-icon ai-chat-plus'),picker=find(body,e=>e.type==='file'),field=find(body,e=>e.className==='ai-chat-field');let clicks=0,reads=0;picker.click=()=>clicks++;assert.equal(plus.hidden,false);await plus.onclick();assert.equal(clicks,1);assert.match(picker.accept,/image\/png/);assert.doesNotMatch(picker.accept,/video/);
+  assert.equal(find(body,e=>e.className==='ai-chat-format-menu'||e.className==='ai-chat-icon ai-chat-attach'),undefined);field.value='video';field.oninput();picker.files=[{name:'example.mp4',type:'video/mp4',size:12,arrayBuffer:async()=>{reads++;return new ArrayBuffer(12);}}];await picker.onchange();
+  assert.equal(reads,0);assert.ok(find(body,e=>e.textContent.includes(language==='ru'?'Видео пока не поддерживается':'This AI does not support video')));const send=find(body,e=>e.className==='ai-chat-send');assert.equal(send.disabled,true);await send.onclick();assert.equal(f.requests.filter(x=>x.body).length,0);
+ }
 });

@@ -155,7 +155,7 @@ test('1.9.9 actual header actions retain direct permission gesture, archived gua
  await controls['chat-call-audio'].onclick();assert.equal(h.captures.length,1);assert.match(h.toasts.at(-1),/Звонок уже идёт/);
  await h.api.endCall(h.api.current(),false);
  const archived={id:'9'.repeat(32),peer:contact.peer,archived:true};h.api.addContact(archived);h.api.setActive(archived.id);h.api.updateChatCallActions(archived);
- assert.equal(controls['chat-call-actions'].hidden,true);await controls['chat-call-audio'].onclick();assert.equal(h.captures.length,1);
+ assert.equal(controls['chat-call-actions'].hidden,false);assert.equal(controls['chat-call-audio'].hidden,true);assert.equal(controls['chat-call-video'].hidden,true);await controls['chat-call-audio'].onclick();assert.equal(h.captures.length,1);
  h.api.setActive(contact.id);h.api.updateChatCallActions(contact);const next=controls['chat-call-audio'].onclick();assert.equal(h.captures.length,2);assert.equal(h.captures[1].video,false);await next;
 });
 

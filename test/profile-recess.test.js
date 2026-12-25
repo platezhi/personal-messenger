@@ -40,9 +40,9 @@ test('shared phone/chat/video use unique local exact nav SourceAlpha masks and c
   assert.equal(find(filter,x=>x.tag==='feMerge').children.map(x=>x.attrs.in).join(','),'SourceGraphic,innerShade,innerLight');
   assert.ok(group.children.every(x=>['path','rect','circle'].includes(x.tag)));assert.equal(icon.attrs['stroke-width'],'1.5');assert.ok(group.children.every(x=>x.attrs['stroke-width']==='1.5'));assert.equal(find(filter,x=>x.attrs.result==='ShadeOffset').attrs.dx,'0.5');assert.equal(find(filter,x=>x.attrs.result==='ShadeOffset').attrs.dy,'0.6');assert.equal(find(filter,x=>x.attrs.result==='ShadeColor').attrs['flood-opacity'],'0.76');assert.equal(find(filter,x=>x.attrs.result==='LightOffset').attrs.dy,'-0.45');
  }
- const second=f.ctx.icon('phone');ids.push(find(second,x=>x.tag==='filter').attrs.id);assert.equal(new Set(ids).size,5);
+ const second=f.ctx.icon('phone');ids.push(find(second,x=>x.tag==='filter').attrs.id);assert.equal(new Set(ids).size,4);
  const phone=find(svg[1],x=>x.tag==='path');assert.match(phone.attrs.d,/^M22 16.9/);assert.equal(phone.attrs.fill,'none');assert.equal(phone.attrs.transform,'translate(0.2 -1.1)');assert.equal(phone.attrs['stroke-width'],'1.5');assert.ok(find(svg[0],x=>x.attrs.d==='M8 10h8M8 14h5'));
- assert.equal(find(svg[2],x=>x.tag==='rect').attrs.width,'13');assert.equal(find(svg[3],x=>x.tag==='circle').attrs.r,'6.5');assert.equal(find(svg[3],x=>x.tag==='path').attrs.d,'m16 16 5 5');
+ assert.equal(find(svg[2],x=>x.tag==='rect').attrs.width,'13');
 });
 test('continuous pill has no individual cards, 44+ hit targets, keyboard, narrow and dark/forced colors',()=>{
  const block=css.slice(css.indexOf('/* One porcelain action capsule'),css.indexOf('#modal.detail-sheet .contact-profile-info'));
@@ -66,27 +66,26 @@ test('continuous pill has no individual cards, 44+ hit targets, keyboard, narrow
 
 test('connected relationship is a named dot, not online status; archive remains explicit',()=>{const dot=find(fixture().hero,x=>x.cl==='contact-connected-dot');assert.equal(dot.attrs['aria-label'],'Подключён');assert.equal(dot.title,'Подключён');assert.equal(dot.attrs.role,'img');const archived=fixture(true).hero;assert.equal(find(archived,x=>x.cl==='contact-connected-dot'),undefined);assert.ok(find(archived,x=>x.textContent==='Архив · только для чтения'));});
 
-test('existing search action moves into fourth icon, keeps archive capability and stale contact guard; wide and narrow paths',()=>{
+test('contact profile has exactly three equal existing action cells; archive stays chat-only',()=>{
  for(const width of [320,390,1280]){
-  const f=fixture(false,true,width),buttons=f.actions.children;assert.deepEqual(buttons.map(b=>b.attrs['aria-label']),['Чат','Звонок','Видео','Поиск в переписке']);
-  const search=buttons[3];assert.equal(search.title,'Поиск в переписке');assert.equal(search.children.length,1);assert.ok(!f.modalChildren.some(x=>x.tag==='button'&&x.textContent==='Поиск в переписке'));
-  search.onclick();assert.deepEqual(f.events,[['close'],['clear-search'],['open-search']]);
-  f.ctx.active='other';search.onclick();assert.equal(f.events.length,3);
+  const f=fixture(false,true,width);assert.deepEqual(f.actions.children.map(b=>b.attrs['aria-label']),['Чат','Звонок','Видео']);
+  assert.ok(!f.modalChildren.some(x=>x.tag==='button'&&x.textContent==='Поиск в переписке'));
  }
- const a=fixture(true,true);assert.deepEqual(a.actions.children.map(b=>b.attrs['aria-label']),['Архив','Поиск в переписке']);assert.equal(a.actions.children[0].children[1].textContent,'Архив');assert.equal(a.actions.children[1].children.length,1);a.actions.children[1].onclick();assert.deepEqual(a.events,[['close'],['clear-search'],['open-search']]);
- assert.equal(fixture(false,false).actions.children.length,3);assert.equal(fixture(true,false).actions.children.length,1);assert.equal(fixture(false,true,320,false).actions,undefined);
+ const a=fixture(true,true);assert.deepEqual(a.actions.children.map(b=>b.attrs['aria-label']),['Архив']);assert.equal(a.actions.children[0].children[1].textContent,'Архив');
+ assert.equal(fixture(false,true,320,false).actions,undefined);
 });
 
-test('profile magnifier opens and focuses the real existing chat-search field after closing profile',()=>{
+test('existing chat header magnifier opens and closes real search input for ordinary and archived contacts',()=>{
  const searchFunctions=app.slice(app.indexOf('function clearChatSearch(){'),app.indexOf('\n',app.indexOf('function toggleChatSearch(){')));
- for(const width of [320,1280]){
-  const f=fixture(false,true,width),classes=new Set(),attributes={},results={hidden:false,replaceChildren(){this.cleared=true;}},input={value:'old query',focus(){this.focused=true;},blur(){this.focused=false;}},bar={hidden:false};
+ for(const width of [320,1280])for(const archived of [false,true]){
+  const f=fixture(archived,true,width),classes=new Set(),attributes={},results={hidden:true,replaceChildren(){this.cleared=true;}},input={value:'',focus(){this.focused=true;},blur(){this.focused=false;}},bar={hidden:true};let reads=0;
   const elements={'chat-search-input':input,'chat-search-bar':bar,'chat-search-results':results,chat:{classList:{add:k=>classes.add(k),remove:(...k)=>k.forEach(x=>classes.delete(x))}},'chat-search-toggle':{setAttribute:(k,v)=>attributes[k]=v}};
-  f.ctx.$=id=>elements[id];f.ctx.clearTimeout=()=>{};f.ctx.document.activeElement=input;f.ctx.chatSearchTimer=0;f.ctx.chatSearchSeq=0;
-  vm.runInContext(searchFunctions,f.ctx);
-  f.actions.children[3].onclick();
-  assert.deepEqual(f.events,[['close']]);assert.equal(input.value,'');assert.equal(input.focused,true);assert.equal(bar.hidden,false);assert.equal(results.hidden,true);assert.equal(results.cleared,true);assert.equal(attributes['aria-expanded'],'true');assert.ok(classes.has('chat-search-open'));
+  f.ctx.$=id=>elements[id];f.ctx.clearTimeout=()=>{};f.ctx.document.activeElement=input;f.ctx.chatSearchTimer=0;f.ctx.chatSearchSeq=0;f.ctx.markRead=()=>reads++;
+  vm.runInContext(searchFunctions,f.ctx);f.ctx.toggleChatSearch();
+  assert.equal(bar.hidden,false);assert.equal(input.focused,true);assert.equal(attributes['aria-expanded'],'true');assert.ok(classes.has('chat-search-open'));
+  input.value='query';f.ctx.toggleChatSearch();assert.equal(bar.hidden,true);assert.equal(input.value,'');assert.equal(results.hidden,true);assert.equal(results.cleared,true);assert.equal(attributes['aria-expanded'],'false');assert.equal(reads,1);
  }
+ assert.match(app,/\$\('chat-search-toggle'\).onclick=toggleChatSearch/);
 });
 
 test('AI profile chat glyph uses the same thin stroke and graphite, existing capsule geometry and forced-color fallback',()=>{assert.match(app,/chat.append\(profileRecessIcon\('chat'\)\)/);assert.match(css,/#modal \.ai-profile-chat\.deep-ai-chat svg\{width:28px;height:28px;stroke-width:1.5;color:#545b65\}/);assert.match(css,/:root\[data-theme="dark"\] #modal \.ai-profile-chat\.deep-ai-chat svg\{color:#dce2e9\}/);assert.match(css,/#modal \.ai-profile-chat\.deep-ai-chat\{width:100%;min-height:52px;display:grid;place-items:center;border-radius:999px;border:0;background:var\(--deep-disc\)/);});
