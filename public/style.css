@@ -1568,3 +1568,8 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
  position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
  clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0
 }
+
+/* A short-lived selectable credential, only inside the owner's warning sheet. */
+.owner-key-screen{display:grid;gap:12px;min-width:0}
+.owner-key-screen>.owner-key-value:not([hidden]){display:block;min-width:0;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);font:600 16px/1.55 ui-monospace,monospace;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.owner-key-screen>button{min-height:44px;width:100%}

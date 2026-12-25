@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=1';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.101-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.103-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -396,7 +396,7 @@ document.addEventListener('focusout',()=>setTimeout(adjustViewport,0));
 $('message').addEventListener('focus',()=>{syncViewport(true);resizeComposerInput();setTimeout(()=>{syncViewport(true);queueComposerResize();},180);});
 $('message').addEventListener('blur',()=>{composerComposing=false;syncViewport();queueComposerResize();setTimeout(adjustViewport,180);});
 
-function show(name){if(name!=='app'&&typeof resetLocalAiLogos==='function')resetLocalAiLogos();if(typeof resetReceiverCatalog==='function')resetReceiverCatalog();aiDialogReset();resetGroupsMvp();if(name==='app'){void aiDialogRefresh();void probeGroupsMvp();}for(const i of ['login','setup','app'])$(i).hidden=i!==name;document.body.classList.toggle('svyaz-app-open',name==='app');if(name==='app'){viewportHeight=0;viewportTop=0;syncViewport();aiDialogFilterBar();}else{syncViewport();const t=$('home-chat-tabs'),f=$('home-chat-filters'),toolbar=$('home-tab-toolbar');if(t)t.hidden=true;if(f)f.hidden=true;if(toolbar)toolbar.hidden=true;$('sidebar')?.classList?.toggle('home-tabs-visible',false);status(null);}}
+function show(name){if(name!=='app'&&typeof clearOwnerKeyView==='function')clearOwnerKeyView();if(name!=='app'&&typeof resetLocalAiLogos==='function')resetLocalAiLogos();if(typeof resetReceiverCatalog==='function')resetReceiverCatalog();aiDialogReset();resetGroupsMvp();if(name==='app'){void aiDialogRefresh();void probeGroupsMvp();}for(const i of ['login','setup','app'])$(i).hidden=i!==name;document.body.classList.toggle('svyaz-app-open',name==='app');if(name==='app'){viewportHeight=0;viewportTop=0;syncViewport();aiDialogFilterBar();}else{syncViewport();const t=$('home-chat-tabs'),f=$('home-chat-filters'),toolbar=$('home-tab-toolbar');if(t)t.hidden=true;if(f)f.hidden=true;if(toolbar)toolbar.hidden=true;$('sidebar')?.classList?.toggle('home-tabs-visible',false);status(null);}}
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3200);}
 // The existing successful owner-state/sync and failed refresh calls remain the
 // sole server verification. Browser connectivity can invalidate, never prove it.
@@ -440,6 +440,7 @@ function syncGroupChatHeader(children){
  if(screen?.groupHeader)slot.append(screen.groupHeader);
 }
 function renderModalScreen(title,children,scroll=0){
+ if(typeof clearOwnerKeyView==='function')clearOwnerKeyView();
  const dialog=$('modal'),body=$('modal-body'),attachment=title===uiText('Отправить вложение'),gallery=title===uiText('Фото');dialog.classList.add('detail-sheet');dialog.classList.toggle('settings-screen',title===uiText('Настройки'));dialog.classList.toggle('attachment-sheet',attachment);dialog.classList.toggle('photo-gallery',title===uiText('Фото'));dialog.classList.toggle('gallery-chrome-hidden',false);dialog.classList.toggle('compact-sheet',attachment||title.endsWith('?'));
  $('modal-title').textContent=title;const close=$('close');close.setAttribute('aria-label',attachment?uiText('Закрыть и сохранить черновик'):gallery?uiText('Закрыть'):title.endsWith('?')?uiText('Отмена'):uiText('Назад'));close.querySelector('path')?.setAttribute('d',attachment||gallery?'M6 6l12 12M18 6 6 18':title.endsWith('?')?'m15 18-6-6 6-6':'M19 12H5 M12 5l-7 7 7 7');
  body.replaceChildren(...children);if(typeof prepareSettingsClay==='function')void prepareSettingsClay(dialog,!!body.querySelector('.settings-row .settings-icon[data-settings-clay-kind]'));syncGroupPickerHeader(children);syncGroupChatHeader(children);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;body.scrollTop=scroll;
@@ -447,9 +448,11 @@ function renderModalScreen(title,children,scroll=0){
 function modal(title,...children){
  const dialog=$('modal'),body=$('modal-body'),previous=$('modal-title').textContent;
  const leavingReceiverSecret=dialog.open&&previous===uiText('Ключ источника');
+ const leavingOwnerKey=dialog.open&&previous===uiText('Личный ключ');
+ if(typeof clearOwnerKeyView==='function')clearOwnerKeyView();
  if(leavingReceiverSecret)scrubReceiverSecretNodes([...body.childNodes]);
  if(!dialog.open||leavingReceiverSecret||title===uiText('Ключ источника')||title===uiText('Отправить вложение')||previous===uiText('Отправить вложение')||title===uiText('Фото')||previous===uiText('Фото'))clearModalHistory();
- else if(previous&&previous!==title){
+ else if(previous&&previous!==title&&!leavingOwnerKey){
   const earlier=modalHistory.map(entry=>entry.title).lastIndexOf(title);
   if(earlier>=0)modalHistory.splice(earlier);
   else if(!body.querySelector('video,audio,[href^="blob:"],[src^="blob:"]')){
@@ -462,11 +465,13 @@ function modal(title,...children){
  cleanupMediaModal();renderModalScreen(title,children);
 }
 function closeModal(){
+ if(typeof clearOwnerKeyView==='function')clearOwnerKeyView();
  if($('modal-title').textContent===uiText('Ключ источника'))scrubReceiverSecretNodes([...$('modal-body').childNodes]);
  if(typeof refreshHomeGroups==='function'&&homeSection==='chats'&&aiDialogFilter==='groups')void refreshHomeGroups();
  clearModalHistory();cleanupMediaModal();const dialog=$('modal');if(dialog.open)dialog.close();$('modal-body').replaceChildren();syncGroupPickerHeader([]);syncGroupChatHeader([]);if(typeof groupsMvpBackGroup!=='undefined')groupsMvpBackGroup=null;
 }
 function modalBack(){
+ if(typeof clearOwnerKeyView==='function')clearOwnerKeyView();
  if(typeof groupsMvpOpen==='function'&&groupsMvpOpen()){groupsMvpScreen++;clearTimeout(groupsMvpTimer);if(groupsMvpBackGroup&&$('modal-title').textContent!==uiText('Группы · чат')){const g=groupsMvpBackGroup;groupsMvpBackGroup=null;void groupsMvpView(g).catch(e=>toast(e.message));return;}}
  const dialog=$('modal');if(!dialog.open)return;if([uiText('Отправить вложение'),uiText('Фото'),uiText('Ключ источника')].includes($('modal-title').textContent)){closeModal();return;}
  const previous=modalHistory.pop();if(!previous){closeModal();return;}
@@ -756,8 +761,50 @@ function changeInterfaceLanguage(language){
  if(!saveLanguage(localStorage,language)){toast(uiText('Не удалось сохранить язык на этом устройстве.'));return;}
  location.reload();
 }
-function showProfile(){const fallback=(me||'?').slice(0,1).toUpperCase(),preview=node('div',fallback,'profile-preview logo big'),name=node('input'),picker=node('input'),detail=node('small',uiText('Имя, фото и заполненные поля видны подключённым контактам. Удалить их можно здесь.'));const fields=profileFields(ownDetails),fieldSnapshot=()=>JSON.stringify([...fields.element.querySelectorAll('input')].map(input=>input.value)),originalFields=fieldSnapshot();name.value=me;name.maxLength=50;name.placeholder=uiText('Имя');name.setAttribute('aria-label',uiText('Твоё имя'));picker.type='file';picker.accept='image/*';picker.hidden=true;let selected,loading=false;const save=btn(uiText('Сохранить профиль'),async()=>{if(loading)throw Error(uiText('Подожди, фото обрабатывается'));if(!name.value.trim())throw Error(uiText('Введите имя'));const data={name:name.value.trim(),details:fields.value()};if(selected!==undefined)data.avatar=selected;const d=await api('profile',data);setMyProfile({name:d.name,profile_version:d.version,avatar_present:!!d.avatar,details:d.details});if(d.avatar){avatarCache.set('myself',{version:d.version,promise:Promise.resolve(d.avatar)});}if($('modal-title').textContent===uiText('Мой профиль'))modalBack();toast(uiText('Профиль сохранён'));void refresh();},'primary');const choose=btn(uiText('Выбрать фото'),()=>picker.click());const remove=btn('',()=>{selected=null;avatarImage(preview,null,fallback);remove.hidden=true;},'profile-photo-remove');remove.title=uiText('Убрать фото');remove.setAttribute('aria-label',uiText('Убрать фото'));remove.hidden=!ownAvatarPresent;deepActionGlyph(remove,'close');const photoWrap=node('div',undefined,'profile-photo-wrap');photoWrap.append(preview,remove);picker.onchange=async()=>{const file=picker.files?.[0];if(!file)return;loading=true;save.disabled=true;choose.disabled=true;remove.disabled=true;try{selected=await compressAvatar(file);avatarImage(preview,selected,fallback);remove.hidden=false;}catch(e){toast(e.message);}finally{loading=false;save.disabled=false;choose.disabled=false;remove.disabled=false;picker.value='';}};const hero=node('div',undefined,'sheet-profile-hero'),displayName=node('h2',me||uiText('Мой профиль')),nameField=node('label',undefined,'profile-field');nameField.append(node('span',uiText('Твоё имя')),name);choose.classList.add('sheet-photo-action');hero.append(photoWrap,displayName,choose);name.oninput=()=>{displayName.textContent=name.value.trim()||uiText('Мой профиль');};const editCard=sheetCard(nameField,fields.element);editCard.classList.add('profile-edit-card');detail.classList.add('sheet-note');modal(uiText('Мой профиль'),hero,picker,editCard,detail,save,settingsGroup(settingsRow(uiText('Язык'),'language','blue',()=>{if(loading||selected!==undefined||name.value!==me||fieldSnapshot()!==originalFields){toast(uiText('Сначала сохрани изменения профиля.'));return;}showLanguageSettings();},uiLanguage==='ru'?'Русский':'English'),settingsRow(uiText('Мои ИИ'),'ai','purple',showAgentList)));if(ownAvatarPresent)cachedAvatar(null,ownAvatarVersion).then(data=>{if(selected===undefined)avatarImage(preview,data,fallback);}).catch(()=>{});}
+// Personal access key is shown only on explicit request in the authenticated
+// owner's current view. Never place the credential in attributes or modal history.
+let ownerKeyView=null;
+function ownerKeySessionCurrent(epoch){
+ return !!key&&!!me&&epoch===syncSession&&!syncTransition&&!document.hidden&&!$('app').hidden;
+}
+function ownerKeyCurrent(view){
+ return !!view&&ownerKeyView===view&&ownerKeySessionCurrent(view.epoch)&&$('modal').open&&$('modal-body').contains(view.screen);
+}
+function hideOwnerKey(view){
+ if(!view)return;
+ clearTimeout(view.timer);view.timer=0;
+ const selection=document.getSelection?.();
+ if(selection&&(view.output.contains(selection.anchorNode)||view.output.contains(selection.focusNode)))selection.removeAllRanges();
+ view.output.textContent='';view.output.hidden=true;
+ view.revealed=false;view.toggle.textContent=uiText('Показать личный ключ');
+}
+function clearOwnerKeyView(){
+ const view=ownerKeyView;ownerKeyView=null;
+ if(!view)return;
+ hideOwnerKey(view);view.toggle.disabled=true;
+}
+function showOwnerKey(){
+ const epoch=syncSession;
+ if(!ownerKeySessionCurrent(epoch))return;
+ const screen=node('div',undefined,'owner-key-screen'),output=node('code',undefined,'owner-key-value');
+ output.hidden=true;output.dir='ltr';output.setAttribute('aria-label',uiText('Личный ключ'));
+ const view={epoch,screen,output,toggle:null,timer:0,revealed:false};
+ const toggle=node('button',uiText('Показать личный ключ'),'primary');
+ toggle.type='button';view.toggle=toggle;
+ toggle.onclick=()=>{
+  if(!ownerKeyCurrent(view)){hideOwnerKey(view);return;}
+  if(view.revealed){hideOwnerKey(view);return;}
+  output.textContent=key;output.hidden=false;view.revealed=true;toggle.textContent=uiText('Скрыть личный ключ');
+  view.timer=setTimeout(()=>{if(ownerKeyView===view)hideOwnerKey(view);},60000);
+ };
+ screen.append(node('p',uiText('Любой, у кого есть личный ключ, может управлять твоим аккаунтом. Показывай его только себе.'),'sheet-note'),node('p',uiText('Для входа на другом устройстве введи ключ вручную. Он будет скрыт через 60 секунд.'),'sheet-note'),output,toggle);
+ modal(uiText('Личный ключ'),screen);ownerKeyView=view;
+}
+function showProfile(){const profileEpoch=syncSession,fallback=(me||'?').slice(0,1).toUpperCase(),preview=node('div',fallback,'profile-preview logo big'),name=node('input'),picker=node('input'),detail=node('small',uiText('Имя, фото и заполненные поля видны подключённым контактам. Удалить их можно здесь.'));const fields=profileFields(ownDetails),fieldSnapshot=()=>JSON.stringify([...fields.element.querySelectorAll('input')].map(input=>input.value)),originalFields=fieldSnapshot();name.value=me;name.maxLength=50;name.placeholder=uiText('Имя');name.setAttribute('aria-label',uiText('Твоё имя'));picker.type='file';picker.accept='image/*';picker.hidden=true;let selected,loading=false;const save=btn(uiText('Сохранить профиль'),async()=>{if(loading)throw Error(uiText('Подожди, фото обрабатывается'));if(!name.value.trim())throw Error(uiText('Введите имя'));const data={name:name.value.trim(),details:fields.value()};if(selected!==undefined)data.avatar=selected;const d=await api('profile',data);setMyProfile({name:d.name,profile_version:d.version,avatar_present:!!d.avatar,details:d.details});if(d.avatar){avatarCache.set('myself',{version:d.version,promise:Promise.resolve(d.avatar)});}if($('modal-title').textContent===uiText('Мой профиль'))modalBack();toast(uiText('Профиль сохранён'));void refresh();},'primary');const choose=btn(uiText('Выбрать фото'),()=>picker.click());const remove=btn('',()=>{selected=null;avatarImage(preview,null,fallback);remove.hidden=true;},'profile-photo-remove');remove.title=uiText('Убрать фото');remove.setAttribute('aria-label',uiText('Убрать фото'));remove.hidden=!ownAvatarPresent;deepActionGlyph(remove,'close');const photoWrap=node('div',undefined,'profile-photo-wrap');photoWrap.append(preview,remove);picker.onchange=async()=>{const file=picker.files?.[0];if(!file)return;loading=true;save.disabled=true;choose.disabled=true;remove.disabled=true;try{selected=await compressAvatar(file);avatarImage(preview,selected,fallback);remove.hidden=false;}catch(e){toast(e.message);}finally{loading=false;save.disabled=false;choose.disabled=false;remove.disabled=false;picker.value='';}};const hero=node('div',undefined,'sheet-profile-hero'),displayName=node('h2',me||uiText('Мой профиль')),nameField=node('label',undefined,'profile-field');nameField.append(node('span',uiText('Твоё имя')),name);choose.classList.add('sheet-photo-action');hero.append(photoWrap,displayName,choose);name.oninput=()=>{displayName.textContent=name.value.trim()||uiText('Мой профиль');};const editCard=sheetCard(nameField,fields.element);editCard.classList.add('profile-edit-card');detail.classList.add('sheet-note');modal(uiText('Мой профиль'),hero,picker,editCard,detail,save,settingsGroup(settingsRow(uiText('Язык'),'language','blue',()=>{if(loading||selected!==undefined||name.value!==me||fieldSnapshot()!==originalFields){toast(uiText('Сначала сохрани изменения профиля.'));return;}showLanguageSettings();},uiLanguage==='ru'?'Русский':'English'),settingsRow(uiText('Мои ИИ'),'ai','purple',showAgentList),settingsRow(uiText('Личный ключ'),'lock','blue',()=>{if(profileEpoch!==syncSession||!hero.isConnected||!$('modal').open||$('modal-title').textContent!==uiText('Мой профиль'))return;if(loading||save.disabled||selected!==undefined||name.value!==me||fieldSnapshot()!==originalFields){toast(uiText('Сначала сохрани изменения профиля.'));return;}showOwnerKey();})));if(ownAvatarPresent)cachedAvatar(null,ownAvatarVersion).then(data=>{if(selected===undefined)avatarImage(preview,data,fallback);}).catch(()=>{});}
 
+
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearOwnerKeyView();});window.addEventListener('pagehide',clearOwnerKeyView);
+$('modal').addEventListener('close',()=>{if(!$('modal').open)clearOwnerKeyView();});
 
 let storageByChat={},storageCheckedAt=0,storageLoading=false;
 function storageSize(n){n=Number(n)||0;return n>=1048576?(n/1048576).toLocaleString(uiLocale(),{maximumFractionDigits:1})+uiText(' МБ'):n>=1024?(n/1024).toLocaleString(uiLocale(),{maximumFractionDigits:1})+uiText(' КБ'):n+uiText(' Б');}
@@ -1883,7 +1930,7 @@ function invalidateSyncMutation(path){
  if(['retry','call-ack','call-usage','call-send','read','groups/read','ai-dialogs/read','grok-access'].includes(path)||path.startsWith('media-part')||path.startsWith('push-'))return;
  syncViewEpoch++;syncToken=null;if(refreshing)syncRerun=true;
 }
-function resetSyncSession(){syncSession++;syncTransition=true;syncToken=null;syncContact=null;syncLastFull=0;syncLastSeen=null;syncUnsupportedUntil=0;syncIdle=0;syncFailures=0;syncRerun=false;clearTimeout(syncTimer);syncTimer=0;syncDue=0;syncActivity=Date.now();}
+function resetSyncSession(){if(typeof clearOwnerKeyView==='function')clearOwnerKeyView();syncSession++;syncTransition=true;syncToken=null;syncContact=null;syncLastFull=0;syncLastSeen=null;syncUnsupportedUntil=0;syncIdle=0;syncFailures=0;syncRerun=false;clearTimeout(syncTimer);syncTimer=0;syncDue=0;syncActivity=Date.now();}
 function validSync(d){return d?.version===1&&Number.isSafeInteger(d.revision)&&d.revision>=0&&typeof d.token==='string'&&/^[a-f0-9]{32}\.\d+\.[a-f0-9]{32}$/.test(d.token)&&Number(d.token.split('.')[1])===d.revision&&typeof d.unchanged==='boolean';}
 function syncRollback(old,next){return !!old&&(old.token.split('.')[0]!==next.token.split('.')[0]||next.revision<old.revision||(next.revision===old.revision&&next.token!==old.token));}
 function pollDelay(now,activity,idle,failures){if(failures)return Math.min(30000,2500*2**Math.min(failures,4));if(now-activity<30000)return 2500;return [2500,5000,8000,10000][Math.min(idle,3)];}
@@ -1960,7 +2007,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.101';
+const CLIENT_VERSION='1.9.103';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -2007,7 +2054,7 @@ async function checkUpdates(){
 }
 // Settings uses the existing actions, with grouped native-style rows rather than large buttons.
 function settingsIcon(name,size=19){
- if(typeof createUiGlyph==='function'){const glyph=createUiGlyph('settings.'+name,size);if(glyph)return glyph;}
+ if(typeof createUiGlyph==='function'){const glyph=createUiGlyph(name==='lock'?'action.lock':'settings.'+name,size);if(glyph)return glyph;}
  const paths={
   profile:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21v-2a8 8 0 0 1 16 0v2',
   ai:'M12 2 14.4 9.6 22 12 14.4 14.4 12 22 9.6 14.4 2 12 9.6 9.6 12 2Z M19 3v4M17 5h4',
@@ -2020,6 +2067,7 @@ function settingsIcon(name,size=19){
   info:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18ZM12 10v6m0-9v.1',
   update:'M20 11a8 8 0 1 1-2.3-5.7L21 9M21 3v6h-6',
   logout:'M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M9 12h13m-5-5 5 5-5 5',
+  lock:'M5 11h14v10H5ZM8 11V7a4 4 0 0 1 8 0v4',
   chevron:'m9 6 6 6-6 6'
  };
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
