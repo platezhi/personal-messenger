@@ -36,7 +36,7 @@ test('glyph graphite contrast, no outer shadow, dark/high-contrast native shape 
 });
 
 test('no slit between folder and list; stable filter strip above every folder, with real DOM order',()=>{
- assert.match(css,/#sidebar.home-tabs-visible \.home-tab-toolbar\{margin-bottom:0\}/);
+ assert.match(css,/#sidebar.home-tabs-visible \.home-tab-toolbar\{margin-bottom:0;padding-bottom:8px;background:linear-gradient\(to top,var\(--panel\) 0 8px,transparent 8px\)\}/);
  assert.doesNotMatch(css,/#sidebar.home-tabs-visible.home-nonpersonal[^}]*margin-bottom:5px/);
  assert.match(css,/#sidebar.home-tabs-visible \.home-chat-tab\[aria-pressed="true"\][\s\S]*?background:var\(--panel\)/);
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');

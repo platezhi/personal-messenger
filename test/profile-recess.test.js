@@ -47,16 +47,20 @@ test('each glyph has unique local SourceAlpha masks and no changed shape/solid p
 });
 test('continuous pill has no individual cards, 44+ hit targets, keyboard, narrow and dark/forced colors',()=>{
  const block=css.slice(css.indexOf('/* One porcelain action capsule'),css.indexOf('#modal.detail-sheet .contact-profile-info'));
- assert.match(block,/\.contact-profile-actions\{\s*gap:2px;padding:4px 6px;border:0;border-radius:999px;\s*background:linear-gradient/);
- assert.match(block,/\.contact-profile-actions>.profile-action\{\s*padding:10px 4px;background:transparent;border:0;border-radius:999px;[\s\S]*?min-width:44px;min-height:68px/);
+ assert.match(block,/\.contact-profile-actions\{\s*gap:2px;padding:2px 6px;border:0;border-radius:999px;\s*background:linear-gradient/);
+ assert.match(block,/\.contact-profile-actions>.profile-action\{\s*padding:3px 4px;background:transparent;border:0;border-radius:999px;[\s\S]*?min-width:44px;min-height:44px/);
  assert.match(block,/\.contact-profile-actions:has\(>\.profile-action:only-child\)\{grid-template-columns:minmax\(0,1fr\)\}/);
  assert.match(block,/\.profile-action-icon svg\{color:#56606c;stroke-width:2.85;fill:none\}/);
  assert.match(block,/\.profile-action:disabled\{opacity:\.55;cursor:default\}/);
  assert.match(block,/\.profile-action:focus-visible\{outline:2px solid var\(--link\)/);
  assert.match(block,/:root\[data-theme="dark"\][\s\S]*?color:#bfc9d4/);
  assert.match(block,/@media\(forced-colors:active\)[\s\S]*?svg>g\[filter\]\{filter:none\}/);
- assert.match(block,/\.profile-action\+\.profile-action::before\{[\s\S]*?inset-block:13px;[\s\S]*?pointer-events:none/);
- assert.match(block,/@media\(max-width:350px\)/);assert.ok((320-32-8-2)/3>=44);
+ assert.match(block,/\.profile-action\+\.profile-action::before\{[\s\S]*?inset-block:10px;[\s\S]*?pointer-events:none/);
+ assert.match(block,/@media\(max-width:350px\)/);
+ assert.match(css,/\.contact-profile-actions>\.profile-action\{min-height:44px\}/);
+ assert.match(css,/\.contact-profile-actions>\.profile-action:only-child\{flex-direction:row\}/);
+ assert.match(css,/\.contact-profile-actions>\.profile-action \.profile-action-icon svg\{width:28px;height:28px\}/);
+ assert.equal(44+2*2,48);assert.ok((320-32-8-2)/3>=44);
  assert.doesNotMatch(block,/drop-shadow\(|vibrate\(|border:1px solid/);
  assert.match(css,/\.profile-action\{display:flex;flex-direction:column;align-items:center/);
 });

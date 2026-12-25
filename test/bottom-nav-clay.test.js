@@ -18,9 +18,13 @@ test('one continuous porcelain capsule, labels in correct horizontal DOM order, 
  assert.match(html,/<button id="server-status"/);
  assert.doesNotMatch(html,/<footer>[^<]*<span class="dot"/);
 });
-test('320px and 320px desktop sidebar preserve labels, three targets and safe-area; stacking only below narrow threshold',()=>{
+test('320px and 320px desktop sidebar preserve accessible labels, three targets and safe-area; stacking only below narrow threshold',()=>{
  assert.match(css,/\.bottom-nav\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
- assert.match(clay,/min-height:49px/);
+ assert.match(clay,/min-height:44px/);
+ assert.match(clay,/\.bottom-nav\{[^}]+padding:1px 5px;[^}]+border:1px solid transparent/);
+ assert.match(css,/\.bottom-nav-button\{justify-content:center;align-items:center;gap:0;min-height:44px\}/);
+ assert.match(css,/\.bottom-nav \.bottom-nav-button svg\{width:28px;height:28px\}/);
+ assert.equal(44+2*1+2*1,48);
  assert.match(clay,/@container \(max-width:310px\)\{\.bottom-nav-button\{font-size:11px;gap:4px;padding-inline:3px\}\.bottom-nav-button svg\{width:20px;height:20px\}/);
  assert.match(clay,/@media\(max-width:350px\)\{\.bottom-nav-button\{font-size:11px/);
  assert.match(clay,/@container \(max-width:250px\)\{\.bottom-nav-button\{flex-direction:column/);
@@ -45,7 +49,7 @@ test('active state soft inset, dark/forced color and keyboard remain, unread bad
 
 test('folder tabs keep raised selected shape via fill only; no line or rim, keyboard and dark preserved',()=>{
  const tab=css.match(/\.home-chat-tabs\{overflow-x:auto;[^}]+\}/)?.[0],active=css.match(/\.home-chat-tab\[aria-pressed="true"\]\{[^}]+\}/)?.[0];
- assert.ok(tab&&active);assert.match(tab,/border:0/);assert.match(active,/background:var\(--panel\);border:0;min-height:36px/);
+ assert.ok(tab&&active);assert.match(tab,/border:0/);assert.match(active,/background:var\(--panel\);border:0;min-height:44px/);
  assert.doesNotMatch(tab,/border-bottom|box-shadow/);assert.doesNotMatch(active,/border-color|border-bottom|outline|box-shadow/);
  assert.match(css,/:root\[data-theme="dark"\] \.home-chat-tab\[aria-pressed="true"\]\{background:var\(--surface\)\}/);
  assert.match(css,/\.home-chat-tab:focus-visible\{outline-offset:-3px\}/);

@@ -472,8 +472,8 @@ dialog::backdrop{background:#0005}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
-.bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding:5px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid transparent;border-radius:999px;background:linear-gradient(150deg,#fff 0%,#f6f7f9 48%,#e8eaee 100%);box-shadow:inset 0 1px 2px #fff,inset 0 -2px 4px #b6bcc52e,0 4px 9px #26354a28;container-type:inline-size}
-.bottom-nav-button{border:0;border-radius:999px;padding:5px 4px;min-height:49px;gap:5px;flex-direction:row;min-width:0;color:#353b43;font-size:12px;font-weight:600;line-height:1.25;background:transparent;box-shadow:none}
+.bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding:1px 5px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid transparent;border-radius:999px;background:linear-gradient(150deg,#fff 0%,#f6f7f9 48%,#e8eaee 100%);box-shadow:inset 0 1px 2px #fff,inset 0 -2px 4px #b6bcc52e,0 4px 9px #26354a28;container-type:inline-size}
+.bottom-nav-button{border:0;border-radius:999px;padding:3px 4px;min-height:44px;gap:5px;flex-direction:row;min-width:0;color:#353b43;font-size:12px;font-weight:600;line-height:1.25;background:transparent;box-shadow:none}
 .bottom-nav-button>span:not(.nav-unread){min-width:0;white-space:nowrap;line-height:1.25}
 .bottom-nav-button[aria-pressed="true"]{background:linear-gradient(155deg,#e2e6eb,#f5f7fa);color:#292f37;font-weight:650;box-shadow:inset 0 1px 3px #3b4a5c22}
 .bottom-nav-button svg{width:23px;height:23px}
@@ -544,17 +544,17 @@ dialog::backdrop{background:#0005}
 /* One porcelain action capsule with engraved, noninteractive separators.
    Existing outline glyphs have dark cavity walls and a light porcelain lip. */
 #modal.detail-sheet .contact-profile-actions{
- gap:2px;padding:4px 6px;border:0;border-radius:999px;
+ gap:2px;padding:2px 6px;border:0;border-radius:999px;
  background:linear-gradient(150deg,#fff 0%,#f6f7f9 48%,#e8eaee 100%);
  box-shadow:inset 0 1px 2px #fff,inset 0 -2px 4px #b6bcc52e,0 4px 9px #26354a28
 }
 #modal.detail-sheet .contact-profile-actions:has(>.profile-action:only-child){grid-template-columns:minmax(0,1fr)}
 #modal.detail-sheet .contact-profile-actions>.profile-action{
- padding:10px 4px;background:transparent;border:0;border-radius:999px;gap:5px;color:#353b43;
- min-width:44px;min-height:68px;font-weight:600;box-shadow:none;position:relative
+ padding:3px 4px;background:transparent;border:0;border-radius:999px;gap:5px;color:#353b43;
+ min-width:44px;min-height:44px;font-weight:600;box-shadow:none;position:relative
 }
 #modal.detail-sheet .contact-profile-actions>.profile-action+.profile-action::before{
- content:"";position:absolute;inset-block:13px;inset-inline-start:-2px;width:2px;pointer-events:none;border-radius:2px;
+ content:"";position:absolute;inset-block:10px;inset-inline-start:-2px;width:2px;pointer-events:none;border-radius:2px;
  background:linear-gradient(90deg,#8a94a052,#9fa7b434 55%,#ffffffd9 70%);box-shadow:inset 1px 0 1px #78839030,1px 0 1px #fff9
 }
 #modal.detail-sheet .contact-profile-actions>.profile-action .profile-action-icon{width:30px;height:30px;border:0;border-radius:0;background:transparent}
@@ -921,11 +921,13 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 .home-chat-tabs,.home-chat-filters{display:flex;align-items:center;min-width:0;flex-shrink:0;gap:4px;margin:8px 16px 0}
 .home-chat-tabs{overflow-x:auto;scrollbar-width:none;border:0;overscroll-behavior-inline:contain;flex:1 1 0;align-items:flex-end;margin:0;gap:2px}
 .home-chat-tabs::-webkit-scrollbar{display:none}
-.home-chat-tab{flex:1 0 auto;white-space:nowrap;min-height:34px;padding:6px 7px;border-radius:12px 12px 0 0;background:transparent;color:var(--muted);font-size:13px;font-weight:550;border:0}
-.home-chat-tab[aria-pressed="true"]{color:var(--button-link,var(--link));font-weight:650;background:var(--panel);border:0;min-height:36px}
+.home-chat-tab{flex:1 0 auto;white-space:nowrap;min-height:44px;padding:6px 7px;border-radius:12px 12px 0 0;background:transparent;color:var(--muted);font-size:13px;font-weight:550;border:0}
+.home-chat-tab[aria-pressed="true"]{color:var(--button-link,var(--link));font-weight:650;background:var(--panel);border:0;min-height:44px}
 :root[data-theme="dark"] .home-chat-tab[aria-pressed="true"]{background:var(--surface)}
 .home-chat-tab:focus-visible{outline-offset:-3px}
 #sidebar.home-tabs-visible .list-title{display:none}
+/* Keep the contact heading available to assistive technology without a row. */
+#sidebar.contacts-section>.list-title{position:absolute;width:1px;height:1px;margin:0!important;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* Search and the single compose button share one row; the button remains outside
    the form (no accidental submit). The unread total does not narrow the tabs. */
 #sidebar .home-search-row{display:flex;align-items:center;gap:8px;min-width:0;flex:none;margin:11px 16px 0}
@@ -935,7 +937,10 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 #sidebar:not(.home-tabs-visible) .home-search-row>#new-compose{display:none}
 @media(max-width:350px){#sidebar .home-search-row{margin-inline:12px;gap:6px}#sidebar .home-search-row>#home-search{padding-inline:10px}}
 
-#sidebar.home-tabs-visible .home-tab-toolbar{margin-bottom:0}
+/* The 8px panel-coloured bottom padding belongs to the inert toolbar,
+   not a tab or a list row. It stays above the independently scrolling list. */
+#sidebar.home-tabs-visible .home-tab-toolbar{margin-bottom:0;padding-bottom:8px;background:linear-gradient(to top,var(--panel) 0 8px,transparent 8px)}
+@media(forced-colors:active){#sidebar.home-tabs-visible .home-tab-toolbar{background:Canvas}}
 /* A seamless folder/list owns the top edge. No corner notch under the selected
    tab; keep lower radii and non-folder directories unchanged. */
 #sidebar.home-tabs-visible #contacts>.contact:first-child{
@@ -976,7 +981,7 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 /* Configured private AI providers are directory entries, never federation contacts. */
 #sidebar.contacts-section #contacts>.contact.directory-first{border-top-left-radius:20px;border-top-right-radius:20px;margin-top:14px}
 .ai-contact-section{margin-top:0;min-width:0}
-.ai-contact-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 9px 7px;color:var(--muted);font-size:13px}
+.ai-contact-section-head{display:flex;align-items:center;justify-content:flex-end;padding:0 2px 2px;color:var(--muted)}
 .ai-contact-add{width:34px;height:34px;flex:0 0 34px;padding:0;border-radius:50%;background:var(--button-soft,var(--surface));color:var(--button-link,var(--link));font:inherit;font-size:23px;line-height:1}
 .ai-contact-cards{overflow:hidden;border-radius:20px}
 #sidebar.contacts-section .ai-contact-row{position:relative;margin:0;min-height:0;gap:0;border-radius:0;background:var(--panel);border:0}
@@ -1378,10 +1383,11 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 
 /* Minimal, coherent action language: recognizable pictograms alone; labels
    retained for categories, destructive choices, permissions and settings. */
-.bottom-nav-button{justify-content:center;align-items:center;gap:0;min-height:49px}
+.bottom-nav-button{justify-content:center;align-items:center;gap:0;min-height:44px}
 .bottom-nav-button>span:not(.nav-unread){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .bottom-nav .bottom-nav-button svg{width:28px;height:28px}
-#modal.detail-sheet .contact-profile-actions>.profile-action{min-height:52px}
+#modal.detail-sheet .contact-profile-actions>.profile-action{min-height:44px}
+#modal.detail-sheet .contact-profile-actions>.profile-action:only-child{flex-direction:row}
 #modal.detail-sheet .contact-profile-actions>.profile-action .profile-action-icon svg{width:28px;height:28px}
 .contact-profile-name{display:flex;align-items:center;justify-content:center;gap:9px;max-width:100%;min-width:0}
 .contact-profile-name h2{min-width:0;overflow-wrap:anywhere}
@@ -1438,3 +1444,32 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 #modal .ai-profile-chat.deep-ai-chat svg{width:28px;height:28px;stroke-width:2.85}
 #modal .ai-profile-chat.deep-ai-chat:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
 @media(forced-colors:active){#modal .ai-profile-chat.deep-ai-chat{background:ButtonFace;color:ButtonText;border:1px solid ButtonText;box-shadow:none}#modal .ai-profile-chat.deep-ai-chat svg>g[filter]{filter:none}}
+
+/* Second pass: old isolated icon controls use the existing porcelain material,
+   with genuine local SVG cavities rather than platform-dependent text glyphs.
+   Call consent/state labels, playback type, file actions and capsules unchanged. */
+.onboard-top{min-height:44px}
+.onboard-back{width:44px;height:44px;min-width:44px;min-height:44px;border:0;background:radial-gradient(circle at 30% 22%,#388bd6 0%,#3384d6 48%,#2566b3 100%);color:#fff;box-shadow:0 2px 5px #152b4030}
+.onboard-back svg{width:24px;height:24px;stroke-width:2.6;transform:none}
+:root[data-theme="dark"] .onboard-back{box-shadow:0 2px 5px #0005}
+.profile-link-edit{grid-template-columns:minmax(0,1fr) 44px}
+.profile-link-remove{width:44px;height:44px;min-width:44px;min-height:44px;border:0;border-radius:50%;background:var(--deep-disc);color:#a72938;box-shadow:var(--deep-shadow);padding:0}
+:root[data-theme="dark"] .profile-link-remove{color:#ffa4aa}
+#composer .record-delete{background:radial-gradient(circle at 28% 23%,#fa8588,#d74a54 52%,#ad2635);color:#fff;border:0;box-shadow:inset 0 1px 2px #fff5,0 2px 4px #70263135}
+:root[data-theme="dark"] #composer .record-delete{background:radial-gradient(circle at 28% 23%,#d76971,#b93c48 58%,#8f2432);box-shadow:inset 0 1px 2px #fff3,0 2px 5px #0005}
+:is(.profile-link-remove,.ai-contact-add,.deep-info-action,.gpt-inline-thumb button) svg{width:24px;height:24px;stroke-width:2.6}
+.ai-contact-add{flex:0 0 44px}
+:is(.circle-message-trigger,.voice-message-trigger){border:0;background:var(--deep-disc);color:var(--deep-ink);box-shadow:var(--deep-shadow);min-width:44px;min-height:44px}
+.voice-message-trigger svg{width:24px;height:24px;flex:none}
+.circle-message-trigger svg{stroke-width:2.6}
+:is(.onboard-back,.profile-link-remove,.ai-contact-add,.deep-info-action,.gpt-inline-thumb button,.circle-message-trigger,.voice-message-trigger):focus-visible{outline:2px solid var(--link);outline-offset:2px}
+:is(.circle-message-trigger,.voice-message-trigger):disabled{opacity:.6;cursor:default}
+:root[data-theme="dark"] :is(.onboard-back,.profile-link-remove,.ai-contact-add,.deep-info-action,.gpt-inline-thumb button,.circle-message-trigger,.voice-message-trigger,#record-delete) .profile-recess-lip{flood-opacity:.25}
+/* New compose lives in the search row; the four header actions fit 188px
+   at 320px, leaving 96px for avatar/ellipsis (292px inner width, 8 gap). */
+#sidebar #server-status{width:44px;height:44px;min-width:44px;min-height:44px;flex:0 0 44px}
+#sidebar #server-status:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+@media(forced-colors:active){
+ :is(.onboard-back,.profile-link-remove,.ai-contact-add,.deep-info-action,.gpt-inline-thumb button,.circle-message-trigger,.voice-message-trigger),:root[data-theme="dark"] :is(.onboard-back,.profile-link-remove),#composer .record-delete,:root[data-theme="dark"] #composer .record-delete{background:ButtonFace;color:ButtonText;border:1px solid ButtonText;box-shadow:none}
+ :is(.onboard-back,.profile-link-remove,.ai-contact-add,.deep-info-action,.gpt-inline-thumb button,.circle-message-trigger,.voice-message-trigger,#record-delete) svg>g[filter]{filter:none}
+}

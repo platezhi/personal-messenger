@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.83-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.85-i18n1';
 /* composer-clay-preload */
 (function preloadComposerClay(){
  const root=typeof document!=='undefined'?document.documentElement:null;
@@ -136,7 +136,7 @@ async function prepareE2eeText(contact,messageId,text){const c=contacts.find(x=>
  const st=await api('e2ee-state?contact='+encodeURIComponent(contact));if(!record||!st.local_confirmed||st.local_public!==record.publicKey||!hasE2eePin(record,st.remote_public))throw Error(uiText('Защищённый чат: ключи не проверены или изменились. Открой настройки шифрования.'));
  if(st.peer_status==='upgrade-needed'&&!st.legacy_allowed)throw Error(uiText('У собеседника старая версия. Открой настройки шифрования для выбора безопасной отправки.'));
  return encryptE2ee(contact,messageId,text,record,st.remote_public);}
-function uiIcon(name,size=19){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');for(const [k,v] of Object.entries({width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.9','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,String(v));const add=(tag,attrs)=>{const child=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))child.setAttribute(k,String(v));svg.append(child);};if(name==='lock'||name==='unlock'){add('rect',{x:5,y:10,width:14,height:11,rx:2});add('path',{d:name==='lock'?'M8 10V7a4 4 0 0 1 8 0v3M12 14v3':'M8 10V7a4 4 0 0 1 7.5-2M12 14v3'});}else if(name==='check')add('path',{d:'m5 12 4 4 10-10'});else if(name==='phone')add('path',{d:'M22 16.9v3a2 2 0 0 1-2.18 2A19.8 19.8 0 0 1 3 5.18 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.72l.6 3a2 2 0 0 1-.57 1.75l-1.27 1.27a16 16 0 0 0 5.5 5.5l1.27-1.27a2 2 0 0 1 1.75-.57l3 .6A2 2 0 0 1 22 16.9z'});else if(name==='chat'){add('path',{d:'M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.7-.8L3 21l1.8-5.8A8.5 8.5 0 1 1 21 11.5z'});}else if(name==='video'){add('rect',{x:3,y:6,width:13,height:12,rx:3});add('path',{d:'m16 10 5-3v10l-5-3'});}else if(name==='pencil')add('path',{d:'m14 5 5 5M4 20l4-1 12-12a2 2 0 0 0-4-4L4 15z'});return svg;}
+function uiIcon(name,size=19){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');for(const [k,v] of Object.entries({width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.9','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,String(v));const add=(tag,attrs)=>{const child=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))child.setAttribute(k,String(v));svg.append(child);};if(name==='lock'||name==='unlock'){add('rect',{x:5,y:10,width:14,height:11,rx:2});add('path',{d:name==='lock'?'M8 10V7a4 4 0 0 1 8 0v3M12 14v3':'M8 10V7a4 4 0 0 1 7.5-2M12 14v3'});}else if(name==='check')add('path',{d:'m5 12 4 4 10-10'});else if(name==='phone')add('path',{d:'M22 16.9v3a2 2 0 0 1-2.18 2A19.8 19.8 0 0 1 3 5.18 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.72l.6 3a2 2 0 0 1-.57 1.75l-1.27 1.27a16 16 0 0 0 5.5 5.5l1.27-1.27a2 2 0 0 1 1.75-.57l3 .6A2 2 0 0 1 22 16.9z'});else if(name==='chat'){add('path',{d:'M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.7-.8L3 21l1.8-5.8A8.5 8.5 0 1 1 21 11.5z'});}else if(name==='video'){add('rect',{x:3,y:6,width:13,height:12,rx:3});add('path',{d:'m16 10 5-3v10l-5-3'});}else if(name==='pencil')add('path',{d:'m14 5 5 5M4 20l4-1 12-12a2 2 0 0 0-4-4L4 15z'});else if(name==='plus')add('path',{d:'M12 5v14M5 12h14'});else if(name==='close')add('path',{d:'m6 6 12 12M18 6 6 18'});else if(name==='back')add('path',{d:'m15 5-7 7 7 7'});else if(name==='info'){add('circle',{cx:12,cy:12,r:9});add('path',{d:'M12 11v6m0-10v.1'});}return svg;}
 function drawLock(button,verified){const icon=verified?'lock':'unlock';if(button.dataset.lockIcon===icon)return;button.dataset.lockIcon=icon;button.replaceChildren(uiIcon(icon));}
 let e2eeHeaderCheck;
 function readinessLabel(st){
@@ -690,7 +690,7 @@ function profileFields(details){
  phone.type='tel';phone.autocomplete='tel';phone.placeholder='+7 900 000 00 00';phone.maxLength=40;phone.value=details?.phone||'';
  email.type='email';email.autocomplete='email';email.placeholder='name@example.com';email.maxLength=150;email.value=details?.email||'';
  const add=node('button',uiText('+ Добавить ссылку'),'secondary');add.type='button';add.onclick=()=>addLink('');
- function addLink(value){if(entries.length>=5)return;const row=node('div',undefined,'profile-link-edit'),input=node('input');input.type='url';input.placeholder='https://…';input.maxLength=300;input.value=value;input.setAttribute('aria-label',uiText('Ссылка профиля'));const remove=btn('×',()=>{entries.splice(entries.indexOf(input),1);row.remove();add.disabled=false;},'profile-link-remove');remove.setAttribute('aria-label',uiText('Удалить ссылку'));entries.push(input);row.append(input,remove);links.append(row);add.disabled=entries.length>=5;}
+ function addLink(value){if(entries.length>=5)return;const row=node('div',undefined,'profile-link-edit'),input=node('input');input.type='url';input.placeholder='https://…';input.maxLength=300;input.value=value;input.setAttribute('aria-label',uiText('Ссылка профиля'));const remove=btn('×',()=>{entries.splice(entries.indexOf(input),1);row.remove();add.disabled=false;},'profile-link-remove');remove.setAttribute('aria-label',uiText('Удалить ссылку'));remove.title=uiText('Удалить ссылку');if(typeof deepActionGlyph==='function')deepActionGlyph(remove,'close');entries.push(input);row.append(input,remove);links.append(row);add.disabled=entries.length>=5;}
  for(const url of details?.links||[])addLink(url);
  box.append(field(uiText('Телефон'),phone),field(uiText('Электронная почта'),email),node('span',uiText('Ссылки'),'profile-field-label'),links,add);
  return {element:box,value:()=>{const p=phone.value.trim(),e=email.value.trim();if(p&&!/^\+?[\d ()-]{3,40}$/.test(p))throw Error(uiText('Проверь номер телефона'));if(e&&!email.checkValidity())throw Error(uiText('Проверь электронную почту'));const urls=entries.map(x=>x.value.trim()).filter(Boolean).map(x=>{try{const u=new URL(x);if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.href.length>300)throw Error();return u.href;}catch{throw Error(uiText('Введи полную ссылку, начиная с https://'));}});return {phone:p,email:e,links:urls};}};
@@ -816,6 +816,8 @@ function profileRecessIcon(name,source=null){
  const merge=make('feMerge');for(const inName of ['porcelainLip','SourceGraphic','innerShade','innerLight'])merge.append(make('feMergeNode',{in:inName}));filter.append(merge);defs.append(filter);
  const glyph=make('g',{filter:'url(#'+fid+')'});glyph.append(...svg.children);svg.append(defs,glyph);return svg;
 }
+// Actual action glyphs use the same local recessed SourceAlpha filter.
+function deepActionGlyph(button,name){button.replaceChildren(profileRecessIcon(name));}
 function showContactProfile(c){
  c=contacts.find(x=>x.id===c.id)||c;if(!c.peer)return;
  const hero=node('div',undefined,'contact-profile-hero'),nameRow=node('div',undefined,'contact-profile-name');nameRow.append(node('h2',c.name||uiText('Контакт')));if(!c.archived){const status=node('span',undefined,'contact-connected-dot');status.setAttribute('role','img');status.setAttribute('aria-label',uiText('Подключён'));status.title=uiText('Подключён');nameRow.append(status);}hero.append(contactProfileAvatar(c),nameRow);if(c.archived)hero.append(node('small',uiText('Архив · только для чтения')));
@@ -1453,8 +1455,8 @@ function aiContactRows(q){
 function appendAiContactSection(list,rows,q){
  if(!aiDialogEntry||!rows.length)return false;
  const section=node('section',undefined,'ai-contact-section'),head=node('div',undefined,'ai-contact-section-head');
- head.append(node('strong',uiText('Мои ИИ')));
- const add=btn('+',()=>showAgentList(),'ai-contact-add');add.setAttribute('aria-label',uiText('Добавить ИИ'));add.title=uiText('Добавить ИИ');head.append(add);section.append(head);
+ section.setAttribute('aria-label',uiText('Мои ИИ'));section.setAttribute('role','group');
+ const add=btn('+',()=>showAgentList(),'ai-contact-add');add.setAttribute('aria-label',uiText('Добавить ИИ'));add.title=uiText('Добавить ИИ');if(typeof deepActionGlyph==='function')deepActionGlyph(add,'plus');head.append(add);section.append(head);
  const cards=node('div',undefined,'ai-contact-cards');
  for(const d of rows){
   const info=agentInfo[d.provider],row=node('div',undefined,'contact ai-contact-row'),button=btn('',()=>openAiContactProfile(d.provider),'contact-main'),avatar=aiAvatar(d.provider),desc=node('span',undefined,'desc');
@@ -1570,7 +1572,7 @@ async function showAiDialog(p,before=null){
  const current=()=>aiDialogCurrent(epoch,session)&&aiDialogView===view&&$('modal').open&&$('modal-title').textContent===title;
  const screen=node('section',undefined,'ai-chat-screen'),notice=node('div',undefined,'ai-chat-notice'),detail=node('small',uiText('Только твой диалог, без передачи контактам. Текст хранится на твоём сервере без сквозного шифрования; выбранный ИИ получит вопрос и недавнюю историю только этого диалога.'),'ai-chat-detail'),summary=node('small',uiText('Личный чат · без сквозного шифрования · API может списать средства.'),'ai-chat-summary'),quota=node('small',undefined,'ai-chat-quota');
  const privacy=btn('ⓘ',()=>{detail.hidden=!detail.hidden;refreshButton.hidden=detail.hidden;privacy.setAttribute('aria-expanded',String(!detail.hidden));},'ai-chat-icon deep-info-action');
- privacy.setAttribute('aria-label',uiText('Как используется история ИИ'));privacy.title=uiText('Как используется история ИИ');privacy.setAttribute('aria-expanded','false');detail.hidden=true;notice.append(summary,privacy,detail,quota);
+ privacy.setAttribute('aria-label',uiText('Как используется история ИИ'));privacy.title=uiText('Как используется история ИИ');if(typeof deepActionGlyph==='function')deepActionGlyph(privacy,'info');privacy.setAttribute('aria-expanded','false');detail.hidden=true;notice.append(summary,privacy,detail,quota);
  const history=node('div',undefined,'ai-dialog-history ai-chat-history');history.setAttribute('role','log');history.setAttribute('aria-label',uiText('История диалога ИИ'));
  const toolbar=node('div',undefined,'ai-chat-toolbar'),live=node('small',uiText('Загружаем историю…'),'ai-chat-live');live.setAttribute('role','status');
  const refreshButton=btn(uiText('Обновить историю'),()=>loadLatest(false),'ai-chat-refresh');refreshButton.setAttribute('aria-label',uiText('Обновить историю'));refreshButton.hidden=true;notice.append(refreshButton);toolbar.append(live);
@@ -1887,7 +1889,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openNewCompose;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.83';
+const CLIENT_VERSION='1.9.85';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -3008,7 +3010,7 @@ function renderInlineGptTools(auto=true){
   const n=d.items.length,x=d.items.reduce((sum,item)=>sum+item.m.media.size,0);
   gptInlineNotice.textContent=n?uiText('Отправить GPT: ')+n+uiText(' фото · ')+mediaSize(x)+uiText('. OpenAI получит только их и вопрос; фото могут содержать метаданные. Расходуется API. Ответ появится в этом чате.'):protectedChat?service+uiText(' получит только твой вопрос, без истории защищённого чата. Расходуется API. Ответ появится в этом чате.'):service+uiText(' получит вопрос и до 12 текстовых сообщений этого чата, без других чатов. Расходуется API. Ответ появится в этом чате.');
   gptInlinePhotos.replaceChildren();if(d.loading)gptInlinePhotos.append(node('small',uiText('Подготавливаем фото…')));
-  for(const item of d.items){const card=node('div',undefined,'gpt-inline-thumb'),remove=btn('×',()=>{if(!inlineDraftCurrent(d))return;d.manual=true;URL.revokeObjectURL(item.url);d.items=d.items.filter(x=>x!==item);renderInlineGptTools(false);},'secondary');remove.setAttribute('aria-label',uiText('Убрать фото ')+safeMediaName(item.m.media.name));card.append(item.image,remove);gptInlinePhotos.append(card);}
+  for(const item of d.items){const card=node('div',undefined,'gpt-inline-thumb'),remove=btn('×',()=>{if(!inlineDraftCurrent(d))return;d.manual=true;URL.revokeObjectURL(item.url);d.items=d.items.filter(x=>x!==item);renderInlineGptTools(false);},'secondary');remove.setAttribute('aria-label',uiText('Убрать фото ')+safeMediaName(item.m.media.name));remove.title=uiText('Убрать фото ')+safeMediaName(item.m.media.name);if(typeof deepActionGlyph==='function')deepActionGlyph(remove,'close');card.append(item.image,remove);gptInlinePhotos.append(card);}
   if(d.error)gptInlinePhotos.append(node('small',d.error,'gpt-inline-error'));
   if(isGpt&&auto&&!d.loading&&!d.items.length&&!d.autoTried&&!d.manual&&!protectedChat&&latestPhotoPrompt(gptPrompt($('message').value))){clearTimeout(gptInlineTimer);gptInlineTimer=setTimeout(()=>{if(inlineDraftCurrent(d)&&latestPhotoPrompt(gptPrompt($('message').value))&&!d.autoTried&&!d.manual)void chooseInlineGptLatest(d,true);},350);}
  }
@@ -3137,7 +3139,7 @@ function showInvitation(link){
  }
  function stage(title,subtitle,children,back=null){
   const head=node('div',undefined,'onboard-hero'),brand=brandCloudElement('logo invite-cloud');head.append(brand,node('h1',title),node('p',subtitle));
-  const top=node('div',undefined,'onboard-top');if(back){const b=btn('',back,'onboard-back');b.setAttribute('aria-label',uiText('Назад'));b.append(settingsIcon('chevron',18));top.append(b);}else top.append(node('span',uiText('Связь'),'onboard-wordmark'));
+  const top=node('div',undefined,'onboard-top');if(back){const b=btn('',back,'onboard-back');b.setAttribute('aria-label',uiText('Назад'));b.title=uiText('Назад');if(typeof deepActionGlyph==='function')deepActionGlyph(b,'back');else b.append(settingsIcon('chevron',18));top.append(b);}else top.append(node('span',uiText('Связь'),'onboard-wordmark'));
   const content=node('div',undefined,'onboard-content');content.append(...children);
   panel.replaceChildren(top,head,content);section.scrollTop=0;window.scrollTo(0,0);
  }

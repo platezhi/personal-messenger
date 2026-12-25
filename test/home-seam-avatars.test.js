@@ -24,7 +24,7 @@ test('seamless home list top corners flat only with joined tabs, no sticky touch
  assert.match(css,/@media\(max-width:680px\)\{\s*#app:not\(\.chat-open\) #sidebar.home-tabs-visible #contacts>\.contact.selected\{background:var\(--panel\)\}/);
  assert.match(css,/#sidebar #contacts>\.contact.selected\{background:var\(--selected\)\}/);
  assert.match(css,/#sidebar #contacts>\.contact>\.contact-main:focus-visible\{outline:2px solid/);
- assert.match(css,/#sidebar.home-tabs-visible \.home-tab-toolbar\{margin-bottom:0\}/);
+ assert.match(css,/#sidebar.home-tabs-visible \.home-tab-toolbar\{margin-bottom:0;padding-bottom:8px;background:linear-gradient\(to top,var\(--panel\) 0 8px,transparent 8px\)\}/);
  assert.doesNotMatch(css,/#sidebar.home-tabs-visible.home-nonpersonal[^}]*margin-bottom:5px/);
 });
 test('generated letters regain original convex palette; only real photos retain recessed overlay',()=>{
@@ -40,4 +40,18 @@ test('generated letters regain original convex palette; only real photos retain 
  assert.match(app,/function avatarImage\(el,data,placeholder\)\{el.replaceChildren\(\);if\(avatarDataValid\(data\)\)\{const image=node\('img',undefined,'avatar-photo'\);image.src=data;image.alt='';el.append\(image\);/);
  assert.match(css,/background-image:url\('\/grok-clay-black-v1.png'\)/);
  assert.match(css,/\.ai-avatar\[data-ai-default-provider="grok"\]\[data-ai-default-ready="true"\]:not\(\[data-local-ai-logo-present="true"\]\)/);
+});
+
+test('folder tabs have same 44px actual hit height and a persistent inert 8px toolbar buffer',()=>{
+ const tab=css.match(/\.home-chat-tab\{[^}]+\}/)?.[0],active=css.match(/\.home-chat-tab\[aria-pressed="true"\]\{[^}]+\}/)?.[0];
+ assert.match(tab,/min-height:44px/);assert.match(active,/min-height:44px/);
+ const toolbar=css.match(/#sidebar\.home-tabs-visible \.home-tab-toolbar\{[^}]+\}/)?.[0];
+ assert.match(toolbar,/padding-bottom:8px/);assert.match(toolbar,/background:linear-gradient\(to top,var\(--panel\) 0 8px,transparent 8px\)/);
+ assert.doesNotMatch(toolbar,/position:|transform:|margin-bottom:-|pointer-events:|z-index:/);
+ assert.match(html,/<div id="home-tab-toolbar"[^>]*><div id="home-chat-tabs"[^>]*><\/div><\/div>/);
+ assert.doesNotMatch(app,/\$\('home-tab-toolbar'\)\.(?:onclick|onpointerdown|onpointerup|addEventListener)/);
+ assert.match(css,/\.home-chat-filters\{margin-top:6px;gap:6px;height:44px;min-height:44px;max-height:44px/);
+ assert.match(css,/@media\(max-width:350px\)\{\.home-tab-toolbar,\.home-chat-filters\{margin-inline:12px\}/);
+ assert.match(css,/@media\(forced-colors:active\)\{#sidebar\.home-tabs-visible \.home-tab-toolbar\{background:Canvas\}/);
+ assert.ok((320-24-4)/3>=44);
 });
