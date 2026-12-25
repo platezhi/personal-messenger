@@ -50,3 +50,5 @@ with build_opener(NoRedirect).open(request, timeout=10) as response:
 
 ## Проверка
 `npm test`; `node --test test/api-receiver.test.js`; опционально существующий локальный Miniflare: `SVYAZ_MINIFLARE=... node tools/receiver-workerd-smoke.mjs`; существующий Chromium: `SVYAZ_CHROMIUM=... node tools/test-receiver-browser.cjs`. Не устанавливать зависимости автоматически. Стандартные лимиты 10 источников, 60/час, 200/сутки на источник, 500/сутки всего, 2000 записей, 7 дней по 0026 сохранены. Тесты не подтверждают реальные датчики, производственный Edge, фоновый режим, доступ/согласие поставщиков.
+
+Готовый однократный локальный sender, Home Assistant и будущая схема Telegram: [практические примеры](receiver-integration-examples.md).

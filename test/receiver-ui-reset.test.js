@@ -91,3 +91,32 @@ test('ordinary Back preserves ordinary input, receiver feed Back reloads same so
  const src=source('b','Fixture');f.queued.push({promise:Promise.resolve({events:[]})},{promise:Promise.resolve({sources:[src]})});await f.ui.feed(src.id,{priority:'urgent',unread:'1'});await f.ui.summary();f.ui.back();
  assert.ok(f.requests.filter(r=>r.path==='receiver/feed?source='+src.id+'&priority=urgent&unread=1').length===2);await Promise.resolve();assert.equal(f.nodes['modal-title'].textContent,'API-приёмник');
 });
+
+test('connection guide copies only explicit source-specific protocol in either language, no credentials, no network',async()=>{
+ for(const lang of ['ru','en']){
+  const f=fixture(lang),t=s=>translateUi(lang,s),a=source('a','First'),b={...source('b','Second'),lastReceived:0},rev=source('c','Revoked',false);
+  f.queued.push({promise:Promise.resolve({sources:[a,b,rev]})});await f.ui.sources();
+  const row=f.find(e=>e.textContent==='Second');row.onclick();
+  assert.ok(f.find(e=>e.textContent===t('Источник настроен · нет видимых событий за последние 7 дней')));
+  const button=f.find(e=>e.textContent===t('Скопировать инструкцию подключения'));assert.ok(button);
+  assert.equal(f.copies.length,0);const count=f.requests.length;button.onclick();
+  assert.equal(f.requests.length,count);assert.equal(f.copies.length,1);
+  const guide=f.copies[0],origin=f.ctx.location.origin,path='/ingress/v1/'+b.id;
+  assert.ok(guide.includes('POST '+origin+path));assert.ok(guide.includes('Source ID: '+b.id));assert.ok(!guide.includes(a.id));assert.ok(!guide.includes('owner-A'));assert.ok(!guide.includes('Second'));
+  assert.ok(guide.includes(['svyaz-api-receiver-v1','POST',origin,path,'<X-Svyaz-Time>','<X-Svyaz-Event>','<SHA-256 hex of exact UTF-8 body bytes>'].join('\n')));
+  assert.ok(guide.includes('HMAC-SHA256'));assert.ok(guide.includes('Content-Type: application/json; charset=utf-8'));assert.ok(guide.includes('Home Assistant'));
+  f.ui.apply([a,rev]);button.onclick();assert.equal(f.copies.length,1);
+  f.ui.close();button.onclick();assert.equal(f.copies.length,1);
+  f.queued.push({promise:Promise.resolve({sources:[a,b,rev]})});await f.ui.sources();f.find(e=>e.textContent==='Revoked').onclick();assert.equal(f.find(e=>e.textContent===t('Скопировать инструкцию подключения')),undefined);
+ }
+});
+test('one-time screen guide never copies raw source key; stale callbacks fail after navigation or gate or owner change',()=>{
+ const f=fixture(),id='d'.repeat(32),secret='f'.repeat(64),label='Скопировать инструкцию подключения';
+ const open=()=>{f.ui.secret({id,secret,path:'/ingress/v1/'+id},f.ctx.key);return f.find(e=>e.textContent===label);};
+ let button=open(),field=f.find(e=>e.tag==='input'&&e.type==='password');assert.equal(f.copies.length,0);button.onclick();
+ assert.equal(f.copies.length,1);assert.ok(f.copies[0].includes(id));assert.ok(!f.copies[0].includes(secret));assert.equal(field.value,secret);
+ f.find(e=>e.textContent==='Скопировать ключ').onclick();assert.equal(f.copies[1],secret);
+ assert.equal(f.requests.length,0);f.ui.modal('Other',makeNode('p','new'));assert.equal(field.value,'');button.onclick();assert.equal(f.copies.length,2);
+ button=open();f.ui.gate(false);f.ui.gate(true);button.onclick();assert.equal(f.copies.length,2);
+ button=open();f.ctx.key='owner-B';button.onclick();assert.equal(f.copies.length,2);
+});

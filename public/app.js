@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.41-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.45-i18n1';
 let uiLanguage=initialLanguage(localStorage);
 const uiText=source=>translateUi(uiLanguage,source);
 const uiLocale=()=>localeCode(uiLanguage);
@@ -1497,7 +1497,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.41';
+const CLIENT_VERSION='1.9.45';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -1589,6 +1589,39 @@ async function receiverOwnerMutation(path,data){receiverMutationBusy++;try{retur
 // The server's owner-authenticated state advertises the flag; no probe or control while off.
 function receiverKindLabel(kind){return kind==='notification'?uiText('Уведомление'):kind==='message'?uiText('Сообщение'):uiText('Все события');}
 function receiverScreenLive(session,marker){return key===session&&receiverAvailable&&$('modal').open&&marker.isConnected;}
+// A copyable, credential-free protocol guide. Construct only from the current origin and public ID;
+// never pass a key, source name, form draft, DOM snapshot or owner credential to this formatter.
+function receiverConnectionGuide(id){
+ if(!/^[a-f0-9]{32}$/.test(id))return '';
+ const origin=location.origin,path='/ingress/v1/'+id;
+ return [
+  uiText('Инструкция подключения источника «Связи»'),
+  'POST '+origin+path,
+  'Source ID: '+id,
+  'Content-Type: application/json; charset=utf-8',
+  '',
+  uiText('Тело: JSON UTF-8 без сжатия, до 16 КиБ. v=1, kind=message или notification (по настройкам источника), text обязателен (до 2000), title необязателен (до 120).'),
+  '{"v":1,"kind":"notification","title":"Test","text":"Synthetic event"}',
+  '',
+  uiText('X-Svyaz-Time: Unix-секунды, 10 цифр, точность ±300 секунд.'),
+  uiText('X-Svyaz-Event: случайный ID, 32 строчных hex-символа.'),
+  uiText('X-Svyaz-Signature: HMAC-SHA256, 64 строчных hex-символа.'),
+  uiText('Ключ подписи: отдельно полученный ключ этого источника, декодировать 64 hex-символа в 32 байта. Не использовать ключ владельца.'),
+  uiText('Подписываемые данные: семь строк UTF-8 через LF, без LF в конце:'),
+  'svyaz-api-receiver-v1','POST',origin,path,'<X-Svyaz-Time>','<X-Svyaz-Event>','<SHA-256 hex of exact UTF-8 body bytes>',
+  '',
+  uiText('202 — принято; 200 — повтор. При неизвестном результате повторить те же байты и ID со свежим временем и подписью. Остановиться при 403/409, отложить при 429. Не следовать перенаправлениям.'),
+  uiText('Для Home Assistant, Python или Node: подпись вычисляет доверенный локальный отправитель. Примеры: docs/api-receiver-mvp.md и docs/receiver-iot-inbox.md в репозитории проекта.'),
+  uiText('Ключ копируется отдельно, хранится закрыто. Настроенный источник не доказывает доставку событий. Инструкция ничего не отправляет.')
+ ].join('\n');
+}
+function receiverGuideButton(session,marker,id,check=()=>true){
+ return btn(uiText('Скопировать инструкцию подключения'),()=>{
+  if(!receiverScreenLive(session,marker)||!check())return;
+  const guide=receiverConnectionGuide(id);if(guide)return copy(guide);
+ },'secondary');
+}
+
 function receiverSelect(label,options,value){const select=node('select');select.setAttribute('aria-label',label);for(const [v,name] of options){const option=node('option',name);option.value=v;select.append(option);}select.value=value||'';return select;}
 function receiverViewMarker(element,view,source=null,filters={}){
  element.dataset.receiverView=view;
@@ -1677,6 +1710,11 @@ function showReceiverSourceForm(source){
   if(source)await showReceiverSources();else showReceiverSecret(d,session);
  },'primary')];
  if(source){
+  const id=source.id;
+  if(source.active&&/^[a-f0-9]{32}$/.test(id)){
+   form.append(node('small',uiText(source.lastReceived>0?'Источник настроен · есть видимое событие за последние 7 дней':'Источник настроен · нет видимых событий за последние 7 дней')));
+   buttons.push(receiverGuideButton(session,name,id,()=>receiverCatalog.some(x=>x.id===id&&x.active)));
+  }
   buttons.push(btn(uiText('Открыть ленту источника'),()=>showReceiverFeed(source.id)));
   buttons.push(btn(uiText('Выдать новый ключ'),()=>action('rotate',uiText('Старый ключ немедленно перестанет работать; источник будет активирован. Продолжить?'),'secret')));
   if(source.active)buttons.push(btn(uiText('Отозвать источник'),()=>action('revoke',uiText('Отозвать ключ и остановить приём новых событий?'),'list')));
@@ -1691,7 +1729,7 @@ function showReceiverSecret(data,session){
  if(!/^[a-f0-9]{32}$/.test(data?.id||'')||!/^[a-f0-9]{64}$/.test(data?.secret||'')||data.path!=='/ingress/v1/'+data.id)throw Error(uiText('Некорректный ответ приёмника'));
  closeModal();const field=node('input'),url=node('input');field.type='password';field.readOnly=true;field.autocomplete='off';field.value=data.secret;data.secret='';field.setAttribute('aria-label',uiText('Ключ подписи источника'));
  url.readOnly=true;url.value=location.origin+data.path;url.setAttribute('aria-label',uiText('Адрес входящих событий'));
- modal(uiText('Ключ источника'),node('p',uiText('Сохрани этот ключ в своём доверенном источнике. Другого просмотра не будет. В ссылке ключа нет.')),url,btn(uiText('Скопировать адрес'),()=>{if(receiverScreenLive(session,field))return copy(url.value);}),field,btn(uiText('Показать ключ'),()=>{if(receiverScreenLive(session,field))field.type=field.type==='password'?'text':'password';}),btn(uiText('Скопировать ключ'),()=>{if(receiverScreenLive(session,field))return copy(field.value);}),node('small',uiText('POST JSON UTF-8, заголовки X-Svyaz-Time, X-Svyaz-Event, X-Svyaz-Signature. Подпись HMAC SHA-256; спецификация в документации проекта.')),btn(uiText('Готово'),()=>{if(!receiverScreenLive(session,field))return;field.value='';closeModal();showReceiverSources();},'primary'));
+ modal(uiText('Ключ источника'),node('p',uiText('Сохрани этот ключ в своём доверенном источнике. Другого просмотра не будет. В ссылке ключа нет.')),url,btn(uiText('Скопировать адрес'),()=>{if(receiverScreenLive(session,field))return copy(url.value);}),field,btn(uiText('Показать ключ'),()=>{if(receiverScreenLive(session,field))field.type=field.type==='password'?'text':'password';}),btn(uiText('Скопировать ключ'),()=>{if(receiverScreenLive(session,field))return copy(field.value);}),node('small',uiText('POST JSON UTF-8, заголовки X-Svyaz-Time, X-Svyaz-Event, X-Svyaz-Signature. Подпись HMAC SHA-256; спецификация в документации проекта.')),receiverGuideButton(session,url,data.id),btn(uiText('Готово'),()=>{if(!receiverScreenLive(session,field))return;field.value='';closeModal();showReceiverSources();},'primary'));
 }
 function showSettings(){
  // A slow network or Safari CSS serialization must never prevent entry to settings.
