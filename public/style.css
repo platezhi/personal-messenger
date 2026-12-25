@@ -891,9 +891,31 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 :root[data-theme="dark"] .home-chat-tab[aria-pressed="true"]{background:var(--surface)}
 .home-chat-tab:focus-visible{outline-offset:-3px}
 #sidebar.home-tabs-visible .list-title{display:none}
-#sidebar .home-tab-toolbar #new-compose{margin-left:0;align-self:center;flex-shrink:0}
-.home-tab-toolbar #unread-total{margin-left:0;align-self:center}
+/* Search and the single compose button share one row; the button remains outside
+   the form (no accidental submit). The unread total does not narrow the tabs. */
+#sidebar .home-search-row{display:flex;align-items:center;gap:8px;min-width:0;flex:none;margin:11px 16px 0}
+#sidebar .home-search-row>#home-search{margin:0;flex:1 1 0;min-width:0}
+#sidebar .home-search-row>#new-compose{margin:0;align-self:center;flex-shrink:0}
+#sidebar .home-search-row>#unread-total{margin-left:0;align-self:center}
+#sidebar:not(.home-tabs-visible) .home-search-row>#new-compose{display:none}
+@media(max-width:350px){#sidebar .home-search-row{margin-inline:12px;gap:6px}#sidebar .home-search-row>#home-search{padding-inline:10px}}
+
 #sidebar.home-tabs-visible .home-tab-toolbar{margin-bottom:0}
+/* A seamless folder/list owns the top edge. No corner notch under the selected
+   tab; keep lower radii and non-folder directories unchanged. */
+#sidebar.home-tabs-visible:not(.home-nonpersonal) #contacts>.contact:first-child,
+#sidebar.home-tabs-visible:has(>#home-chat-filters[hidden]) #contacts>.contact:first-child{
+ border-top-left-radius:0;border-top-right-radius:0
+}
+/* Safari touch can retain :hover after a group dialog closes. This is not
+   unread/selection state. Preserve real hover on fine-pointer desktops. */
+@media(hover:none),(pointer:coarse){
+ #sidebar.home-tabs-visible #contacts>.contact:not(.selected):hover{background:var(--panel)}
+}
+@media(max-width:680px){
+ #app:not(.chat-open) #sidebar.home-tabs-visible #contacts>.contact.selected{background:var(--panel)}
+}
+
 /* Where filters are actually absent, the raised tab meets the list card
    directly; no negative overlap, borders, or change to the compose target. */
 #sidebar.home-tabs-visible.home-nonpersonal:has(>#home-chat-filters:not([hidden])) .home-tab-toolbar{margin-bottom:5px}
@@ -1204,10 +1226,26 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 .avatar[data-clay-tone="3"]{--clay-avatar-light:#f9f2fc;--clay-avatar-mid:#e7d9ef;--clay-avatar-edge:#c5b5d2}
 .avatar[data-clay-tone="4"]{--clay-avatar-light:#fff3ef;--clay-avatar-mid:#f0d8cf;--clay-avatar-edge:#d2afa1}
 .avatar[data-clay-tone]:not(.ai-avatar):not(:has(>img)){
- color:#353c45;font-weight:700;background:radial-gradient(circle at 29% 23%,var(--clay-avatar-light) 0%,var(--clay-avatar-mid) 58%,var(--clay-avatar-edge) 100%);
- text-shadow:0 1px 0 #fff6,0 1.6px 1.5px #1a263f55;box-shadow:inset 1px 1px 2px #fff9,inset -1.5px -2px 3px #33405225,0 2px 4px #202b4230;
+ color:#353c45;font-weight:700;background:radial-gradient(circle at 66% 73%,var(--clay-avatar-light) 0%,var(--clay-avatar-mid) 63%,var(--clay-avatar-edge) 100%);
+ text-shadow:none;box-shadow:inset 2px 2px 4px #33405247,inset -1px -1px 3px #fff9;
 }
-:root[data-theme="dark"] .avatar[data-clay-tone]:not(.ai-avatar):not(:has(>img)){box-shadow:inset 1px 1px 2px #fff8,inset -1.5px -2px 3px #33405230,0 2px 4px #0005}
+:root[data-theme="dark"] .avatar[data-clay-tone]:not(.ai-avatar):not(:has(>img)){box-shadow:inset 2px 2px 4px #151c2b66,inset -1px -1px 3px #ffffff77}
+/* Photos are real image children; draw a narrow recess on their existing
+   wrappers, never on the image bytes. Keep existing shape and hit geometry. */
+:is(.avatar:not(.ai-avatar),.message-avatar:not(.ai-avatar),#profile-logo:not(.brand-cloud),.profile-preview:not(.brand-cloud)):has(>.avatar-photo){
+ position:relative;overflow:hidden;box-shadow:none
+}
+:is(.avatar:not(.ai-avatar),.message-avatar:not(.ai-avatar),#profile-logo:not(.brand-cloud),.profile-preview:not(.brand-cloud)):has(>.avatar-photo)::after{
+ content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+ box-shadow:inset 2px 3px 5px #18243366,inset -1px -1px 3px #ffffff8a
+}
+:root[data-theme="dark"] :is(.avatar:not(.ai-avatar),.message-avatar:not(.ai-avatar),#profile-logo:not(.brand-cloud),.profile-preview:not(.brand-cloud)):has(>.avatar-photo)::after{
+ box-shadow:inset 2px 3px 5px #0008,inset -1px -1px 3px #ffffff65
+}
+@media(forced-colors:active){
+ :is(.avatar:not(.ai-avatar),.message-avatar:not(.ai-avatar),#profile-logo:not(.brand-cloud),.profile-preview:not(.brand-cloud)):has(>.avatar-photo)::after{content:none}
+ :root[data-theme="dark"] :is(.avatar:not(.ai-avatar),.message-avatar:not(.ai-avatar),#profile-logo:not(.brand-cloud),.profile-preview:not(.brand-cloud)):has(>.avatar-photo)::after{content:none}
+}
 
 /* Authorized 2048×512 user sprite: crop 332×332, four real providers only. */
 .ai-avatar[data-ai-default-provider]{position:relative;overflow:hidden}

@@ -53,7 +53,7 @@ test('actual catalogs yield one tab row, groups/AI/sources separate, no syntheti
  f.ui.receiverGate(false);f.ui.render();assert.equal(es['contacts-title'].textContent,'Chats');assert.deepEqual(es['home-chat-tabs'].children.map(x=>x.textContent),['Chats','Groups','AI']);assert.deepEqual(f.rows(),['GPT','Read fixture','Unread fixture']);
 });
 test('category and filters directly below search, responsive tab strip and original chat/call icon sizes',()=>{
- assert.match(html,/<\/form><div id="home-tab-toolbar"[^>]+hidden><div id="home-chat-tabs"[^>]+hidden><\/div><span id="unread-total"[^>]+hidden>0<\/span><button id="new-compose"[\s\S]*?<\/button><\/div><div id="home-chat-filters"[^>]+hidden><\/div><div class="side-actions">/);
+ assert.match(html,/<div class="home-search-row"><form id="home-search"[\s\S]*?<\/form><span id="unread-total"[^>]+hidden>0<\/span><button id="new-compose"[\s\S]*?<\/button><\/div><div id="home-tab-toolbar"[^>]+hidden><div id="home-chat-tabs"[^>]+hidden><\/div><\/div><div id="home-chat-filters"[^>]+hidden><\/div><div class="side-actions">/);
  assert.match(css,/\.home-chat-tabs\{overflow-x:auto;scrollbar-width:none/);
  assert.match(css,/\.home-chat-tab\{[^}]*white-space:nowrap/);
  assert.match(css,/@media\(max-width:350px\)\{\.home-tab-toolbar,\.home-chat-filters\{margin-inline:12px\}/);

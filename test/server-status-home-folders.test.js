@@ -34,13 +34,13 @@ test('confirmed refresh vs browser connectivity, status label and click always m
  assert.match(app,/renderContacts\(\);status\(true\)/);assert.match(app,/if\(session\(\)\)\{syncToken=null;status\(false\);\}/);assert.match(app,/window.addEventListener\('online',\(\)=>void refresh\(true\)\)/);
 });
 test('folder tabs and compact status fit narrow phone and preserve keyboard/filters/plus outside scroll',()=>{
- assert.match(html,/<div id="home-tab-toolbar"[^>]+hidden><div id="home-chat-tabs"[^>]+hidden><\/div><span id="unread-total"[\s\S]*?<button id="new-compose"[^>]+aria-label="Написать сообщение"[\s\S]*?<\/button><\/div><div id="home-chat-filters"/);
+ assert.match(html,/<div class="home-search-row"><form id="home-search"[\s\S]*?<\/form><span id="unread-total"[\s\S]*?<button id="new-compose"[^>]+aria-label="Написать сообщение"[\s\S]*?<\/button><\/div><div id="home-tab-toolbar"[^>]+hidden><div id="home-chat-tabs"[^>]+hidden><\/div><\/div><div id="home-chat-filters"/);
  assert.match(css,/\.home-tab-toolbar\{display:flex;align-items:flex-end;flex:none;min-width:0/);
  assert.match(css,/\.home-chat-tabs\{overflow-x:auto;scrollbar-width:none;[^}]+flex:1 1 0/);
  assert.match(css,/\.home-chat-tab\{[^}]+border-radius:12px 12px 0 0/);
  assert.match(css,/\.home-chat-tab\[aria-pressed="true"\]\{[^}]+background:var\(--panel\);border:0/);
  assert.match(css,/#sidebar.home-tabs-visible \.list-title\{display:none\}/);
- assert.match(css,/#sidebar \.home-tab-toolbar #new-compose\{[^}]+flex-shrink:0/);
+ assert.match(css,/#sidebar \.home-search-row>#new-compose\{[^}]+flex-shrink:0/);
  assert.match(css,/@media\(max-width:350px\)\{#sidebar \.header-actions\{gap:4px\}#server-status\{width:30px;flex-basis:30px\}/);
  assert.match(css,/\.home-chat-tab:focus-visible\{outline-offset:-3px\}/);
  assert.ok(320-28-8-12-30-108-38>=90);
