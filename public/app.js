@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.143-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.145-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -1480,7 +1480,10 @@ function appendReceiverCards(list,sources){
 }
 // Separate owner-only AI chats; future source adapters can supply real categories.
 let aiDialogRows=[],aiDialogFilter='personal',homePersonalFilter='all',homeUnreadFilters={groups:'all',ai:'all',receiver:'all'},homeGroupUnreadSupported=false,homeAiUnreadSupported=false,homeTabSignature='',aiDialogEpoch=0,aiDialogView=0,aiDialogRefreshSeq=0,aiDialogEntry=false,aiDialogDrafts=new Map(),aiDialogBusy=new Set();
+let aiImageSession=null;
+function disposeAiImageSession(){const x=aiImageSession;aiImageSession=null;if(!x)return;x.controller?.abort();if(x.blob)releaseMediaDownload(x.blob);x.block?.replaceChildren();x.block?.remove?.();}
 function aiDialogReset(){
+ disposeAiImageSession();
  aiDialogEpoch++;aiDialogView++;aiDialogRefreshSeq++;
  const privateTitle=title=>typeof title==='string'&&(title.startsWith(uiText('Диалог · '))||title===uiText('Новый диалог ИИ')||title===uiText('Профиль ИИ')||Object.values(agentInfo).some(info=>title===info.name));
  if(($('modal')?.open&&privateTitle($('modal-title')?.textContent))||(typeof modalHistory!=='undefined'&&modalHistory.some(x=>privateTitle(x.title))))closeModal();
@@ -1702,6 +1705,7 @@ async function openAiContactProfile(provider){
 // Owner-only transient preview; no upload, automatic send, history or regeneration.
 // Static labels pass through i18n. Generated document data is rendered verbatim.
 const loadAiOfficeModule=()=>import('./office-artifacts.js');
+const loadAiImageModule=()=>import('./ai-image-output.js');
 function aiOfficeOutcome(turn){
  if(turn?.artifact_type==='docx'&&turn.status==='answered')return uiText('Word подготовлен. Файл доступен только в открытом предпросмотре; история хранит лишь эту отметку.');
  if(turn?.artifact_type==='xlsx'&&turn.status==='answered')return uiText('Excel подготовлен. Файл доступен только в открытом предпросмотре; история хранит лишь эту отметку.');
@@ -1781,6 +1785,7 @@ async function aiAnalysisDecodeImage(mime,raw,base64){
  }finally{image.removeAttribute?.('src');}
 }
 async function showAiDialog(p,before=null){
+ disposeAiImageSession();
  if(!aiDialogEntry||!Object.hasOwn(agentInfo,p))return;
  const info=agentInfo[p],epoch=aiDialogEpoch,session=key,view=++aiDialogView,title=info.name;
  const current=()=>aiDialogCurrent(epoch,session)&&aiDialogView===view&&$('modal').open&&$('modal-title').textContent===title;
@@ -1798,7 +1803,8 @@ async function showAiDialog(p,before=null){
  const setup=btn(uiText('Настроить API-ключ'),()=>showAgentConfig(p),'ai-chat-setup');setup.hidden=true;
  const attachmentInput=node('input');attachmentInput.type='file';attachmentInput.hidden=true;
  const attachmentPreview=node('div',undefined,'ai-chat-attachment-preview');attachmentPreview.hidden=true;
- compose.append(field,plus,send);footer.append(attachmentPreview,attachmentInput,compose,setup);
+ const imageConsent=node('div',undefined,'ai-chat-image-consent');imageConsent.hidden=true;
+ compose.append(field,plus,send);footer.append(imageConsent,attachmentPreview,attachmentInput,compose,setup);
  screen.dataset.aiChatProvider=p;screen.append(notice,toolbar,history,footer);modal(title,screen);
  // The standard back button stays in the shared modal header; only this view adds
  // a small provider avatar. Static textContent remains the exact provider name.
@@ -1831,6 +1837,9 @@ async function showAiDialog(p,before=null){
  const rememberAttachmentIntent=()=>{const prior=aiDialogDrafts.get(p);if(!prior?.attachmentIntent||prior.text!==field.value)aiDialogDrafts.set(p,{text:field.value,id:id(),attachmentIntent:true});};
  const clearAttachment=()=>{attachmentSerial++;attachmentLoading=false;attachment=null;attachmentIssue='';const prior=aiDialogDrafts.get(p);if(prior?.attachmentIntent){if(field.value.trim())aiDialogDrafts.set(p,{text:field.value,id:id()});else aiDialogDrafts.delete(p);}attachmentPreview.replaceChildren();attachmentPreview.hidden=true;};
  const invalidateAttachment=message=>{clearAttachment();attachmentIssue=message;rememberAttachmentIntent();paintAttachment();};
+ const imageCap=()=>p==='gpt'&&data?.imageGeneration===1;
+ let imageQuoteBusy=false,imagePreview=null;
+ const clearImageConsent=()=>{imageConsent.hidden=true;imageConsent.replaceChildren();};
  const analysisCap=()=>{const caps=data?.attachmentAnalysis;return caps?.version===1&&caps.model===data?.config?.model&&Array.isArray(caps.formats)&&caps.formats.length?caps:null;};
  const paintAttachment=()=>{
   attachmentPreview.replaceChildren();attachmentPreview.hidden=!attachment&&!attachmentIssue;
@@ -1875,6 +1884,7 @@ async function showAiDialog(p,before=null){
   const cap=analysisCap();if(attachment&&(!cap||cap.model!==attachment.model)){invalidateAttachment(uiText('Файл не готов к отправке. Выбери другой или убери файл.'));send.disabled=true;}
   plus.hidden=!cap;plus.disabled=!usable||loading||attachmentLoading;attachmentInput.accept=cap?.formats.join(',')||'';
   send.setAttribute('aria-label',uiText(attachment?'Отправить файл выбранному ИИ':'Отправить'));
+  if(!imageCap()||!field.value.trim()||attachment||attachmentLoading||attachmentIssue)clearImageConsent();
   resizeAiChatField(field);
  };
  const storeDraft=()=>{
@@ -1882,12 +1892,48 @@ async function showAiDialog(p,before=null){
   if(!field.value.trim())aiDialogDrafts.delete(p);
   else if(aiDialogDrafts.get(p)?.text!==field.value)aiDialogDrafts.set(p,{text:field.value,id:id()});
  };
- field.oninput=()=>{if(!current())return;if(recovery&&field.value!==recovery.text){recovery=null;recoveryButton.hidden=!turns.some(x=>x.status==='pending');}storeDraft();updateComposer();};
+ field.oninput=()=>{if(!current())return;clearImageConsent();if(recovery&&field.value!==recovery.text){recovery=null;recoveryButton.hidden=!turns.some(x=>x.status==='pending');}storeDraft();updateComposer();};
  field.onfocus=()=>resizeAiChatField(field);
  field.addEventListener?.('compositionstart',()=>{composing=true;});
  field.addEventListener?.('compositionend',()=>{composing=false;field.oninput();});
  field.onkeydown=e=>composerEnter(e,composing,()=>{if(!send.disabled)compose.requestSubmit();});
  compose.onsubmit=e=>{e.preventDefault();if(!composing&&!send.disabled)void sendQuestion();};
+ async function quoteImage(){
+  if(!current()||!imageCap()||sending||loading||attachment||attachmentLoading||attachmentIssue||imageQuoteBusy||!imageConsent.hidden||aiDialogBusy.has(p))return;
+  const prompt=field.value.trim();if(!prompt||composerHasObject(prompt))return;
+  imageQuoteBusy=true;clearImageConsent();
+  try{
+   const quote=await api('ai-image/quote',{prompt},15000);
+   if(!current()||!imageCap()||field.value.trim()!==prompt||attachment||attachmentIssue||attachmentLoading||sending)return;
+   if(quote?.model!=='gpt-image-2.6-flare'||quote.size!==816||quote.quality!=='low'||quote.format!=='webp'||quote.dailyLimit!==1||quote.priceVariable!==true||quote.textInputPerMillionUsd!==5||quote.imageOutputPerMillionUsd!==30||typeof quote.signature!=='string'||typeof quote.id!=='string'||!Number.isSafeInteger(quote.expires))throw Error(uiText('Генерация изображений пока недоступна'));
+   const warning=node('small',uiText('OpenAI · GPT-Image-2.6 Flare · 816×816 · 1 изображение. Примерно $0.022 за изображение плюс входной текст. Тарифы: $5 за 1 млн входных текстовых токенов и $30 за 1 млн выходных токенов изображения. Это оценка, а не максимум; точная сумма заранее не известна. Автоповтора нет. Доступ проекта проверится при запросе. Только описание, без истории и файлов. Один запрос в день; результат временный, скачай его.'));
+   const confirm=btn(uiText('Подтвердить платную генерацию'),()=>generateImage(prompt,quote));
+   imageConsent.replaceChildren(warning,confirm,btn(uiText('Отмена'),clearImageConsent));imageConsent.hidden=false;
+  }catch(e){if(current())live.textContent=e.message||uiText('Генерация изображений пока недоступна');}
+  finally{imageQuoteBusy=false;}
+ }
+ async function generateImage(prompt,quote){
+  if(!current()||!imageCap()||imageConsent.hidden||sending||loading||attachment||attachmentLoading||attachmentIssue||aiDialogBusy.has(p)||field.value.trim()!==prompt||quote.expires<Date.now())return;
+  clearImageConsent();disposeAiImageSession();imagePreview=null;recovery=null;recoveryButton.hidden=true;
+  const controller=new AbortController(),operation={controller,blob:null,block:null};aiImageSession=operation;
+  aiDialogBusy.add(p);sending=true;live.textContent=uiText('Создаём изображение…');updateComposer();
+  imageConsent.replaceChildren(node('small',uiText('Отмена может не остановить уже оплаченный запрос.')),btn(uiText('Отменить ожидание'),()=>{controller.abort();clearImageConsent();if(current())live.textContent=uiText('Изображение не получено. Запрос мог быть оплачен. Автоповтора нет.');}));imageConsent.hidden=false;
+  const timer=setTimeout(()=>controller.abort(),135000);
+  try{
+   const request=await fetch('/api/ai-image/generate',{method:'POST',headers:{Authorization:'Bearer '+session,'Content-Type':'application/json'},cache:'no-store',redirect:'error',signal:controller.signal,body:JSON.stringify({prompt,id:quote.id,expires:quote.expires,signature:quote.signature,consent:true})});
+   const mod=await loadAiImageModule();
+   if(!request.ok){const explanation=await mod.readImageFailure(request);if(current())live.textContent=uiText(explanation);return;}
+   const bytes=await mod.readImageEnvelope(request);
+   if(!current()||aiImageSession!==operation||controller.signal.aborted)return;
+   const preview=await mod.prepareImagePreview(bytes,{signal:controller.signal});
+   if(!current()||aiImageSession!==operation||controller.signal.aborted)return;
+   operation.blob=preview.blob;preview.canvas.setAttribute('role','img');preview.canvas.setAttribute('aria-label',uiText('Сгенерированное изображение'));
+   const block=node('div',undefined,'ai-generated-image');operation.block=block;
+   block.append(node('div',prompt,'ai-chat-message'),preview.canvas,node('small',uiText('Изображение временное. Скачай его, пока чат открыт.')),btn(uiText('Скачать изображение'),()=>{if(current()&&aiImageSession===operation)mediaDownload(preview.blob,'svyaz-image.webp');}));
+   imagePreview={operation,block};field.value='';aiDialogDrafts.delete(p);paintHistory();scrollBottom();live.textContent='';
+  }catch{if(current())live.textContent=uiText('Изображение не получено. Запрос мог быть оплачен. Автоповтора нет.');}
+  finally{clearTimeout(timer);if(aiDialogEpoch===epoch){aiDialogBusy.delete(p);sending=false;if(current()){if(controller.signal.aborted&&live.textContent===uiText('Создаём изображение…'))live.textContent=uiText('Изображение не получено. Запрос мог быть оплачен. Автоповтора нет.');clearImageConsent();updateComposer();}}}
+ }
  const quotaReached=()=>!!data?.config?.configured&&Number.isSafeInteger(data.config.used)&&Number.isSafeInteger(data.config.limit)&&data.config.limit>0&&data.config.used>=data.config.limit;
  const setQuota=()=>{quota.textContent=data?.config?.configured?uiText('Запросы сегодня (UTC)')+': '+data.config.used+' / '+data.config.limit:'';};
  const paintHistory=()=>{
@@ -1908,11 +1954,12 @@ async function showAiDialog(p,before=null){
    }
    const question=node('div',undefined,'bubble out ai-dialog-bubble ai-dialog-out');question.append(node('div',turn.prompt,'ai-chat-message'));
    const stamp=aiChatStamp(turn.created);if(stamp)question.append(node('time',stamp,'ai-chat-time'));row('out',question);
-   if(turn.status==='answered'){const answer=node('div',aiOfficeOutcome(turn),'bubble ai-dialog-bubble ai-dialog-in');if(turn.unread===true&&/^[a-f0-9]{32}$/.test(turn.id||''))answer.dataset.homeUnreadId=turn.id;row('in',answer);}
+   if(turn.status==='answered'){const answer=node('div',aiOfficeOutcome(turn),'bubble ai-dialog-bubble ai-dialog-in');if(typeof turn.answer==='string'&&/(?:^|\n)\s*```svg(?:\s|$)/i.test(turn.answer))answer.append(node('small',uiText('Это текстовый SVG-код, а не полученное изображение. Код не выполняется.'),'ai-dialog-status'));if(turn.unread===true&&/^[a-f0-9]{32}$/.test(turn.id||''))answer.dataset.homeUnreadId=turn.id;row('in',answer);}
    else history.append(node('small',turn.status==='pending'?uiText('Ответ пока не подтверждён. Повтор автоматически не выполняется.'):(uiServerError(turn.error)||uiText('Ответ не получен. Запрос мог быть оплачен.')),'ai-dialog-status'));
   }
   if(pending&&!turns.some(x=>x.id===pending.id)){row('out',node('div',pending.text,'bubble out ai-dialog-bubble ai-dialog-out'));history.append(node('small',uiText('ИИ отвечает…'),'ai-dialog-status'));}
-  if(!turns.length&&!pending)history.append(node('small',uiText('Начни личный диалог с ')+info.name+'. '+summary.textContent,'ai-chat-empty'));
+  if(imagePreview&&aiImageSession===imagePreview.operation)row('in',imagePreview.block);
+  if(!turns.length&&!pending&&!imagePreview)history.append(node('small',uiText('Начни личный диалог с ')+info.name+'. '+summary.textContent,'ai-chat-empty'));
  };
  const historyPath=cursor=>'ai-dialogs/history?provider='+encodeURIComponent(p)+(cursor?'&before='+cursor.created+'&beforeId='+encodeURIComponent(cursor.id):'');
  async function loadLatest(initial=false){
@@ -1963,6 +2010,8 @@ async function showAiDialog(p,before=null){
   if(composerHasObject(text)){toast(uiText(composerObjectHint));return;}
   const channelIntent=typeof channelCommand==='function'?channelCommand(text):null;
   if(channelIntent){if(attachment||artifactType){toast(uiText('Убери вложение перед созданием канала'));return;}const commandDraft=field.value;channelOpenCreate({...channelIntent,provider:p},()=>{if(aiDialogCurrent(epoch,session)&&aiDialogDrafts.get(p)?.text===commandDraft)aiDialogDrafts.delete(p);});return;}
+  const imageIntent=/^(?:(?:создай|сделай|нарисуй|сгенерируй)\s+(?:мне\s+)?(?:картинку|изображение|рисунок)|(?:create|generate|draw|make)\s+(?:(?:me|an|a|the)\s+){0,2}(?:image|picture|illustration))(?=\s|[:,.!?]|$)/iu.test(text);
+  if(imageIntent){if(attachment){toast(uiText('Убери файл'));return;}if(!imageCap()){live.textContent=uiText('Генерация изображений пока недоступна');return;}await quoteImage();return;}
   // The owner may have changed today's limit in another view. Refresh it
   // read-only on the explicit Send action before attempting a paid request.
   if(quotaReached()){
@@ -2307,7 +2356,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.143';
+const CLIENT_VERSION='1.9.145';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -2659,7 +2708,7 @@ const mediaSize=n=>n>=1024*1024?(n/(1024*1024)).toFixed(1)+uiText(' МБ'):Math.
 const mediaTitle=m=>safeMediaMime(m.mime).startsWith('image/')?uiText('Фото'):safeMediaMime(m.mime).startsWith('video/')?uiText('Видео'):safeMediaMime(m.mime).startsWith('audio/')?uiText('Аудио'):uiText('Файл');
 let mediaUploadBusy=false,mediaChosenContact=null,mediaRecordSession=null,mediaModalUrls=new Set(),mediaModalPending=null,mediaDownloadUrls=new Map(),mediaDraftView=null;
 const mediaUploadDrafts=new Map();
-function cleanupMediaModal(){if(mediaDraftView){const view=mediaDraftView;mediaDraftView=null;view.draft.attempt?.controller.abort();releaseMediaDraftPreview(view);}mediaModalPending?.abort();mediaModalPending=null;for(const u of mediaModalUrls)URL.revokeObjectURL(u);mediaModalUrls.clear();const s=mediaRecordSession;mediaRecordSession=null;if(s){s.keep=false;clearTimeout(s.timer);try{if(s.recorder&&s.recorder.state!=='inactive')s.recorder.stop();}catch{}s.stream?.getTracks().forEach(t=>t.stop());}}
+function cleanupMediaModal(){if(typeof disposeAiImageSession==="function")disposeAiImageSession();if(mediaDraftView){const view=mediaDraftView;mediaDraftView=null;view.draft.attempt?.controller.abort();releaseMediaDraftPreview(view);}mediaModalPending?.abort();mediaModalPending=null;for(const u of mediaModalUrls)URL.revokeObjectURL(u);mediaModalUrls.clear();const s=mediaRecordSession;mediaRecordSession=null;if(s){s.keep=false;clearTimeout(s.timer);try{if(s.recorder&&s.recorder.state!=='inactive')s.recorder.stop();}catch{}s.stream?.getTracks().forEach(t=>t.stop());}}
 function mediaObjectUrl(blob){const url=URL.createObjectURL(blob);mediaModalUrls.add(url);return url;}
 function releaseMediaDownload(blob){const item=mediaDownloadUrls.get(blob);if(!item)return;clearTimeout(item.timer);URL.revokeObjectURL(item.url);mediaDownloadUrls.delete(blob);}
 function clearMediaDownloads(){for(const blob of mediaDownloadUrls.keys())releaseMediaDownload(blob);}
