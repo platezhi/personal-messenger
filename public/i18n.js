@@ -10,6 +10,7 @@ const english=Object.freeze({
  "Создать группу и пригласить": "Create group and invite",
  "Новая группа": "New group",
  "Выбор участников": "Choose participants",
+ "Группа": "Group",
  "Максимум 24 приглашённых и ты": "Up to 24 invitees plus you",
  "Выбрано: ": "Selected: ",
  "Далее": "Next",

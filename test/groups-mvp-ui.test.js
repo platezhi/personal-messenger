@@ -71,9 +71,12 @@ test('new compose entry creates group and individual links after explicit consen
  c.ui.openCompose();assert.ok(!find(c.elements.modal,x=>x.tag==='button'&&x.textContent==='Создать группу'));
  const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');assert.match(html,/id="new-compose"[^>]+aria-label="Написать сообщение"/);assert.match(src,/\$\('new-compose'\)\.onclick=openNewCompose/);
  const invitation=await a.api('invite',{});await c.api('connect',{link:invitation.link});a.contacts.splice(0,a.contacts.length,...(await a.api('state')).contacts);
- a.ui.openCompose();assert.equal(a.elements['modal-title'].textContent,'Написать сообщение');
- await a.click('Создать группу');assert.equal(a.elements['modal-title'].textContent,'Выбор участников');
- const selected=a.get('input','B');selected.checked=true;selected.onchange();const second=a.get('input','C');second.checked=true;second.onchange();
+ a.ui.openCompose();assert.equal(a.elements['modal-title'].textContent,'Группа');
+ assert.ok(!find(a.elements.modal,x=>x.tag==='button'&&['Создать группу','Добавить контакт','Пригласить'].includes(x.textContent)));
+ assert.equal(a.get('button','Далее').disabled,true);await a.click('Далее');assert.equal(a.elements['modal-title'].textContent,'Группа');
+ assert.ok(find(a.elements.modal,x=>x.className==='new-compose-section'&&x.textContent==='B'));
+ const selected=a.get('input','B');assert.equal(find(a.elements.modal,x=>x.className==='new-compose-choice'&&x.childNodes.includes(selected)).childNodes[0],selected);
+ selected.checked=true;selected.onchange();assert.equal(a.get('button','Далее').disabled,false);const second=a.get('input','C');second.checked=true;second.onchange();
  const search=a.get('input','Поиск контактов');search.value='missing';search.oninput();assert.ok(!find(a.elements.modal,x=>x.tag==='input'&&x.type==='checkbox'));
  search.value='';search.oninput();assert.equal(a.get('input','B').checked,true);
  await a.click('Далее');a.get('input','Название группы').value='Новая семья';
@@ -94,9 +97,23 @@ test('new compose entry creates group and individual links after explicit consen
  await a.click('Открыть чат');assert.equal(a.elements['modal-title'].textContent,'Группы · чат');
  // The picker is bounded at 24 distinct peers and filters pending/archived rows.
  a.contacts.push(...Array.from({length:25},(_,i)=>({id:(i+1).toString(16).padStart(32,'0'),peer:'https://p'+i+'.group-test.workers.dev',name:'P'+String(i).padStart(2,'0')})),{id:'archived',peer:'https://archived.group-test.workers.dev',name:'Archived',archived:true},{id:'pending',name:'Pending'});
- a.ui.openCompose();await a.click('Создать группу');
+ a.ui.openCompose();assert.equal(a.elements['modal-title'].textContent,'Группа');
  for(let i=0;i<25;i++){const x=a.get('input','P'+String(i).padStart(2,'0'));x.checked=true;x.onchange();assert.equal(x.checked,i<24);}
  assert.ok(!find(a.elements.modal,x=>x.attrs['aria-label']==='Archived'||x.attrs['aria-label']==='Pending'));
- assert.ok(find(a.elements.modal,x=>x.textContent==='Выбрано: 24 / 24'));
+ assert.ok(find(a.elements.modal,x=>x.textContent==='24 / 24'));
  assert.equal((await a.api('groups/list',{})).hosted.length,1);
+});
+
+test('group picker mirrors selection and next into actual modal header without leaking into other screens',async()=>{
+ const fn=src.slice(src.indexOf('function syncGroupPickerHeader('),src.indexOf('function renderModalScreen('));
+ const toggles=new Map(),modal={classList:{toggle(k,v){toggles.set(k,v);}}},count={},headerNext={};
+ const elements={'modal':modal,'group-picker-count':count,'group-picker-next':headerNext};let calls=0;
+ const context=vm.createContext({$:id=>elements[id]});
+ vm.runInContext(fn+'\n globalThis.sync=syncGroupPickerHeader;',context);
+ const value={className:'new-compose-count',textContent:'0 / 24'},next={className:'new-compose-next',textContent:'Далее',disabled:true,onclick:()=>{calls++;}};
+ context.sync([value,next]);assert.equal(toggles.get('group-picker-screen'),true);assert.equal(count.textContent,'0 / 24');assert.equal(headerNext.disabled,true);
+ value.textContent='2 / 24';next.disabled=false;context.sync([value,next]);assert.equal(count.textContent,'2 / 24');assert.equal(headerNext.disabled,false);await headerNext.onclick();assert.equal(calls,1);
+ context.sync([]);assert.equal(toggles.get('group-picker-screen'),false);assert.equal(headerNext.hidden,true);assert.equal(count.hidden,true);assert.equal(headerNext.onclick,null);
+ context.sync([value,next]);assert.equal(count.textContent,'2 / 24');assert.equal(headerNext.hidden,false);
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');assert.match(html,/id="group-picker-count"[^>]*hidden/);assert.match(html,/id="group-picker-next"[^>]*hidden/);
 });

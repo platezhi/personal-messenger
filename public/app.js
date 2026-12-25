@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.51-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.53-i18n1';
 let uiLanguage=initialLanguage(localStorage);
 const uiText=source=>translateUi(uiLanguage,source);
 const uiLocale=()=>localeCode(uiLanguage);
@@ -285,10 +285,21 @@ function node(tag,text,cl){const e=document.createElement(tag);if(text!==undefin
 const modalHistory=[];
 function scrubReceiverSecretNodes(children){for(const child of children){if(child.tagName==='INPUT')child.value='';for(const input of child.querySelectorAll?.('input')||[])input.value='';}}
 function clearModalHistory(){for(const entry of modalHistory)if(entry.title===uiText('Ключ источника'))scrubReceiverSecretNodes(entry.children);modalHistory.length=0;}
+// Mirror picker controls in the actual dialog header, retaining the original
+// elements in the suspended body so Back restores the exact selection.
+function syncGroupPickerHeader(children){
+ const dialog=$('modal'),count=$('group-picker-count'),next=$('group-picker-next');
+ if(!count||!next)return;
+ const picked=children.find(child=>child.className==='new-compose-count'),action=children.find(child=>child.className==='new-compose-next');
+ const enabled=!!(picked&&action);
+ dialog.classList.toggle('group-picker-screen',enabled);count.hidden=!enabled;next.hidden=!enabled;
+ count.textContent=enabled?picked.textContent:'';next.textContent=enabled?action.textContent:'';
+ next.disabled=!enabled||action.disabled;next.onclick=enabled?()=>action.onclick():null;
+}
 function renderModalScreen(title,children,scroll=0){
  const dialog=$('modal'),body=$('modal-body'),attachment=title===uiText('Отправить вложение');dialog.classList.add('detail-sheet');dialog.classList.toggle('settings-screen',title===uiText('Настройки'));dialog.classList.toggle('attachment-sheet',attachment);dialog.classList.toggle('photo-gallery',title===uiText('Фото'));dialog.classList.toggle('gallery-chrome-hidden',false);dialog.classList.toggle('compact-sheet',attachment||title.endsWith('?'));
  $('modal-title').textContent=title;const close=$('close');close.setAttribute('aria-label',attachment?uiText('Закрыть и сохранить черновик'):title.endsWith('?')?uiText('Отмена'):uiText('Назад'));close.querySelector('path')?.setAttribute('d',attachment?'M6 6l12 12M18 6 6 18':'m15 18-6-6 6-6');
- body.replaceChildren(...children);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;body.scrollTop=scroll;
+ body.replaceChildren(...children);syncGroupPickerHeader(children);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;body.scrollTop=scroll;
 }
 function modal(title,...children){
  const dialog=$('modal'),body=$('modal-body'),previous=$('modal-title').textContent;
@@ -1650,7 +1661,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openNewCompose;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.51';
+const CLIENT_VERSION='1.9.53';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -2884,7 +2895,7 @@ const loginInviteButton=btn(uiText('У меня есть приглашение'
 const groupsMvpWarning='Без сквозного шифрования: сервер создателя видит открытые тексты. Удаление участника не удаляет его прошлые копии.';
 let groupsMvpEpoch=0,groupsMvpScreen=0,groupsMvpKey='',groupsMvpEntry=false,groupsMvpRows=[],groupsMvpDraft=null,groupsMvpInvite=null,groupsMvpTimer=0,groupsMvpBusy=0;
 const groupsMvpCurrent=(epoch,screen)=>epoch===groupsMvpEpoch&&!!key&&key===groupsMvpKey&&me&&screen===groupsMvpScreen;
-function resetGroupsMvp(){if(groupsMvpOpen()||['Написать сообщение','Выбор участников','Новая группа','Приглашения в группу'].some(t=>$('modal-title').textContent===uiText(t)))closeModal();groupsComposeDraft=null;clearTimeout(groupsMvpTimer);groupsMvpTimer=0;groupsMvpBusy=0;groupsMvpEpoch++;groupsMvpScreen++;groupsMvpKey=key;groupsMvpEntry=false;groupsMvpRows=[];groupsMvpDraft=null;}
+function resetGroupsMvp(){if(groupsMvpOpen()||['Написать сообщение','Выбор участников','Группа','Новая группа','Приглашения в группу'].some(t=>$('modal-title').textContent===uiText(t)))closeModal();groupsComposeDraft=null;clearTimeout(groupsMvpTimer);groupsMvpTimer=0;groupsMvpBusy=0;groupsMvpEpoch++;groupsMvpScreen++;groupsMvpKey=key;groupsMvpEntry=false;groupsMvpRows=[];groupsMvpDraft=null;}
 function groupsMvpDialog(title,...children){clearTimeout(groupsMvpTimer);groupsMvpTimer=0;clearModalHistory();cleanupMediaModal();renderModalScreen(title,children);}
 function groupStatusLabel(status){
  const labels={active:'Активно',joining:'Вступление',leaving:'Выход',rejected:'Отклонено',revoked:'Отозвано',unsupported:'Не поддерживается',queued:'В очереди',failed:'Ошибка',sent:'Отправлено',invited:'Приглашён',archived:'Архив',expired:'Истекло',host:'На твоём сервере',left:'Участник вышел',refused:'Отказано','refused-locally':'Отказано локально','local-unconfirmed':'Локально не подтверждено','rejoin-waiting':'Ожидается повторное вступление',ready:'Готово',synced:'Синхронизировано',waiting:'Ожидает'};
@@ -3070,26 +3081,27 @@ function groupsComposeSearch(list,draw){
 }
 function groupsComposeMatches(c,q){return (c.name||uiText('Контакт')).toLocaleLowerCase(uiLocale()).includes(q.trim().toLocaleLowerCase(uiLocale()));}
 function openNewCompose(){
+ if(groupsMvpEntry){if(groupsComposeDraft?.submitted&&groupsComposeCurrent(groupsComposeDraft))return groupsComposeResult(groupsComposeDraft);return groupsComposePick();}
  const list=node('div',undefined,'new-compose-list'),search=groupsComposeSearch(list,q=>{
   for(const c of groupsComposeContacts().filter(c=>groupsComposeMatches(c,q))){
    const row=btn('',()=>{const current=groupsComposeContacts().find(x=>x.id===c.id&&x.peer===c.peer);if(!current)throw Error(uiText('Контакт больше не подключён'));closeModal();select(current);},'new-compose-contact');
    row.append(groupsComposeAvatar(c),node('span',c.name||uiText('Контакт'),'new-compose-name'));list.append(row);
   }
  });
- const actions=[];
- if(groupsMvpEntry)actions.push(btn(uiText('Создать группу'),()=>groupsComposeDraft?.submitted&&groupsComposeCurrent(groupsComposeDraft)?groupsComposeResult(groupsComposeDraft):groupsComposePick(),'primary'));
- if(groupsMvpEntry&&groupsComposeDraft?.submitted&&groupsComposeCurrent(groupsComposeDraft))actions.push(node('small',uiText('Продолжи незавершённое создание группы.'),'sheet-note'));
- actions.push(btn(uiText('Добавить контакт'),()=>invitationEntry()),btn(uiText('Пригласить'),showInviteMenu));
- modal(uiText('Написать сообщение'),...actions,search,list);
+ modal(uiText('Написать сообщение'),search,list);
 }
 function groupsComposePick(){
  if(!groupsMvpEntry)throw Error(uiText('Групповые чаты пока недоступны на твоём сервере.'));
  const d={epoch:groupsMvpEpoch,session:key,selected:new Map(),requestId:id(),group:null,submitted:false,busy:false,links:new Map()};
  groupsComposeDraft=d;
- const list=node('div',undefined,'new-compose-list'),count=node('p',undefined,'new-compose-count'),next=btn(uiText('Далее'),()=>groupsComposeDetails(d),'primary');
- const update=()=>{count.textContent=uiText('Выбрано: ')+d.selected.size+' / 24';};
+ const list=node('div',undefined,'new-compose-list'),count=node('p',undefined,'new-compose-count'),next=btn(uiText('Далее'),()=>{if(d.selected.size)groupsComposeDetails(d);},'new-compose-next');
+ count.setAttribute('aria-live','polite');
+ const update=()=>{count.textContent=d.selected.size+' / 24';next.disabled=!d.selected.size;if(next.isConnected)syncGroupPickerHeader([count,next]);};
  const search=groupsComposeSearch(list,q=>{
+  let letter='';
   for(const c of groupsComposeContacts().filter(c=>groupsComposeMatches(c,q))){
+   const first=(c.name||'').trim().charAt(0).toLocaleUpperCase(uiLocale()),section=/^\p{L}$/u.test(first)?first:'#';
+   if(section!==letter){letter=section;list.append(node('div',section,'new-compose-section'));}
    const label=node('label',undefined,'new-compose-choice'),check=node('input');
    check.type='checkbox';check.checked=d.selected.has(c.id);check.setAttribute('aria-label',c.name||uiText('Контакт'));
    check.onchange=()=>{
@@ -3097,10 +3109,10 @@ function groupsComposePick(){
     if(check.checked){if(d.selected.size>=24){check.checked=false;toast(uiText('Максимум 24 приглашённых и ты'));return;}d.selected.set(c.id,{id:c.id,peer:c.peer,name:c.name,requestId:id()});}
     else d.selected.delete(c.id);update();
    };
-   label.append(groupsComposeAvatar(c),node('span',c.name||uiText('Контакт'),'new-compose-name'),check);list.append(label);
+   label.append(check,groupsComposeAvatar(c),node('span',c.name||uiText('Контакт'),'new-compose-name'));list.append(label);
   }
  });
- update();modal(uiText('Выбор участников'),count,search,list,next,node('small',uiText('Максимум 24 приглашённых и ты'),'sheet-note'));
+ update();modal(uiText('Группа'),count,search,list,next);
 }
 function groupsComposeDetails(d){
  if(!groupsComposeCurrent(d)||d.submitted)throw Error(uiText('Сеанс изменился'));
