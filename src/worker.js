@@ -561,13 +561,37 @@ const aiDialogProvider=p=>p==='gpt'||otherProvider(p);
 const aiDialogNames={gpt:'GPT',...otherAgentNames};
 const aiDialogConfig=(db,p)=>p==='gpt'?gptConfig(db):otherAgentConfig(db,p);
 const aiDialogPublicConfig=(db,p)=>p==='gpt'?publicGptConfig(db):publicOtherAgentConfig(db,p);
+const aiOfficeStoredMax=16384;
+const aiOfficeSavedField=",EXISTS(SELECT 1 FROM ai_office_artifacts a WHERE a.provider=ai_dialog_turns.provider AND a.id=ai_dialog_turns.id AND a.type=CASE substr(ai_dialog_turns.prompt_digest,1,12) WHEN 'office:docx:' THEN 'docx' WHEN 'office:xlsx:' THEN 'xlsx' ELSE NULL END) AS artifact_saved";
+async function aiOfficeStoredSchema(db){try{return (await first(db,"SELECT count(*) AS n FROM sqlite_master WHERE (type='table' AND name='ai_office_artifacts') OR (type='trigger' AND name='ai_office_artifacts_delete_turn')"))?.n===2;}catch{return false;}}
+async function aiOfficeVaultKey(owner,salt){const raw=await hkdf(encoder.encode(owner),salt,encoder.encode('svyaz-ai-office-artifact-v1'),32);return crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);}
+const aiOfficeAad=(p,id,type)=>encoder.encode(JSON.stringify(['svyaz-ai-office-artifact-v1',p,id,type]));
+async function aiOfficeSeal(owner,p,id,type,raw){
+ const clear=encoder.encode(raw);if(clear.length>aiOfficeStoredMax)throw Error('large artifact');
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await aiOfficeVaultKey(owner,salt);
+ const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aiOfficeAad(p,id,type)},key,clear);
+ return {salt:b64u(salt),iv:b64u(iv),cipher:b64u(cipher)};
+}
+async function aiOfficeGet(db,owner,p,id){
+ if(p!=='gpt'||!validId(id)||!await aiOfficeStoredSchema(db))return err('Сохранённый файл недоступен',404);
+ const row=await first(db,"SELECT a.type,a.salt,a.iv,a.cipher FROM ai_office_artifacts a JOIN ai_dialog_turns t ON t.provider=a.provider AND t.id=a.id WHERE a.provider=? AND a.id=? AND t.status='answered' AND substr(t.prompt_digest,1,12)='office:'||a.type||':'",p,id);
+ if(!row)return err('Сохранённый файл недоступен',404);
+ try{
+  if(!aiOfficeFormats.includes(row.type)||typeof row.cipher!=='string'||row.cipher.length>21867||typeof row.salt!=='string'||row.salt.length!==22||typeof row.iv!=='string'||row.iv.length!==16)throw Error('invalid');
+  const salt=unb64u(row.salt),iv=unb64u(row.iv),cipher=unb64u(row.cipher);if(salt.length!==16||iv.length!==12||cipher.length>aiOfficeStoredMax+16)throw Error('invalid');
+  const key=await aiOfficeVaultKey(owner,salt),clear=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:aiOfficeAad(p,id,row.type)},key,cipher);
+  const artifactJson=JSON.stringify(parseOfficeArtifact(new TextDecoder('utf-8',{fatal:true}).decode(clear),row.type));
+  if(encoder.encode(artifactJson).length>aiOfficeStoredMax)throw Error('large');
+  return json({id,provider:p,type:row.type,artifactJson});
+ }catch{return err('Сохранённый файл повреждён или ключ изменился',409);}
+}
 const aiDialogFields="id,prompt,answer,error,model,created,status,CASE substr(prompt_digest,1,12) WHEN 'office:docx:' THEN 'docx' WHEN 'office:xlsx:' THEN 'xlsx' ELSE NULL END AS artifact_type";
 const aiUnreadField=",EXISTS(SELECT 1 FROM ai_dialog_unread u WHERE u.provider=ai_dialog_turns.provider AND u.id=ai_dialog_turns.id) AS unread";
-const aiUnreadBool=x=>x&&Object.hasOwn(x,'unread')?{...x,unread:!!x.unread}:x;
+const aiUnreadBool=x=>x?{...x,...(Object.hasOwn(x,'unread')?{unread:!!x.unread}:{}),...(Object.hasOwn(x,'artifact_saved')?{artifact_saved:!!x.artifact_saved}:{})}:x;
 async function aiDialogTurn(db,p,id){
- const tail=' FROM ai_dialog_turns WHERE provider=? AND id=?';
- try{return aiUnreadBool(await first(db,'SELECT '+aiDialogFields+aiUnreadField+tail,p,id));}
- catch{return first(db,'SELECT '+aiDialogFields+tail,p,id);}
+ const tail=' FROM ai_dialog_turns WHERE provider=? AND id=?',fields=aiDialogFields+(await aiOfficeStoredSchema(db)?aiOfficeSavedField:'');
+ try{return aiUnreadBool(await first(db,'SELECT '+fields+aiUnreadField+tail,p,id));}
+ catch{return aiUnreadBool(await first(db,'SELECT '+fields+tail,p,id));}
 }
 async function aiDialogList(db){
  const configs=(await listAgentConfigs(db)).agents;
@@ -577,7 +601,8 @@ async function aiDialogList(db){
 }
 async function aiDialogHistory(db,p,before=null){
  const tail=' FROM ai_dialog_turns WHERE provider=?'+(before?' AND (created<? OR (created=? AND id<?))':'')+' ORDER BY created DESC,id DESC LIMIT 41',args=[p,...(before?[before.created,before.created,before.id]:[])];
- let page,supported=true;try{page=await rows(db,'SELECT '+aiDialogFields+aiUnreadField+tail,...args);}catch{supported=false;page=await rows(db,'SELECT '+aiDialogFields+tail,...args);}
+ const fields=aiDialogFields+(await aiOfficeStoredSchema(db)?aiOfficeSavedField:'');
+ let page,supported=true;try{page=await rows(db,'SELECT '+fields+aiUnreadField+tail,...args);}catch{supported=false;page=await rows(db,'SELECT '+fields+tail,...args);}
  return {provider:p,config:await aiDialogPublicConfig(db,p),turns:page.slice(0,40).reverse().map(aiUnreadBool),more:page.length>40,unreadSupported:supported};
 }
 async function aiDialogRead(db,b){
@@ -592,7 +617,7 @@ async function aiDialogRead(db,b){
  const result=await first(db,'SELECT count(*) AS unread FROM ai_dialog_unread WHERE provider=?',b.provider);return json({unread:result.unread});
 }
 async function aiDialogInput(db,p,prompt){
- const recent=await rows(db,"SELECT prompt,answer FROM ai_dialog_turns WHERE provider=? AND status='answered' AND prompt_digest NOT LIKE 'analysis:%' ORDER BY created DESC,id DESC LIMIT 12",p);
+ const recent=await rows(db,"SELECT prompt,answer FROM ai_dialog_turns WHERE provider=? AND status='answered' AND prompt_digest NOT LIKE 'analysis:%' AND prompt_digest NOT LIKE 'office:%' ORDER BY created DESC,id DESC LIMIT 12",p);
  const history=[];for(const turn of recent){
   const entry={question:turn.prompt,answer:turn.answer};
   if(encoder.encode(JSON.stringify({question:prompt,history:[entry,...history]})).length>18000)break;
@@ -613,7 +638,7 @@ async function aiDialogSend(db,owner,b,signal,officeEnabled=false,analysis=false
  const attachment=analysis?aiAnalysisAttachment(b.attachment,p):null;
  if(analysis&&(!attachment||typeof b.model!=='string'||artifactType!==undefined||b.analysisConsent!==true))return err('Подтверди один выбранный файл JPEG/PNG или UTF-8 TXT');
  if(artifactType!==undefined&&(!officeEnabled||!aiOfficeFormats.includes(artifactType)||b.model!==undefined&&typeof b.model!=='string'||typeof b.prompt==='string'&&b.prompt.includes(e2eePrefix)))return err('Формат файла недоступен',400);
- if(!aiDialogProvider(p)||!validId(b.id)||typeof b.prompt!=='string'||!b.prompt.trim()||b.prompt.includes('\uFFFC')||b.prompt.length>3000||b.consent!==true||Object.keys(b).some(k=>!(analysis?['provider','id','prompt','consent','attachment','analysisConsent','model']:['provider','id','prompt','consent','artifactType',...(artifactType?['model']:[])]).includes(k)))return err('Подтверди отправку вопроса выбранному ИИ');
+ if(!aiDialogProvider(p)||!validId(b.id)||typeof b.prompt!=='string'||!b.prompt.trim()||b.prompt.includes('\uFFFC')||b.prompt.length>3000||b.consent!==true||Object.keys(b).some(k=>!(analysis?['provider','id','prompt','consent','attachment','analysisConsent','model']:['provider','id','prompt','consent','artifactType',...(artifactType?['model','persistOffice']:[])]).includes(k)))return err('Подтверди отправку вопроса выбранному ИИ');
  const raw=b.prompt.trim(),legacyDigest=analysis?'analysis:'+await mediaHash(encoder.encode(JSON.stringify([b.model,raw,attachment.mime,await mediaHash(attachment.data)]))):null,digest=analysis?await aiAnalysisReceipt(owner,p,b.id,legacyDigest):(artifactType?'office:'+artifactType+':':'')+await mediaHash(encoder.encode(raw));
  const duplicate=async()=>{
   const prior=await first(db,'SELECT prompt_digest FROM ai_dialog_turns WHERE provider=? AND id=?',p,b.id);if(!prior)return null;
@@ -627,6 +652,7 @@ async function aiDialogSend(db,owner,b,signal,officeEnabled=false,analysis=false
   return err('Этот запрос уже существует',409);
  };
  const previous=await duplicate();if(previous)return previous;
+ if(b.persistOffice!==undefined&&(b.persistOffice!==true||p!=='gpt'||!artifactType||!await aiOfficeStoredSchema(db)))return err('Хранилище файлов пока недоступно. Запрос не отправлен.',409);
  const config=await aiDialogConfig(db,p);
  if(!config.key_cipher)return err('Добавь API-ключ '+aiDialogNames[p]+' в настройках',409);
  if(!(p==='gpt'?gptModels.has(config.model):otherAgentModels[p].includes(config.model)))return err('Выбери доступную модель '+aiDialogNames[p]+' в профиле',409);
@@ -658,18 +684,33 @@ async function aiDialogSend(db,owner,b,signal,officeEnabled=false,analysis=false
    else answer=data.answer;
   }else error=typeof data.error==='string'?data.error:'Ответ не получен. Автоповтора нет.';
  }catch{error='Ответ не получен. Запрос мог быть оплачен. Автоповтора нет.';}
- await run(db,"UPDATE ai_dialog_turns SET answer=?,error=?,status=? WHERE provider=? AND id=? AND status='pending'",answer,error,answer?'answered':'error',p,b.id);
- return json({turn:await aiDialogTurn(db,p,b.id),...(artifactJson?{artifactJson}: {})});
+ // Both the file and its answered marker are committed in one D1 batch.
+ // On an unavailable/full store, keep the valid one-time preview instead.
+ let stored=false;
+ if(artifactJson&&p==='gpt'&&await aiOfficeStoredSchema(db)){
+  try{
+   const sealed=await aiOfficeSeal(owner,p,b.id,artifactType,artifactJson);
+   const marker=(artifactType==='docx'?'Word':'Excel')+' сохранён в переписке.';
+   const insert=db.prepare("INSERT INTO ai_office_artifacts(provider,id,type,salt,iv,cipher) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM ai_dialog_turns WHERE provider=? AND id=? AND status='pending')").bind(p,b.id,artifactType,sealed.salt,sealed.iv,sealed.cipher,p,b.id);
+   const finish=db.prepare("UPDATE ai_dialog_turns SET answer=?,error=NULL,status='answered' WHERE provider=? AND id=? AND status='pending' AND changes()=1").bind(marker,p,b.id);
+   const result=await db.batch([insert,finish]);
+   stored=(result[0]?.meta?.changes??result[0]?.changes)===1&&(result[1]?.meta?.changes??result[1]?.changes)===1;
+  }catch{/* valid local artifact remains available for immediate preview */}
+ }
+ if(!stored)await run(db,"UPDATE ai_dialog_turns SET answer=?,error=?,status=? WHERE provider=? AND id=? AND status='pending'",answer,error,answer?'answered':'error',p,b.id);
+ const turn=await aiDialogTurn(db,p,b.id);
+ return json({turn,...(artifactJson?{artifactJson}: {})});
 }
 async function aiDialogOwner(r,env,url){
  if(!aiDialogEnabled(env))return err('Личные диалоги ИИ пока недоступны',404);
  const db=env.DB,p=url.searchParams.get('provider'),route=url.pathname;
+ if(r.method==='GET'&&route==='/api/ai-dialogs/artifact'&&[...url.searchParams.keys()].sort().join(',')==='id,provider')return aiOfficeGet(db,env.OWNER_KEY,p,url.searchParams.get('id'));
  if(r.method==='GET'&&route==='/api/ai-dialogs/list')return json({version:1,sources:[{id:'personal',name:'Личные'},{id:'ai',name:'ИИ'}],...await aiDialogList(db)});
  if(r.method==='GET'&&route==='/api/ai-dialogs/history'&&aiDialogProvider(p)){
   const beforeId=url.searchParams.get('beforeId'),beforeAt=url.searchParams.get('before'),created=Number(beforeAt);
   if((beforeId!==null||beforeAt!==null)&&(!validId(beforeId)||!Number.isSafeInteger(created)||created<=0))return err('Неверный курсор');
   const history=await aiDialogHistory(db,p,beforeId?{id:beforeId,created}:null);
-  return json({...history,...(p==='gpt'&&imageGenerationEnabled(env)&&await first(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='ai_image_jobs'")?{imageGeneration:1}:{}),...(aiOfficeEnabled(env)?{officeArtifacts:1}:{}),...(aiAnalysisEnabled(env)?{attachmentAnalysis:{version:1,model:history.config.model,formats:aiAnalysisFormats(p,history.config.model),imageMax:AI_ANALYSIS_IMAGE_MAX,textMax:AI_ANALYSIS_TEXT_MAX}}:{})});
+  return json({...history,...(p==='gpt'&&imageGenerationEnabled(env)&&await first(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='ai_image_jobs'")?{imageGeneration:1}:{}),...(aiOfficeEnabled(env)?{officeArtifacts:1,...(p==='gpt'&&await aiOfficeStoredSchema(db)?{officeStorage:1}:{})}:{}),...(aiAnalysisEnabled(env)?{attachmentAnalysis:{version:1,model:history.config.model,formats:aiAnalysisFormats(p,history.config.model),imageMax:AI_ANALYSIS_IMAGE_MAX,textMax:AI_ANALYSIS_TEXT_MAX}}:{})});
  }
  if(r.method==='POST'&&route==='/api/ai-dialogs/read')return aiDialogRead(db,await payload(r));
  if(r.method==='POST'&&route==='/api/ai-dialogs/analyze'){

@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.147-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.149-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -1718,11 +1718,11 @@ function aiOfficeIntent(text){
 }
 function aiOfficeSafePrompt(text){return typeof text==='string'&&text.trim().length>0&&!text.includes('SVYAZ_E2EE1:')&&!text.includes('\uFFFC')&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(text)&&![...text].some(c=>c.length===1&&/[\ud800-\udfff]/u.test(c));}
 function aiOfficeOutcome(turn){
- if(turn?.artifact_type==='docx'&&turn.status==='answered')return uiText('Word подготовлен. Файл доступен только в открытом предпросмотре; история хранит лишь эту отметку.');
- if(turn?.artifact_type==='xlsx'&&turn.status==='answered')return uiText('Excel подготовлен. Файл доступен только в открытом предпросмотре; история хранит лишь эту отметку.');
+ if(turn?.artifact_type==='docx'&&turn.status==='answered')return uiText(turn.artifact_saved===true?'Word сохранён в переписке.':'Word подготовлен. Файл доступен только в открытом предпросмотре; история хранит лишь эту отметку.');
+ if(turn?.artifact_type==='xlsx'&&turn.status==='answered')return uiText(turn.artifact_saved===true?'Excel сохранён в переписке.':'Excel подготовлен. Файл доступен только в открытом предпросмотре; история хранит лишь эту отметку.');
  return turn.answer;
 }
-async function showAiOfficePreview(p,type,raw,current,title){
+async function showAiOfficePreview(p,type,raw,current,title,saved=false){
  const office=await loadAiOfficeModule();if(!current())return;
  const data=office.parseOfficeArtifact(raw,type),artifact=office.buildOfficeArtifact(raw,{ownerRequested:true});
  if(!current())return;
@@ -1736,8 +1736,13 @@ async function showAiOfficePreview(p,type,raw,current,title){
   for(const row of data.rows){const tr=node('tr');for(const cell of row)tr.append(node('td',cell===null?'':String(cell)));body.append(tr);}table.append(body);preview.append(table);
  }
  const file=new Blob([artifact.bytes],{type:artifact.mime}),name=uiText(type==='docx'?'Документ.docx':'Таблица.xlsx');
- modal(title,node('h3',uiText('Предпросмотр · ')+name),node('small',uiText('Файл только у тебя. Чтобы отправить его контакту, сначала сохрани и отдельно прикрепи в нужной личной переписке. В защищённом чате вложения пока заблокированы.')),preview,
+ // iOS/PWA Save to Files requires a separate user click, never an API response.
+ let shareFile=null;
+ try{if(typeof navigator!=='undefined'&&typeof File==='function'&&typeof navigator.canShare==='function'&&typeof navigator.share==='function'){const candidate=new File([file],name,{type:artifact.mime});if(navigator.canShare({files:[candidate]}))shareFile=candidate;}}catch{}
+ const shareButton=shareFile?btn(uiText('Сохранить через «Поделиться»'),async()=>{if(!allowed())return;try{await navigator.share({files:[shareFile]});}catch(e){if(allowed()&&e?.name!=='AbortError')toast(uiText('Не удалось открыть меню сохранения. Используй кнопку скачивания.'));}}):null;
+ modal(title,node('h3',uiText('Предпросмотр · ')+name),node('small',uiText(saved?'Файл сохранён на твоём сервере. Можно открыть или скачать позже из переписки без запроса к ИИ.':'Файл только у тебя. Сохранение на сервере не подтверждено. Скачай его до закрытия предпросмотра.')),node('small',uiText('Файл только у тебя. Чтобы отправить его контакту, сначала сохрани и отдельно прикрепи в нужной личной переписке. В защищённом чате вложения пока заблокированы.')),preview,
   btn(uiText(type==='docx'?'Сохранить Word':'Сохранить Excel'),()=>{if(allowed())mediaDownload(file,name);},'primary'),
+  ...(shareButton?[shareButton]:[]),
   btn(uiText('Закрыть предпросмотр'),()=>{if(allowed())return showAiDialog(p);}));
 }
 // Private chat presentation: one scrollable history and a persistent composer.
@@ -1852,7 +1857,7 @@ async function showAiDialog(p,before=null){
  const imageCap=()=>p==='gpt'&&data?.imageGeneration===1;
  let imageQuoteBusy=false,imagePreview=null;
  const clearImageConsent=()=>{imageConsent.hidden=true;imageConsent.replaceChildren();};
- const officeCap=()=>p==='gpt'&&data?.officeArtifacts===1;
+ const officeCap=()=>p==='gpt'&&data?.officeArtifacts===1&&data?.officeStorage===1;
  let officeConfirmation=null;
  const clearOfficeConsent=()=>{officeConfirmation=null;officeConsent.hidden=true;officeConsent.replaceChildren();};
  function officePayload(intent,command){
@@ -1865,13 +1870,13 @@ async function showAiDialog(p,before=null){
  }
  function requestOffice(intent,command){
   clearImageConsent();clearOfficeConsent();
-  if(!officeCap()){live.textContent=uiText('Создание файлов Word и Excel пока недоступно');return;}
+  if(!officeCap()){live.textContent=uiText(p==='gpt'&&data?.officeArtifacts===1?'Хранилище файлов пока недоступно. Запрос не отправлен.':'Создание файлов Word и Excel пока недоступно');return;}
   if(attachment||attachmentLoading||attachmentIssue){live.textContent=uiText('Убери вложение перед созданием файла');return;}
   const prompt=officePayload(intent,command);
   if(prompt===null){live.textContent=uiText('Нет подходящего короткого предыдущего ответа. Напиши, какие данные включить в файл.');return;}
   const format=intent.type==='docx'?'Word (.docx)':'Excel (.xlsx)',model=data.config.model;
   const c={type:intent.type,command,field:field.value,prompt,model,intent};officeConfirmation=c;
-  const text=node('small',uiText('Один платный текстовый запрос к GPT по тарифу твоей модели. Точная сумма заранее неизвестна. Передаётся только текст ниже, без остальной истории и вложений; он сохранится в личном диалоге. Автоповтора нет. Готовый файл временный — скачай его.'));
+  const text=node('small',uiText('Один платный текстовый запрос к GPT по тарифу твоей модели. Точная сумма заранее неизвестна. Передаётся только текст ниже, без остальной истории и вложений; он сохранится в личном диалоге. Автоповтора нет. Готовый файл сохраняется на твоём сервере; если сохранение не удастся, скачай его из предпросмотра.'));
   const preview=node('div',prompt,'ai-chat-office-context');
   officeConsent.replaceChildren(node('strong',format+' · '+model),text,preview,btn(uiText('Подтвердить создание файла'),()=>sendQuestion(c)),btn(uiText('Отмена'),clearOfficeConsent));officeConsent.hidden=false;
  }
@@ -1973,6 +1978,23 @@ async function showAiDialog(p,before=null){
  }
  const quotaReached=()=>!!data?.config?.configured&&Number.isSafeInteger(data.config.used)&&Number.isSafeInteger(data.config.limit)&&data.config.limit>0&&data.config.used>=data.config.limit;
  const setQuota=()=>{quota.textContent=data?.config?.configured?uiText('Запросы сегодня (UTC)')+': '+data.config.used+' / '+data.config.limit:'';};
+ let officeReadBusy=false;
+ async function openStoredOffice(turn,download=false){
+  if(!current()||officeReadBusy||turn.artifact_saved!==true||!['docx','xlsx'].includes(turn.artifact_type))return;
+  officeReadBusy=true;live.textContent=uiText('Загружаем сохранённый файл…');
+  try{
+   const result=await api('ai-dialogs/artifact?provider='+encodeURIComponent(p)+'&id='+encodeURIComponent(turn.id),undefined,15000);
+   if(!current())return;
+   if(result?.id!==turn.id||result.provider!==p||result.type!==turn.artifact_type||typeof result.artifactJson!=='string'||result.artifactJson.length>16384)throw Error('invalid artifact');
+   if(download){
+    const office=await loadAiOfficeModule();if(!current())return;
+    const artifact=office.buildOfficeArtifact(result.artifactJson,{ownerRequested:true});
+    if(!current()||artifact.name.endsWith('.'+turn.artifact_type)===false)throw Error('invalid artifact type');
+    mediaDownload(new Blob([artifact.bytes],{type:artifact.mime}),uiText(turn.artifact_type==='docx'?'Документ.docx':'Таблица.xlsx'));live.textContent=uiText('Если загрузка не началась, открой файл и нажми «Сохранить».');
+   }else await showAiOfficePreview(p,turn.artifact_type,result.artifactJson,current,title,true);
+  }catch{if(current())live.textContent=uiText('Не удалось открыть сохранённый файл. Запрос к ИИ не выполнялся.');}
+  finally{officeReadBusy=false;}
+ }
  const paintHistory=()=>{
   history.replaceChildren();
   if(more&&turns.length){const older=btn(uiText('Предыдущие'),()=>loadOlder(),'ai-chat-older');older.disabled=loading;history.append(older);}
@@ -1991,7 +2013,7 @@ async function showAiDialog(p,before=null){
    }
    const question=node('div',undefined,'bubble out ai-dialog-bubble ai-dialog-out');question.append(node('div',turn.prompt,'ai-chat-message'));
    const stamp=aiChatStamp(turn.created);if(stamp)question.append(node('time',stamp,'ai-chat-time'));row('out',question);
-   if(turn.status==='answered'){const answer=node('div',aiOfficeOutcome(turn),'bubble ai-dialog-bubble ai-dialog-in');if(typeof turn.answer==='string'&&/(?:^|\n)\s*```svg(?:\s|$)/i.test(turn.answer))answer.append(node('small',uiText('Это текстовый SVG-код, а не полученное изображение. Код не выполняется.'),'ai-dialog-status'));if(turn.unread===true&&/^[a-f0-9]{32}$/.test(turn.id||''))answer.dataset.homeUnreadId=turn.id;row('in',answer);}
+   if(turn.status==='answered'){const answer=node('div',aiOfficeOutcome(turn),'bubble ai-dialog-bubble ai-dialog-in');if(typeof turn.answer==='string'&&/(?:^|\n)\s*```svg(?:\s|$)/i.test(turn.answer))answer.append(node('small',uiText('Это текстовый SVG-код, а не полученное изображение. Код не выполняется.'),'ai-dialog-status'));if(turn.artifact_saved===true&&['docx','xlsx'].includes(turn.artifact_type)){const card=node('div',undefined,'ai-office-file-card');card.append(node('strong',turn.artifact_type==='docx'?'Word · .docx':'Excel · .xlsx'),btn(uiText('Открыть файл'),()=>openStoredOffice(turn)),btn(uiText('Скачать файл'),()=>openStoredOffice(turn,true)));answer.append(card);}else if(['docx','xlsx'].includes(turn.artifact_type))answer.append(node('small',uiText('Файл не был сохранён. Из этой отметки восстановить его нельзя.'),'ai-dialog-status'));if(turn.unread===true&&/^[a-f0-9]{32}$/.test(turn.id||''))answer.dataset.homeUnreadId=turn.id;row('in',answer);}
    else history.append(node('small',turn.status==='pending'?uiText('Ответ пока не подтверждён. Повтор автоматически не выполняется.'):(uiServerError(turn.error)||uiText('Ответ не получен. Запрос мог быть оплачен.')),'ai-dialog-status'));
   }
   if(pending&&!turns.some(x=>x.id===pending.id)){row('out',node('div',pending.text,'bubble out ai-dialog-bubble ai-dialog-out'));history.append(node('small',uiText('ИИ отвечает…'),'ai-dialog-status'));}
@@ -2065,7 +2087,7 @@ async function showAiDialog(p,before=null){
   recovery=null;recoveryButton.hidden=true;if(chosen){aiDialogDrafts.delete(p);clearAttachment();}else aiDialogDrafts.set(p,draft);aiDialogBusy.add(p);sending=true;pending={id:draft.id,text};field.value='';live.textContent=uiText('ИИ отвечает…');updateComposer();paintHistory();scrollBottom();
   let refreshAfter=false;
   try{
-   const result=await api(chosen?'ai-dialogs/analyze':'ai-dialogs/send',{provider:p,id:draft.id,prompt:requestPrompt,consent:true,...(chosen?{analysisConsent:true,model:chosen.model,attachment:{mime:chosen.mime,base64:chosen.base64}}:{}),...(artifactType?{artifactType,model:officeConfirm.model}:{})},65000);
+   const result=await api(chosen?'ai-dialogs/analyze':'ai-dialogs/send',{provider:p,id:draft.id,prompt:requestPrompt,consent:true,...(chosen?{analysisConsent:true,model:chosen.model,attachment:{mime:chosen.mime,base64:chosen.base64}}:{}),...(artifactType?{artifactType,model:officeConfirm.model,persistOffice:true}:{})},65000);
    if(!aiDialogCurrent(epoch,session))return;
    const turn=result?.turn;
    if(turn?.id!==draft.id||typeof turn.prompt!=='string'||!['pending','answered','error'].includes(turn.status)||turn.status==='answered'&&(typeof turn.answer!=='string'||!turn.answer.trim()))throw Error(uiText('Ответ не получен. Запрос мог быть оплачен.'));
@@ -2075,7 +2097,7 @@ async function showAiDialog(p,before=null){
    if(current()){
     if(result?.turn?.id===draft.id){turns=turns.filter(x=>x.id!==draft.id);turns.push(result.turn);pending=null;paintHistory();scrollBottom();}
     if(artifactType&&typeof result.artifactJson==='string'){
-     try{await showAiOfficePreview(p,artifactType,result.artifactJson,current,title);}catch{if(current()){toast(uiText('Не удалось создать файл. Автоповтора нет.'));refreshAfter=true;}}
+     try{await showAiOfficePreview(p,artifactType,result.artifactJson,current,title,result.turn?.artifact_saved===true);}catch{if(current()){toast(uiText('Не удалось создать файл. Автоповтора нет.'));refreshAfter=true;}}
     }else refreshAfter=true;
    }
   }catch(e){if(current()){
@@ -2398,7 +2420,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.147';
+const CLIENT_VERSION='1.9.149';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}

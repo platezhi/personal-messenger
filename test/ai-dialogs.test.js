@@ -5,7 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
 import worker from '../src/worker.js';
 const migrationDir=new URL('../migrations/',import.meta.url),files=readdirSync(migrationDir).filter(f=>f.endsWith('.sql')).sort();
-const schema=(old=false)=>files.filter(f=>!old||!f.startsWith('0025_')&&!f.startsWith('0031_')).map(f=>readFileSync(new URL(f,migrationDir),'utf8')).join('\n');
+const schema=(old=false)=>files.filter(f=>!old||!f.startsWith('0025_')&&!f.startsWith('0031_')&&!f.startsWith('0035_')).map(f=>readFileSync(new URL(f,migrationDir),'utf8')).join('\n');
 const id=n=>n.toString(16).padStart(32,'0');
 function makeNode(t,enabled=true,old=false){
  const local=new DatabaseSync(':memory:');local.exec('PRAGMA foreign_keys=ON;'+schema(old));
@@ -81,7 +81,7 @@ test('private turn uses legacy inline reservation quota and rejects foreign curs
  assert.deepEqual(older.turns.map(x=>x.created),[1,2,3]);assert.equal(older.more,false);
 });
 
-test('Office artifacts are doubly gated, owner-only, single-call quota, typed JSON, no history or raw persistence',async t=>{
+test('Office artifacts are doubly gated, owner-only, single-call quota, typed JSON, no history or raw plaintext persistence',async t=>{
  const n=makeNode(t);await configure(n,'gpt',6);
  const original=globalThis.fetch,requests=[];let answer='{"v":1,"type":"docx","title":"Смета","paragraphs":["частное содержимое <b>"]}';
  globalThis.fetch=async(url,init)=>{const body=JSON.parse(init.body);requests.push({url,body});return Response.json({output:[{type:'message',content:[{type:'output_text',text:answer}]}]});};
@@ -98,7 +98,7 @@ test('Office artifacts are doubly gated, owner-only, single-call quota, typed JS
  assert.equal(requests.length,0);
  n.local.prepare("INSERT INTO ai_dialog_turns(provider,id,prompt,prompt_digest,answer,model,created,status) VALUES('gpt',?,'other history','digest','private-answer','model',?,'answered')").run(id(99),1);
  const model=(await ok(await history(n,'gpt'))).config.model;const doc=await ok(await send(n,'gpt',1,'сделай Word',{artifactType:'docx',model}));
- assert.equal(doc.turn.status,'answered');assert.equal(doc.turn.artifact_type,'docx');assert.equal(doc.turn.prompt_digest,undefined);assert.equal(JSON.parse(doc.artifactJson).type,'docx');assert.equal(requests.length,1);
+ assert.equal(doc.turn.status,'answered');assert.equal(doc.turn.artifact_type,'docx');assert.equal(doc.turn.artifact_saved,true);assert.equal(doc.turn.prompt_digest,undefined);assert.equal(JSON.parse(doc.artifactJson).type,'docx');assert.equal(requests.length,1);
  assert.ok(requests[0].body.instructions.includes('"type":"docx"'));
  assert.deepEqual(JSON.parse(requests[0].body.input),{question:'сделай Word'});
  assert.equal(requests[0].body.max_output_tokens,600);
@@ -110,7 +110,7 @@ test('Office artifacts are doubly gated, owner-only, single-call quota, typed JS
  n.local.exec('UPDATE gpt_requests SET created=created-4000');
  answer='{"v":1,"type":"xlsx","sheet":"Данные","rows":[["=HYPERLINK(1)",1,true,null]]}';
  const xlsx=await ok(await send(n,'gpt',2,'сделай Excel',{artifactType:'xlsx'}));
- assert.equal(xlsx.turn.artifact_type,'xlsx');assert.equal(JSON.parse(xlsx.artifactJson).rows[0][0],'=HYPERLINK(1)');
+ assert.equal(xlsx.turn.artifact_type,'xlsx');assert.equal(xlsx.turn.artifact_saved,true);assert.equal(JSON.parse(xlsx.artifactJson).rows[0][0],'=HYPERLINK(1)');
  assert.equal(requests.length,2);assert.ok(requests[1].body.instructions.includes('"type":"xlsx"'));
  n.local.exec('UPDATE gpt_requests SET created=created-4000');
  assert.equal((await ok(await send(n,'gpt',3,'неверный формат',{artifactType:'docx'}))).turn.status,'error');
@@ -280,4 +280,47 @@ test('private provider replies mark local truncation, keep UTF-16 boundaries and
   assert.ok(!secretNearBoundary.includes(configs[p][0]));assert.ok(!secretNearBoundary.includes('END_MARKER'));
  }
  assert.equal(requests.length,30,'one explicit synthetic provider call per distinct turn, no duplicate charges');
+});
+test('saved file is encrypted, survives fresh requests, duplicate or disabled creation, owner-only and deletion cascade; no provider replay',async t=>{
+ const n=makeNode(t);n.env.SVYAZ_AI_OFFICE_ARTIFACTS='1';await configure(n,'gpt',10);
+ const original=globalThis.fetch,calls=[];let fixture={v:1,type:'xlsx',sheet:'QA sheets',rows:[['secret synthetic text',1,'=SUM(1)']]};
+ globalThis.fetch=async(url,init)=>{calls.push({url,body:JSON.parse(init.body)});return Response.json({output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(fixture)}]}]});};t.after(()=>globalThis.fetch=original);
+ n.local.prepare("INSERT INTO ai_dialog_turns(provider,id,prompt,prompt_digest,answer,model,created,status) VALUES('gpt',?,'old','office:xlsx:old','legacy marker','model',1,'answered')").run(id(99));
+ const cfg=(await ok(await history(n,'gpt')));assert.equal(cfg.officeStorage,1);assert.equal(cfg.turns[0].artifact_saved,false);
+ const request={artifactType:'xlsx',model:cfg.config.model,persistOffice:true};
+ const result=await ok(await send(n,'gpt',1,'synthetic owner file',request));assert.equal(result.turn.artifact_saved,true);assert.deepEqual(JSON.parse(result.artifactJson),fixture);
+ const stored=n.local.prepare('SELECT * FROM ai_office_artifacts WHERE id=?').get(id(1));assert.equal(stored.type,'xlsx');assert.equal(stored.iv.length,16);assert.equal(stored.salt.length,22);assert.ok(!JSON.stringify(stored).includes('secret synthetic text'));assert.throws(()=>n.local.prepare('UPDATE ai_office_artifacts SET cipher=? WHERE id=?').run('A'.repeat(21868),id(1)),/CHECK constraint failed/);
+ const path='/api/ai-dialogs/artifact?provider=gpt&id='+id(1);
+ assert.equal((await call(n,path,undefined,'no-owner')).status,401);
+ assert.equal((await call(n,path.replace('gpt','grok'))).status,404);
+ assert.equal((await call(n,path+'&extra=1')).status,404);
+ assert.equal((await call(n,path.replace(id(1),id(99)))).status,404);
+ const received=await call(n,path);assert.match(received.headers.get('Cache-Control'),/no-store/);assert.deepEqual(JSON.parse((await ok(received)).artifactJson),fixture);
+ const duplicate=await ok(await send(n,'gpt',1,'synthetic owner file',request));assert.equal(duplicate.turn.artifact_saved,true);assert.equal(duplicate.artifactJson,undefined);
+ const h=await ok(await history(n,'gpt'));assert.equal(h.turns.at(-1).artifact_saved,true);assert.ok(!JSON.stringify(h).includes('secret synthetic text'));assert.ok(!JSON.stringify(h).includes(stored.cipher));
+ n.env.SVYAZ_AI_OFFICE_ARTIFACTS='0';assert.deepEqual(JSON.parse((await ok(await call(n,path))).artifactJson),fixture);
+ assert.equal(calls.length,1);
+ n.local.exec('UPDATE gpt_requests SET created=created-4000');
+ const regular=await ok(await send(n,'gpt',3,'ordinary question'));
+ assert.equal(regular.turn.status,'answered');assert.equal(calls.length,2);
+ const ordinaryInput=JSON.parse(calls[1].body.input);assert.equal(ordinaryInput.question,'ordinary question');assert.ok(!JSON.stringify(ordinaryInput).includes('synthetic owner file'));assert.ok(!JSON.stringify(ordinaryInput).includes('secret synthetic text'));assert.ok(!JSON.stringify(ordinaryInput).includes('legacy marker'));assert.ok(!JSON.stringify(ordinaryInput).includes('artifact_saved'));
+ // Tamper encrypted bytes: authenticated decryption fails without provider retry.
+ n.local.prepare('UPDATE ai_office_artifacts SET cipher=? WHERE id=?').run((stored.cipher[0]==='A'?'B':'A')+stored.cipher.slice(1),id(1));
+ assert.equal((await call(n,path)).status,409);
+ n.local.prepare('DELETE FROM ai_dialog_turns WHERE provider=? AND id=?').run('gpt',id(1));assert.equal(n.local.prepare('SELECT count(*) n FROM ai_office_artifacts').get().n,0);assert.equal((await call(n,path)).status,404);assert.equal(calls.length,2);
+});
+test('migration absent rejects requested persistence before paid call; storage write failure returns valid one-time preview',async t=>{
+ const n=makeNode(t);n.env.SVYAZ_AI_OFFICE_ARTIFACTS='1';await configure(n,'gpt',10);
+ const original=globalThis.fetch,calls=[];const fixture={v:1,type:'docx',title:'QA',paragraphs:['valid synthetic document']};
+ globalThis.fetch=async()=>{calls.push(1);return Response.json({output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(fixture)}]}]});};t.after(()=>globalThis.fetch=original);
+ n.local.exec('DROP TRIGGER ai_office_artifacts_delete_turn; DROP TABLE ai_office_artifacts');
+ const cfg=(await ok(await history(n,'gpt')));assert.equal(cfg.officeStorage,undefined);
+ const request={artifactType:'docx',model:cfg.config.model,persistOffice:true};
+ assert.equal((await send(n,'gpt',1,'synthetic',request)).status,409);assert.equal(calls.length,0);assert.equal(n.local.prepare('SELECT count(*) n FROM gpt_requests').get().n,0);
+ assert.equal((await call(n,'/api/ai-dialogs/artifact?provider=gpt&id='+id(1))).status,404);
+ n.local.exec(readFileSync(new URL('0035_ai_office_artifacts.sql',migrationDir),'utf8'));
+ n.local.exec("CREATE TRIGGER fail_office_write BEFORE INSERT ON ai_office_artifacts BEGIN SELECT RAISE(ABORT,'synthetic full disk'); END;");
+ const result=await ok(await send(n,'gpt',2,'synthetic',request));assert.equal(result.turn.status,'answered');assert.equal(result.turn.artifact_saved,false);assert.deepEqual(JSON.parse(result.artifactJson),fixture);
+ assert.equal(n.local.prepare('SELECT count(*) n FROM ai_office_artifacts').get().n,0);assert.equal(calls.length,1);
+ const duplicate=await ok(await send(n,'gpt',2,'synthetic',request));assert.equal(duplicate.artifactJson,undefined);assert.equal(calls.length,1);
 });

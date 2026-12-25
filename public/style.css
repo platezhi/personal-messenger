@@ -481,7 +481,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-147;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-149;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -1673,3 +1673,5 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 .group-chat-length{padding:3px 12px;font-size:12px;line-height:1.35;color:var(--danger-ink);background:var(--panel)}
 #modal .group-chat-compose>.group-chat-send[aria-disabled="true"]{color:var(--compose-tool-ink);background:var(--compose-tool-bg);opacity:1}
 @media(forced-colors:active){#modal .group-chat-compose>.group-chat-send[aria-disabled="true"]{color:GrayText!important;background:ButtonFace!important}}
+/* Owner-saved local Office file card; real file is generated only on explicit open/download. */
+.ai-office-file-card{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.ai-office-file-card>strong{flex-basis:100%;font-size:13px}.ai-office-file-card>button{padding:7px 10px;border-radius:12px;font-size:13px}
