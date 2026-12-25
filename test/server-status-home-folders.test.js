@@ -8,11 +8,14 @@ test('real server status is moved before bell, not duplicated, no permanent bott
  assert.match(html,/<div class="header-actions"><button id="server-status" type="button" aria-label="Подключение…" title="Подключение…" data-state="connecting">[\s\S]*?<span id="status" class="server-status-text" role="status" aria-live="polite">Подключение…<\/span><button id="notification-button"/);
  for(const id of ['dot','status','server-status','new-compose','unread-total'])assert.equal([...html.matchAll(new RegExp('id="'+id+'"','g'))].length,1);
  assert.doesNotMatch(html,/<footer>[^<]*<span class="dot"/);
- assert.match(css,/#server-status\[data-state="online"\]\{color:#218450\}/);
- assert.match(css,/#server-status\[data-state="offline"\]\{color:var\(--danger-ink\)\}/);
- assert.match(css,/#server-status #dot.connecting\{background:var\(--panel\);border:2px solid currentColor\}/);
- assert.match(css,/:root\[data-theme="dark"\] #server-status\[data-state="online"\]/);
- assert.match(css,/#server-status #dot.offline::after\{content:"×"/);
+ assert.match(css,/#server-status svg\{display:none\}/);
+ assert.match(css,/#server-status #dot\{position:static;display:block;width:12px;height:12px;border:0;border-radius:50%/);
+ assert.match(css,/#server-status #dot.ok\{background:radial-gradient\(circle at 29% 24%,#77d69c/);
+ assert.match(css,/#server-status #dot.offline\{background:radial-gradient\(circle at 29% 24%,#fa908f/);
+ assert.match(css,/#server-status #dot.connecting\{background:radial-gradient\(circle at 29% 24%,#c6cbd3/);
+ assert.match(css,/:root\[data-theme="dark"\] #server-status #dot\{box-shadow/);
+ assert.doesNotMatch(css,/#server-status #dot\.(?:ok|offline)::after/);
+ assert.match(css,/@media\(forced-colors:active\)\{#server-status #dot,[^\n]+#server-status #dot.offline\{border-radius:2px\}#server-status #dot.connecting\{background:Canvas;border:2px solid ButtonText\}/);
  assert.match(css,/server-status-text\{[^}]+clip-path:inset\(50%\)/);
 });
 test('confirmed refresh vs browser connectivity, status label and click always match, no extra request',()=>{
@@ -35,7 +38,7 @@ test('folder tabs and compact status fit narrow phone and preserve keyboard/filt
  assert.match(css,/\.home-tab-toolbar\{display:flex;align-items:flex-end;flex:none;min-width:0/);
  assert.match(css,/\.home-chat-tabs\{overflow-x:auto;scrollbar-width:none;[^}]+flex:1 1 0/);
  assert.match(css,/\.home-chat-tab\{[^}]+border-radius:12px 12px 0 0/);
- assert.match(css,/\.home-chat-tab\[aria-pressed="true"\]\{[^}]+background:var\(--panel\);[^}]+border-bottom:1px solid var\(--panel\)/);
+ assert.match(css,/\.home-chat-tab\[aria-pressed="true"\]\{[^}]+background:var\(--panel\);border:0/);
  assert.match(css,/#sidebar.home-tabs-visible \.list-title\{display:none\}/);
  assert.match(css,/#sidebar \.home-tab-toolbar #new-compose\{[^}]+flex-shrink:0/);
  assert.match(css,/@media\(max-width:350px\)\{#sidebar \.header-actions\{gap:4px\}#server-status\{width:30px;flex-basis:30px\}/);
