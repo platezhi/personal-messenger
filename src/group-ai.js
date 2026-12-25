@@ -59,7 +59,7 @@ function promptFor(p,s){
  const prefix='@'+p+' ';if(!s.startsWith(prefix))return null;
  const text=s.slice(prefix.length).trim();return text||null;
 }
-function truncate(s,max){let x='';for(const c of s){if(bytes(x)+bytes(c)>max)break;x+=c;}return x;}
+function truncate(s,max){if(bytes(s)<=max)return s;const marker='\n[Ответ сокращён]';let x='',size=0;for(const c of s){const n=bytes(c);if(size+n+bytes(marker)>max)break;x+=c;size+=n;}return x+marker;}
 async function stamp(owner,values){
  const e=new TextEncoder(),k=await crypto.subtle.importKey('raw',e.encode(owner),{name:'HMAC',hash:'SHA-256'},false,['sign']);
  return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',k,e.encode(JSON.stringify(values)))),b=>b.toString(16).padStart(2,'0')).join('');
@@ -221,7 +221,12 @@ export async function groupAiOwner(r,env,url,d){
  const questionInsert=solo||shared?db.prepare("INSERT OR IGNORE INTO gm_events(group_id,seq,actor,client_id,kind,body,target,created) SELECT g.id,g.seq+1,g.owner_member,?,'message',?,NULL,?"+hostJoin+" WHERE "+hostWhere+(solo?soloWhere:sharedGuard)+" AND changes()=1").bind(qid,JSON.stringify({text:shared?sharedQuestion:question}),now,b.group,origin,...sharedArgs):null;
  const intent=shared?db.prepare("INSERT INTO gm_ai_shared_intents(group_id,provider,id,policy_revision,audience_digest,roster_digest,route,question_id,question_seq) SELECT g.id,?,?,?,?,?,?,?,e.seq"+hostJoin+" JOIN gm_events e ON e.group_id=g.id AND e.actor=g.owner_member AND e.client_id=? AND e.kind='message' WHERE "+hostWhere+" AND changes()=1").bind(p,b.id,b.policyRevision,b.audienceDigest,b.rosterDigest,b.route,qid,qid,b.group,origin):null;
  const reserved=await db.batch([claim,insert,...(questionInsert?[questionInsert]:[]),...(intent?[intent]:[])]);
- if(!change(reserved[1])){const replay=await prior();if(shared&&replay)return replayResult(replay);return replay&&replay.receipt===receipt&&await recoverable(replay)?result(replay):err('Лимит, открытый результат или повторный запрос',429);}
+ if(!change(reserved[1])){
+  const replay=await prior();if(shared&&replay)return replayResult(replay);if(replay&&replay.receipt===receipt&&await recoverable(replay))return result(replay);
+  const open=await first(db,"SELECT t.id"+recoveryJoin+" WHERE "+hostWhere+" AND "+eligible+" LIMIT 1",b.group,origin);
+  if(open)return err('Есть незакрытый запрос ИИ. Проверь или закрой его.',429);
+  return err('Лимит, повторный запрос или слишком частое обращение к агенту',429);
+ }
  if((solo||shared)&&(!change(reserved[2])||shared&&!change(reserved[3]))){await run(db,"UPDATE gm_ai_turns SET status='error' WHERE provider=? AND id=? AND status='pending'",p,b.id);return result(await prior());}
  // No additional provider call may occur if membership/consent changed since
  // the public question was committed, including a join and departure.

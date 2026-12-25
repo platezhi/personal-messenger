@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
 const style=css.slice(css.indexOf('/* Composer only:'),css.indexOf('/* End flat composer. */'));
 test('flat composer uses native actions across chats, groups and AI, without new geometry',()=>{
- assert.match(style,/#composer:not\(\.recording\)>:is\(#attach-media,\.send,#record-mode,#voice-record\)/);
+ assert.match(style,/#composer:not\(\.recording\)>:is\(#attach-media,#record-mode,#voice-record\),\s*#composer:not\(\.recording\)>\.send,/);
  assert.match(style,/#modal \.ai-chat-compose>:is\(\.ai-chat-plus,\.ai-chat-attach,\.ai-chat-send\)/);
  assert.match(style,/#modal \.group-chat-compose>\.group-chat-send/);
  assert.match(style,/--compose-tool-bg:#eef0f2;--compose-tool-ink:#545b65;--compose-send-bg:#17181a;--compose-send-ink:#fff/);
@@ -37,4 +37,14 @@ test('flat neutral controls contrast in both themes; dark and high contrast fall
  assert.match(html,/id="attach-media"[^>]*aria-label=/);assert.match(html,/class="send" aria-label=/);
  assert.match(app,/plus.setAttribute\('aria-label',uiText\('Выбрать файл для анализа'\)\)/);assert.doesNotMatch(app,/attach.setAttribute\('aria-label',uiText\('Выбрать файл для анализа'\)\)/);
  assert.match(app,/send.setAttribute\('aria-label',uiText\('Отправить'\)\)/);
+});
+
+test('direct active send palette cannot be overridden by the neutral tool :is() ID specificity; overlength group is neutral',()=>{
+ const neutral=style.slice(style.indexOf('#composer:not(.recording)>:is('),style.indexOf('color:var(--compose-tool-ink);background:var(--compose-tool-bg)'));
+ assert.match(neutral,/#composer:not\(\.recording\)>:is\(#attach-media,#record-mode,#voice-record\),\s*#composer:not\(\.recording\)>\.send,/);
+ assert.doesNotMatch(neutral,/:is\([^)]*\.send[^)]*\)/);
+ const active=style.slice(style.indexOf('color:var(--compose-tool-ink);background:var(--compose-tool-bg)'),style.indexOf('color:var(--compose-send-ink);background:var(--compose-send-bg)'));
+ assert.match(active,/#composer:not\(\.recording\)>\.send,/);
+ assert.match(style,/#composer:not\(\.recording\)>\.send:disabled,#composer.recording #record-send:disabled,[^}]+\{color:var\(--compose-tool-ink\);background:var\(--compose-tool-bg\)/);
+ assert.match(css,/\.group-chat-send\[aria-disabled="true"\]\{color:var\(--compose-tool-ink\);background:var\(--compose-tool-bg\);opacity:1\}/);
 });

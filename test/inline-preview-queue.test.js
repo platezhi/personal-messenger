@@ -6,7 +6,7 @@ import {deflateSync,inflateSync} from 'node:zlib';
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
 const code=app.slice(app.indexOf('// Media controls:'),app.indexOf("let recordingMode='audio'"));
 // Exercise the actual render/load path as well as the isolated queue harness.
-const actualRender=app.slice(app.indexOf('function renderMessages(force=false)'),app.indexOf('// Lightweight invalidation polling.'));
+const actualRender=app.slice(app.indexOf('function renderMessages(force=false,prepend=false)'),app.indexOf('// Lightweight invalidation polling.'));
 const renderFixture=`
  let me='Owner',messages=[],more=false,lastSignature='',ownAvatarVersion=0,ownAvatarPresent=false;
  const chatCache=new Map(),paintAvatar=()=>{},markRead=()=>{},currentChatTag=()=> 'fixture';
@@ -21,7 +21,7 @@ async function msg(n,bytes=magic,mime='image/png'){return {id:id(n),created:n,di
 function el(tag,text,cl){
  const classes=new Set((cl||'').split(' ').filter(Boolean)),events={};
  return {tag,children:[],attrs:{},textContent:text||'',dataset:{},parent:null,root:false,hidden:false,
-  get isConnected(){return this.root||!!this.parent?.isConnected;},get className(){return [...classes].join(' ');},
+  get isConnected(){return this.root||!!this.parent?.isConnected;},getBoundingClientRect(){const p=this.parent;if(!p?.rowHeight)return null;const top=p.children.slice(0,p.children.indexOf(this)).reduce((n,x)=>n+p.rowHeight(x),0)-p.scrollTop;return {top,bottom:top+p.rowHeight(this)};},get className(){return [...classes].join(' ');},
   classList:{contains:x=>classes.has(x),add:x=>classes.add(x),remove:x=>classes.delete(x),toggle(x,v=!classes.has(x)){if(v)classes.add(x);else classes.delete(x);return v;}},
   append(...ch){for(const x of ch){x.remove();x.parent=this;this.children.push(x);}},
   remove(){if(this.parent){this.parent.children=this.parent.children.filter(x=>x!==this);this.parent=null;}},
@@ -30,8 +30,15 @@ function el(tag,text,cl){
   setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this[k];},addEventListener(k,f){events[k]=f;},emit(k){events[k]?.();},pause(){},load(){},querySelector(){return null;}
  };
 }
-function fixture(t,{online=true,bytes=new Map(),gate=false,deadline=20000,doc={}}={}){
- const root=el('div');root.root=true;let observer,activeRequests=0,maxActive=0;const requests=[],revoked=[],urls=[],blocked=new Map(),nav={onLine:online};let failIds=new Set();
+function fixture(t,{online=true,bytes=new Map(),gate=false,deadline=20000,doc={},geometry=false}={}){
+ const root=el('div');root.root=true;
+ if(geometry){
+  let top=0;const ready=x=>x.classList.contains('photo-inline-ready')||x.children.some(ready);
+  root.rowHeight=x=>x.dataset?.messageId?(ready(x)?340:60):24;root.clientHeight=150;
+  Object.defineProperties(root,{scrollHeight:{get(){return root.children.reduce((n,x)=>n+root.rowHeight(x),0);}},scrollTop:{get(){return Math.min(top,Math.max(0,root.scrollHeight-root.clientHeight));},set(v){top=Math.max(0,Math.min(Number(v)||0,Math.max(0,root.scrollHeight-root.clientHeight)));}}});
+  root.getBoundingClientRect=()=>({top:0,bottom:root.clientHeight});
+ }
+ let observer,activeRequests=0,maxActive=0;const requests=[],revoked=[],urls=[],blocked=new Map(),nav={onLine:online};let failIds=new Set();
  class Observer{
   constructor(callback){this.callback=callback;this.targets=new Set();observer=this;}
   observe(x){this.targets.add(x);}
@@ -46,7 +53,7 @@ function fixture(t,{online=true,bytes=new Map(),gate=false,deadline=20000,doc={}
   finally{activeRequests--;}
  };
  const URLmock={createObjectURL(blob){urls.push(blob);return 'blob:fixture-'+urls.length;},revokeObjectURL(u){revoked.push(u);}};
- const client=new Function('node','btn','fetch','URL','IntersectionObserver','navigator','key','active','contacts','$','recordIcon','document',code.replace('mediaFetchTimeout=20000','mediaFetchTimeout='+deadline)+renderFixture+';return {renderMediaBubble,resetInlinePreviewObserver,clearInlineRecordedPlayers,inlinePreviewViews,inlinePreviewPlan,inlineAttachmentCache,inlineAttachmentPending,inlinePreviewFailures,retryInlinePreviews,scheduleInlinePreviewDrain,refreshFixtureMessages,setActive:v=>active=v,setKey:v=>key=v};')(el,(text,onclick,cls)=>Object.assign(el('button',text,cls),{onclick}),fetch,URLmock,Observer,nav,'fixture-owner','fixture-chat',[{id:'fixture-chat',peer:'fixture'}],()=>root,()=>el('svg'),doc);
+ const client=new Function('node','btn','fetch','URL','IntersectionObserver','navigator','key','active','contacts','$','recordIcon','document',code.replace('mediaFetchTimeout=20000','mediaFetchTimeout='+deadline)+renderFixture+';return {renderMediaBubble,resetInlinePreviewObserver,clearInlineRecordedPlayers,inlinePreviewViews,inlinePreviewPlan,inlineAttachmentCache,inlineAttachmentPending,inlinePreviewFailures,retryInlinePreviews,scheduleInlinePreviewDrain,refreshFixtureMessages,ordinaryHistoryOnScroll,ordinaryHistoryOpen,ordinaryHistoryPause,ordinaryHistoryState,ordinaryHistoryMediaChanged,setActive:v=>active=v,setKey:v=>key=v};')(el,(text,onclick,cls)=>Object.assign(el('button',text,cls),{onclick}),fetch,URLmock,Observer,nav,'fixture-owner','fixture-chat',[{id:'fixture-chat',peer:'fixture'}],()=>root,()=>el('svg'),doc);
  const rows=new Map();
  function render(messages){client.resetInlinePreviewObserver(true);root.replaceChildren();rows.clear();for(const m of messages){const bubble=el('div',undefined,'bubble '+m.direction);root.append(bubble);client.renderMediaBubble(bubble,'fixture-chat',m);rows.set(m.id,bubble);}}
  const view=n=>[...client.inlinePreviewViews.values()].find(v=>v.m.id===id(n));
@@ -177,4 +184,23 @@ test('background viewport does not start new preview downloads; foreground sched
  assert.deepEqual(requested(h),[1]);
  assert.match(app,/window.addEventListener\('pageshow',\(\)=>scheduleInlinePreviewDrain\(\)\)/);
  assert.match(app,/document.addEventListener\('visibilitychange',\(\)=>\{if\(!document.hidden\)scheduleInlinePreviewDrain\(\);\}\)/);
+});
+
+test('actual ordinary render stays latest as delayed decoded photos expand; manual scroll up and polling retain history anchor',async t=>{
+ const m=await Promise.all([1,2,3,4,5,6,7].map(n=>msg(n))),h=fixture(t,{geometry:true,gate:true});
+ assert.equal(await h.client.refreshFixtureMessages(m.slice(0,6)),true);
+ const bottom=()=>h.root.scrollHeight-h.root.clientHeight;
+ assert.equal(h.root.scrollTop,bottom());
+ h.emit(4,5,6);await until(()=>h.blocked.size===2,'initial photos');
+ h.release(6);h.release(5);await until(()=>cacheIds(h).includes(6)&&cacheIds(h).includes(5),'mounted');
+ h.view(6).target.children[0].children[0].emit('load');assert.equal(h.root.scrollTop,bottom());
+ h.view(5).target.children[0].children[0].emit('load');assert.equal(h.root.scrollTop,bottom());
+ // A native scrollbar/wheel moves away from latest: future decode and sync do not jump down.
+ h.root.scrollTop=30;h.client.ordinaryHistoryOnScroll();assert.equal(h.client.ordinaryHistoryState(h.root).follow,false);
+ h.release(4);await until(()=>cacheIds(h).includes(4),'third mounted');h.view(4).target.children[0].children[0].emit('load');
+ assert.notEqual(h.root.scrollTop,bottom());const before=h.root.scrollTop;
+ assert.equal(await h.client.refreshFixtureMessages(m),true);assert.equal(h.root.scrollTop,before);
+ // Explicit open resets bottom-follow; late old contact geometry cannot repin a new session.
+ h.client.ordinaryHistoryOpen();await h.client.refreshFixtureMessages(m.slice(0,6));assert.equal(h.root.scrollTop,bottom());
+ const old=h.view(5).target;h.client.setActive('other-chat');h.root.scrollTop=0;h.client.ordinaryHistoryMediaChanged('fixture-chat','fixture-owner',old);assert.equal(h.root.scrollTop,0);
 });

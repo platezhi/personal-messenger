@@ -63,7 +63,7 @@ test('current groups gate and personal composer/compact contacts remain isolated
  f.setHomeSection('chats');assert.equal(elems['call-history-panel'].hidden,true);assert.equal(elems['nav-chats'].attrs['aria-pressed'],'true');
  assert.match(css,/#sidebar\.contacts-section #contacts\{--chat-list-avatar:42px/);
  assert.match(css,/#composer #message\{max-height:none;[^}]*overflow-wrap:anywhere/);
- assert.match(app,/if\(open\)\$\('app'\)\.classList\.add\('chat-open'\);resizeComposerInput\(\)/);
+ assert.match(app,/if\(open\)\{\$\('app'\)\.classList\.add\('chat-open'\);if\(typeof ordinaryHistoryOpen==='function'\)ordinaryHistoryOpen\(\);\}resizeComposerInput\(\)/);
 });
 
 

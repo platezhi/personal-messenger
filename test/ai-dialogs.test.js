@@ -235,3 +235,47 @@ test('legacy unkeyed attachment receipt upgrades on matching retry, never repeat
  assert.equal((await analyze(n,'gpt',150,'changed',{attachment})).status,409);
  assert.equal(requests.length,0);assert.equal((await ok(await history(n,'gpt'))).config.used,0);
 });
+
+test('private provider replies mark local truncation, keep UTF-16 boundaries and stored replay across all five adapters',async t=>{
+ const n=makeNode(t),original=globalThis.fetch,requests=[];
+ const localMarker='\n\n[Ответ сокращён приложением: достигнут предел длины.]';
+ const upstreamMarker='\n\n[Ответ неполный: достигнут предел выходных токенов.]';
+ const cut=3500-localMarker.length;
+ let output='',partial=false;
+ globalThis.fetch=async(url,init)=>{
+  requests.push({url,body:JSON.parse(init.body)});
+  const data=url.includes('anthropic')?{stop_reason:partial?'max_tokens':'end_turn',content:[{type:'text',text:output}]}:
+   url.includes('generativelanguage')?{status:partial?'incomplete':'completed',...(partial?{incomplete_details:{reason:'max_output_tokens'}}:{}),steps:[{type:'model_output',content:[{type:'text',text:output}]}]}:
+   url.includes('deepseek')?{choices:[{finish_reason:partial?'length':'stop',message:{content:output}}]}:
+   {status:partial?'incomplete':'completed',...(partial?{incomplete_details:{reason:'max_output_tokens'}}:{}),output:[{type:'message',content:[{type:'output_text',text:output}]}]};
+  return Response.json(data);
+ };
+ t.after(()=>{globalThis.fetch=original;});
+ let seq=900;
+ for(const p of Object.keys(configs)){
+  await configure(n,p,10);
+  async function request(text,incomplete=false){
+   output=text;partial=incomplete;n.local.exec('UPDATE gpt_requests SET created=created-4000;UPDATE agent_requests SET created=created-4000');
+   const requestId=++seq,prompt='synthetic response '+requestId,before=requests.length;
+   const result=(await ok(await send(n,p,requestId,prompt))).turn;
+   assert.equal(result.status,'answered');assert.equal(requests.length,before+1);
+   assert.equal(result.answer.isWellFormed(),true,'must not split emoji surrogate pair');
+   assert.equal(result.answer.length<=3500,true,'response including warnings fits existing bound');
+   const replay=(await ok(await send(n,p,requestId,prompt))).turn;
+   assert.equal(replay.answer,result.answer);assert.equal(requests.length,before+1);
+   const row=(await ok(await history(n,p))).turns.find(x=>x.id===id(requestId));assert.equal(row.answer,result.answer);
+   return result.answer;
+  }
+  assert.equal(await request('x'.repeat(3498)+'🐇'),'x'.repeat(3498)+'🐇','exact cap unchanged');
+  const longer=await request('x'.repeat(3600)+'END_MARKER');
+  assert.equal(longer,'x'.repeat(cut)+localMarker);assert.ok(!longer.includes('END_MARKER'));
+  const astral=await request('x'.repeat(cut-1)+'🐇'+'y'.repeat(200));
+  assert.equal(astral,'x'.repeat(cut-1)+localMarker);
+  assert.equal(await request('короткий ответ',true),'короткий ответ'+upstreamMarker);
+  const both=await request('x'.repeat(3600),true);
+  assert.ok(both.includes(localMarker));assert.ok(both.includes(upstreamMarker));
+  const secretNearBoundary=await request('x'.repeat(3490)+configs[p][0]+'END_MARKER');
+  assert.ok(!secretNearBoundary.includes(configs[p][0]));assert.ok(!secretNearBoundary.includes('END_MARKER'));
+ }
+ assert.equal(requests.length,30,'one explicit synthetic provider call per distinct turn, no duplicate charges');
+});

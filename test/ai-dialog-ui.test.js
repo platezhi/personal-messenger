@@ -6,24 +6,25 @@ import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
 import * as office from '../public/office-artifacts.js';
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const enterHelper=app.slice(app.indexOf('function composerEnter('),app.indexOf('// Measure the real textarea'));
 const source=app.slice(app.indexOf('// Separate owner-only AI chats'),app.indexOf('function select(c,open=true)'));
 const modalBackSource=app.slice(app.indexOf('function modalBack(){'),app.indexOf('function sheetCard('));
 function element(tag,text='',className=''){
- return {tag,textContent:text||'',className,children:[],value:'',dataset:{},attrs:{},hidden:false,disabled:false,style:{},events:{},scrollTop:0,scrollHeight:100,clientHeight:60,addEventListener(t,fn){this.events[t]=fn;},focus(){this.focused=true;},querySelector(cl){return find(this,x=>'.'+x.className===cl);},querySelectorAll(sel){const key=sel==='[data-home-unread-id]'?'homeUnreadId':null;const all=[];const walk=e=>{if(key&&e.dataset[key])all.push(e);for(const child of e.children)walk(child);};walk(this);return all;},getBoundingClientRect(){const hidden=this.dataset.homeUnreadId?.startsWith('b');return {left:0,right:100,top:hidden?200:0,bottom:hidden?240:60};},classList:{add(){},toggle(){}},append(...items){for(const item of items){this.children=this.children.filter(x=>x!==item);this.children.push(item);}},replaceChildren(...items){this.children=items;},remove(){this.removed=true;},before(e){this.beforeEntry=e;},setAttribute(k,v){this.attrs[k]=v;}};
+ return {tag,textContent:text||'',className,children:[],value:'',dataset:{},attrs:{},hidden:false,disabled:false,style:{},events:{},requestSubmit(){this.onsubmit?.({preventDefault(){}});},scrollTop:0,scrollHeight:100,clientHeight:60,addEventListener(t,fn){this.events[t]=fn;},focus(){this.focused=true;},querySelector(cl){return find(this,x=>'.'+x.className===cl);},querySelectorAll(sel){const key=sel==='[data-home-unread-id]'?'homeUnreadId':null;const all=[];const walk=e=>{if(key&&e.dataset[key])all.push(e);for(const child of e.children)walk(child);};walk(this);return all;},getBoundingClientRect(){const hidden=this.dataset.homeUnreadId?.startsWith('b');return {left:0,right:100,top:hidden?200:0,bottom:hidden?240:60};},classList:{add(){},toggle(){}},append(...items){for(const item of items){this.children=this.children.filter(x=>x!==item);this.children.push(item);}},replaceChildren(...items){this.children=items;},remove(){this.removed=true;},before(e){this.beforeEntry=e;},setAttribute(k,v){this.attrs[k]=v;}};
 }
 const find=(e,p)=>p(e)?e:e.children.map(x=>find(x,p)).find(Boolean);
 function fixture(enabled=true,language="ru",officeEnabled=false,configured=true,options={}){
  if(typeof configured==="object"){options=configured;configured=true;}
  const names=['gpt','grok','claude','gemini','deepseek'],agentInfo=Object.fromEntries(names.map(p=>[p,{name:p==='gpt'?'GPT':p[0].toUpperCase()+p.slice(1)}]));
  const es={contacts:element('nav'),app:element('main'),modal:element('dialog'),'modal-body':element('section'),'modal-title':element('h2'),'home-search-input':element('input'),'home-chat-tabs':element('div'),'home-chat-filters':element('div'),'new-compose':element('button'),'contacts-title':element('span'),'sidebar':element('aside')};
- let channels=[],posts=[],channelCreateFailed=false,allow=false,requests=[],turns=options.initialTurns||[],counter=0,downloads=[],toasts=[],gateStatus=enabled?200:404,releaseSend,startSend,releaseCatalog;const startedSend=new Promise(r=>startSend=r);
+ let channels=[],posts=[],channelCreateFailed=false,allow=false,requests=[],turns=options.initialTurns||[],counter=0,downloads=[],toasts=[],gateStatus=enabled?200:404,releaseSend,startSend,releaseCatalog,releaseRecovery,startRecovery,sendAttempts=0;const startedSend=new Promise(r=>startSend=r),startedRecovery=new Promise(r=>startRecovery=r);
  const modalHistory=[];
  let titleText="";Object.defineProperty(es["modal-title"],"textContent",{get(){return titleText+this.children.map(x=>x.textContent).join("");},set(v){titleText=v;this.children=[];}});const clearTitle=es["modal-title"].replaceChildren;es["modal-title"].replaceChildren=function(...children){titleText="";clearTitle.apply(this,children);};
  const key='a'.repeat(32),config={configured:true,model:'gpt-6-luna',limit:10,used:options.exhausted?10:3},contacts=[{id:'person',name:'Вова',peer:'https://peer',last_message_at:1,unread:2}];
  const ctx=vm.createContext({document:{hidden:!!options.hidden},...(options.Image?{Image:options.Image}:{}),setTimeout,clearTimeout,TextDecoder,btoa,modalHistory,cleanupMediaModal(){},renderModalScreen(title,children){es.modal.open=true;es["modal-title"].textContent=title;es["modal-body"].replaceChildren(...children);},loadOffice:async()=>office,Blob,mediaDownload:(file,name)=>downloads.push({file,name}),uiText:x=>translateUi(language,x),uiServerError:x=>translateServerError(language,x),uiLocale:()=>localeCode(language),key,me:'Owner',agentInfo,contacts,active:null,homeSection:'chats',contactRenderSig:'',chatCache:new Map(),storageByChat:{},callUsageByContact:{},groupsMvpEntry:false,chatWeight:()=>0,contactCallBytes:()=>0,uniqueContactCards:()=>contacts,callBytes:()=>'',paintAvatar(){},uiIcon:()=>element('svg'),contactMatches:(c,q)=>c.name.includes(q),node:element,btn:(text,fn,cl)=>({...element('button',text,cl),onclick:fn}),aiAvatar:p=>element('span',p==='gpt'?'GPT':'GR','ai-avatar'),$:id=>es[id],id:()=>options.channels?String(++counter).padStart(32,'0'):String(++counter),confirm:()=>{throw Error('Unexpected extra confirmation');},composerHasObject:s=>s.includes('\uFFFC'),composerObjectHint:'Стикер',toast(x){toasts.push(x);},showAgentConfig(p){es.modal.open=true;es['modal-title'].textContent='Settings '+p;},showAgentList(){ctx.modal('Мои ИИ');},showInviteMenu(){ctx.modal('Новое приглашение');},invitationEntry(){ctx.modal('Подключиться по приглашению');},settingsRow:(label,icon,color,fn)=>({...element('button',label),onclick:fn}),settingsGroup:(...rows)=>{const g=element('div');g.append(...rows);return g;},showContactProfile(){},setHomeSection(){},renderCallHistory(){},select(){},closeModal(){es.modal.open=false;modalHistory.length=0;es['modal-body'].replaceChildren();},
   modal(title,...children){const previous=es['modal-title'].textContent;if(options.modalHistory&&es.modal.open&&previous&&title!==previous){const earlier=modalHistory.map(e=>e.title).lastIndexOf(title);if(earlier>=0)modalHistory.splice(earlier);else modalHistory.push({title:previous,children:[...es['modal-body'].children],scroll:0});}es.modal.open=true;es['modal-title'].textContent=title;es['modal-body'].replaceChildren(...children);},
-  api:async(path,body)=>{
-   requests.push({path,body});
+  api:async(path,body,timeoutMs)=>{
+   requests.push({path,body,...(timeoutMs===undefined?{}:{timeoutMs})});
    if(path.startsWith('channels/')){
     if(!options.channels){const e=Error('disabled');e.status=404;throw e;}
     if(path==='channels/list')return {version:1,manualOnly:true,...(options.channelSetupRequired&&!channels.length?{setupRequired:true}:{}),channels:channels.map(c=>({...c,posts:posts.filter(p=>p.channel===c.id).length}))};
@@ -34,12 +35,15 @@ function fixture(enabled=true,language="ru",officeEnabled=false,configured=true,
    if(gateStatus!==200){const e=Error('disabled');e.status=gateStatus;throw e;}
    if(path==='ai-dialogs/list'){if(options.holdCatalogAfterSend&&turns.length)await new Promise(r=>releaseCatalog=r);return {version:1,sources:[{id:'personal',name:'Личные'},{id:'ai',name:'ИИ'},{id:'telegram',name:'Telegram'}],dialogs:names.map(p=>({source:'ai',provider:p,configured:configured&&p==='gpt',updated:options.staleCatalog?0:turns.length&&p==='gpt'?2:0,...(options.unread?{unread:turns.filter(t=>(!t.provider||t.provider===p)&&t.unread===true).length}:{})})),...(options.unread?{unreadSupported:true}:{})};}
    if(path==='gpt-config'||path.startsWith('agent-config?provider='))return config;
-   if(path.startsWith('ai-dialogs/history')){const q=new URLSearchParams(path.split('?')[1]),provider=q.get('provider'),before=q.get('before'),rows=turns.filter(t=>(!t.provider||t.provider===provider)&&(!before||t.created<Number(before)));const size=options.pageSize||40;return {config,turns:rows.slice(-size),more:rows.length>size,...(options.unread?{unreadSupported:true}:{}),...(officeEnabled?{officeArtifacts:1}:{}),...(options.attachmentAnalysis?{attachmentAnalysis:{version:1,model:config.model,formats:['image/jpeg','image/png','text/plain'],imageMax:1024*1024,textMax:12000}}:{})};}
+   if(path.startsWith('ai-dialogs/history')){const q=new URLSearchParams(path.split('?')[1]),provider=q.get('provider'),before=q.get('before'),rows=turns.filter(t=>(!t.provider||t.provider===provider)&&(!before||t.created<Number(before)));const size=options.pageSize||40;if(options.holdRecoveryHistory&&sendAttempts===1){startRecovery();await new Promise(r=>releaseRecovery=r);}return {config:{...config},turns:rows.slice(-size),more:rows.length>size,...(options.unread?{unreadSupported:true}:{}),...(officeEnabled?{officeArtifacts:1}:{}),...(options.attachmentAnalysis?{attachmentAnalysis:{version:1,model:config.model,formats:['image/jpeg','image/png','text/plain'],imageMax:1024*1024,textMax:12000}}:{})};}
    if(path==='ai-dialogs/read'){for(const t of turns)if(body.ids.includes(t.id))t.unread=false;return {unread:turns.filter(t=>t.unread===true).length};}
    if(path==='ai-dialogs/send'||path==='ai-dialogs/analyze'){
-    startSend();if(options.holdSend)await new Promise(r=>releaseSend=r);if(options.failSend)throw Error('fixture network failure');
+    startSend();sendAttempts++;if(options.holdSend)await new Promise(r=>releaseSend=r);if(options.failSend)throw Error('fixture network failure');
+    if(options.rateOnce&&sendAttempts===1){config.used=config.limit;const e=Error('fixture 429');e.status=429;throw e;}
+    if(options.badAckOnce&&sendAttempts===1)return {turn:{id:'other-request',status:'answered',prompt:'wrong',answer:'wrong'}};
     const marker=(body.artifactType==='xlsx'?'Excel':'Word')+' подготовлен. Файл доступен только в открытом предпросмотре; история хранит лишь эту отметку.';
     const row={id:body.id,provider:body.provider,prompt:body.prompt,answer:body.artifactType||body.prompt==='ordinary-marker'?marker:'тест-ответ',status:'answered',created:Date.UTC(2026,11,25,12)+counter,...(body.artifactType?{artifact_type:body.artifactType}:{})};turns=[...turns,row];
+    if(options.lostAckOnce&&sendAttempts===1)throw Error('fixture lost response');
     const artifact=body.artifactType==='docx'?{v:1,type:'docx',title:'Чаты',paragraphs:['<script>не HTML</script>','Создать Word']}:{v:1,type:'xlsx',sheet:'Контакты',rows:[['=SUM(1)','Создать Excel']]};
     return {turn:row,...(body.artifactType?{artifactJson:body.prompt==='invalid'?'!':JSON.stringify(artifact)}:{})};
    }
@@ -53,8 +57,9 @@ function fixture(enabled=true,language="ru",officeEnabled=false,configured=true,
   ctx.node=rich;ctx.btn=(text,fn,cl)=>Object.assign(rich('button',text,cl),{onclick:fn});ctx.crypto=webcrypto;ctx.TextEncoder=TextEncoder;ctx.addressB64=x=>Buffer.from(x).toString('base64');ctx.addressUnb64=x=>Uint8Array.from(Buffer.from(x,'base64'));ctx.localStorage={getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)};ctx.document={querySelectorAll:()=>nodes.filter(n=>n.dataset.localAiLogo)};
   vm.runInContext(logoSource+'\nglobalThis.logoTest={reset:resetLocalAiLogos,seal:localAiLogoSeal,read:readLocalAiLogos,write:v=>localStorage.setItem(localAiLogoSlot,v)};',ctx);
  }
- vm.runInContext(source.replace("const loadAiOfficeModule=()=>import('./office-artifacts.js');","const loadAiOfficeModule=()=>loadOffice();")+'\n'+modalBackSource+'\nglobalThis.testUI={back:modalBack,refresh:aiDialogRefresh,render:renderContacts,reset:aiDialogReset,resetChannels,filterBar:aiDialogFilterBar,select:showAiDialog,profile:openAiContactProfile,officePreview:(p,type,raw)=>showAiOfficePreview(p,type,raw,()=>true,agentInfo[p].name),section:s=>{homeSection=s;aiDialogFilterBar();renderContacts();}};',ctx);
- return {es,ctx,ui:ctx.testUI,requests,downloads,toasts,disable:status=>{gateStatus=status;},setModel:model=>{config.model=model;},startedSend,releaseSend:()=>releaseSend?.(),releaseCatalog:()=>releaseCatalog?.(),allow:()=>{allow=true;},click:async(e,label)=>{const x=find(e,y=>y.tag==='button'&&(y.textContent===label||y.attrs['aria-label']===label));assert.ok(x,label);return x.onclick();}};
+ ctx.window={matchMedia:()=>({matches:true})};
+ vm.runInContext(enterHelper+'\n'+source.replace("const loadAiOfficeModule=()=>import('./office-artifacts.js');","const loadAiOfficeModule=()=>loadOffice();")+'\n'+modalBackSource+'\nglobalThis.testUI={back:modalBack,refresh:aiDialogRefresh,render:renderContacts,reset:aiDialogReset,resetChannels,filterBar:aiDialogFilterBar,select:showAiDialog,profile:openAiContactProfile,officePreview:(p,type,raw)=>showAiOfficePreview(p,type,raw,()=>true,agentInfo[p].name),section:s=>{homeSection=s;aiDialogFilterBar();renderContacts();}};',ctx);
+ return {es,ctx,ui:ctx.testUI,requests,downloads,toasts,disable:status=>{gateStatus=status;},setModel:model=>{config.model=model;},setLimit:limit=>{config.limit=limit;},startedSend,startedRecovery,releaseRecovery:()=>releaseRecovery?.(),releaseSend:()=>releaseSend?.(),releaseCatalog:()=>releaseCatalog?.(),allow:()=>{allow=true;},click:async(e,label)=>{const x=find(e,y=>y.tag==='button'&&(y.textContent===label||y.attrs['aria-label']===label));assert.ok(x,label);return x.onclick();}};
 }
 test('source filter, search and unread contact preserved; AI chooser explicit send, no additional popup, placeholder guard and isolated payload',async()=>{
  const f=fixture();await f.ui.refresh();const {es}=f;
@@ -346,4 +351,51 @@ test('single attachment plus opens the native picker, rejects video locally with
   assert.equal(find(body,e=>e.className==='ai-chat-format-menu'||e.className==='ai-chat-icon ai-chat-attach'),undefined);field.value='video';field.oninput();picker.files=[{name:'example.mp4',type:'video/mp4',size:12,arrayBuffer:async()=>{reads++;return new ArrayBuffer(12);}}];await picker.onchange();
   assert.equal(reads,0);assert.ok(find(body,e=>e.textContent.includes(language==='ru'?'Видео пока не поддерживается':'This AI does not support video')));const send=find(body,e=>e.className==='ai-chat-send');assert.equal(send.disabled,true);await send.onclick();assert.equal(f.requests.filter(x=>x.body).length,0);
  }
+});
+
+test('private quota 429 refreshes authoritative history, keeps exact draft; updated owner limit allows only explicit new Send',async()=>{
+ const f=fixture(true,'en',false,{rateOnce:true});await f.ui.refresh();await f.ui.select('gpt');
+ const body=f.es['modal-body'],field=find(body,e=>e.tag==='textarea'),gets=()=>f.requests.filter(x=>x.path.startsWith('ai-dialogs/history')).length,writes=()=>f.requests.filter(x=>x.path==='ai-dialogs/send');
+ const initial=gets();field.value='hello';field.oninput();await f.click(body,'Send');
+ assert.equal(writes().length,1);assert.equal(writes()[0].timeoutMs,65000);
+ assert.equal(gets(),initial+1);assert.equal(field.value,'hello');assert.equal(find(body,e=>e.className==='ai-chat-live').textContent,'Daily AI request limit reached');assert.equal(find(body,e=>e.textContent==='AI is replying…'),undefined);
+ const confirmed=writes()[0].body.id;await f.click(body,'Send');assert.equal(writes().length,1,'known exhausted quota preflights by GET only');
+ f.setLimit(100);await f.click(body,'Send');assert.equal(writes().length,2);assert.equal(writes()[1].body.id,confirmed);assert.equal(field.value,'');assert.ok(find(body,e=>e.textContent==='тест-ответ'));
+});
+
+test('private lost response after commit reconciles matching turn by GET, no duplicate provider request',async()=>{
+ for(const provider of ['gpt','grok']){
+  const f=fixture(true,'en',false,{lostAckOnce:true});await f.ui.refresh();await f.ui.select(provider);const body=f.es['modal-body'],field=find(body,e=>e.tag==='textarea');
+  field.value='hello';field.oninput();await f.click(body,'Send');
+  const writes=f.requests.filter(x=>x.path==='ai-dialogs/send');assert.equal(writes.length,1);assert.equal(writes[0].timeoutMs,65000);assert.equal(writes[0].body.provider,provider);
+  assert.equal(field.value,'');assert.ok(find(body,e=>e.textContent==='тест-ответ'));assert.equal(find(body,e=>e.className==='ai-chat-live').textContent,'');assert.equal(find(body,e=>e.className.includes('ai-chat-recovery')).hidden,true);
+ }
+});
+
+test('private malformed successful ACK cannot discard a draft or leave a fake pending bubble',async()=>{
+ const f=fixture(true,'en',false,{badAckOnce:true});await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'],field=find(body,e=>e.tag==='textarea');
+ field.value='keep me';field.oninput();await f.click(body,'Send');
+ const writes=()=>f.requests.filter(x=>x.path==='ai-dialogs/send');assert.equal(writes().length,1);assert.equal(field.value,'keep me');assert.match(find(body,e=>e.className==='ai-chat-live').textContent,/No automatic retry/);assert.equal(find(body,e=>e.className.includes('ai-chat-recovery')).hidden,false);assert.equal(find(body,e=>e.className.includes('ai-dialog-out')),undefined);
+ await f.click(body,'Send');assert.equal(writes().length,2);assert.equal(writes()[0].body.id,writes()[1].body.id);assert.ok(find(body,e=>e.textContent==='тест-ответ'));
+});
+
+test('private refresh and pagination cannot race the active send; pending response does not overwrite a newer answer',async()=>{
+ const f=fixture(true,'en',false,{holdSend:true});await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'],field=find(body,e=>e.tag==='textarea');
+ field.value='question';field.oninput();const pending=f.click(body,'Send');await f.startedSend;
+ const initial=f.requests.filter(x=>x.path.startsWith('ai-dialogs/history')).length;
+ const refresh=find(body,e=>e.className==='ai-chat-refresh');assert.equal(refresh.disabled,true);await refresh.onclick();assert.equal(f.requests.filter(x=>x.path.startsWith('ai-dialogs/history')).length,initial);
+ f.releaseSend();await pending;assert.ok(find(body,e=>e.textContent==='тест-ответ'));assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,1);
+});
+
+test('private read-only recovery does not erase a new draft typed while lost-ACK history is loading',async()=>{
+ const f=fixture(true,'en',false,{lostAckOnce:true,holdRecoveryHistory:true});await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'],field=find(body,e=>e.tag==='textarea');
+ field.value='first';field.oninput();const pending=f.click(body,'Send');await f.startedRecovery;field.value='second independent draft';field.oninput();f.releaseRecovery();await pending;
+ assert.equal(field.value,'second independent draft');assert.ok(find(body,e=>e.textContent==='тест-ответ'));assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,1);
+});
+
+test('private attachment lost ACK reconciles its original operation despite restored attachment draft id',async()=>{
+ const f=fixture(true,'en',false,{attachmentAnalysis:true,lostAckOnce:true});await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'],field=find(body,e=>e.tag==='textarea'),picker=find(body,e=>e.type==='file');
+ const raw=new TextEncoder().encode('synthetic attachment');picker.files=[{name:'fixture.txt',type:'text/plain',size:raw.length,arrayBuffer:async()=>raw.buffer}];await picker.onchange();
+ field.value='question';field.oninput();await f.click(body,'Send file to selected AI');
+ assert.equal(field.value,'');assert.ok(find(body,e=>e.textContent==='тест-ответ'));assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/analyze').length,1);assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,0);assert.equal(find(body,e=>e.className==='ai-chat-attachment-preview').hidden,true);
 });

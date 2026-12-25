@@ -37,7 +37,7 @@ test('safe area and keyboard, desktop dock, focus-visible and forced colors are 
  assert.match(block,/#app.keyboard-open #composer:not\(\.recording\)\{margin-bottom:8px;padding-bottom:6px\}/);
  assert.match(block,/#app>#modal.desktop-chat-docked \.group-chat-compose\{padding-inline:6px;margin-inline:max\(18px,5%\)\}/);
  assert.match(block,/@media\(forced-colors:active\)[\s\S]*outline:2px solid Highlight/);
- assert.match(block,/@media\(hover:hover\) and \(pointer:fine\)[\s\S]*border-color:var\(--link\)/);
+ assert.match(block,/@media\(hover:hover\) and \(pointer:fine\)[\s\S]*border-color:var\(--muted\)/);
  assert.doesNotMatch(block,/overflow:hidden|height:100dvh|transform:/);
  assert.match(app,/function resizeComposerInput\(/);assert.match(app,/function resizeAiChatField\(/);
 });

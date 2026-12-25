@@ -360,7 +360,7 @@ function otherAgentAnswer(p,d){
  else if(p==='claude')ans=blocks(d?.content,'text');
  else if(p==='gemini')ans=Array.isArray(d?.steps)?d.steps.flatMap(x=>x?.type==='model_output'?blocks(x.content,'text'):[]):[];
  else if(typeof d?.choices?.[0]?.message?.content==='string')ans=[d.choices[0].message.content];
- return ans.join('\n').trim().slice(0,3500);
+ return ans.join('\n').trim();
 }
 const agentProviderName=p=>p==='gpt'?'OpenAI':otherAgentNames[p];
 const agentSafeCodeGroups=Object.freeze({
@@ -456,9 +456,16 @@ async function callConfiguredAgent(p,owner,secret,model,input,instructions,exter
  if(!response.ok)return await agentHttpFailure(p,response);
  let d;try{d=await response.json();}catch{return agentFailure(p,signal.aborted?'timeout':'bad_response',response.status);}
  const problem=agentResultFailure(p,d);if(problem)return agentFailure(p,problem,response.status);
- let answer=redactAgentText(otherAgentAnswer(p,d),owner,secret);
- if(['max_output_tokens','max_tokens','length'].includes(d.incomplete_details?.reason||d.stop_reason||d.choices?.[0]?.finish_reason))answer=answer.slice(0,3400)+'\n\n[Ответ неполный: достигнут предел выходных токенов.]';
- else if(d.status==='incomplete')answer=answer.slice(0,3400)+'\n\n[API не завершил ответ.]';
+ // Redact the whole answer before the local length cap: slicing a credential
+ // first could leave an unrecognized secret fragment. Reserve room for notices.
+ const text=redactAgentText(otherAgentAnswer(p,d),owner,secret),limit=3500;
+ const providerNotice=['max_output_tokens','max_tokens','length'].includes(d.incomplete_details?.reason||d.stop_reason||d.choices?.[0]?.finish_reason)?'\n\n[Ответ неполный: достигнут предел выходных токенов.]':d.status==='incomplete'?'\n\n[API не завершил ответ.]':'';
+ const localNotice=text.length+providerNotice.length>limit?'\n\n[Ответ сокращён приложением: достигнут предел длины.]':'';
+ const notices=providerNotice+localNotice;
+ let end=Math.min(text.length,limit-notices.length);
+ // JavaScript lengths count UTF-16 code units. Do not cut a surrogate pair.
+ if(end>0&&end<text.length&&text.charCodeAt(end-1)>=0xD800&&text.charCodeAt(end-1)<=0xDBFF&&text.charCodeAt(end)>=0xDC00&&text.charCodeAt(end)<=0xDFFF)end--;
+ const answer=text.slice(0,end)+notices;
  return json({answer,model,...(p==='gpt'?{}:{provider:p})});
 }
 async function askOtherAgent(db,owner,b){if(visionFieldsPresent(b))return err('Анализ фото пока доступен только в GPT');const p=b.provider;if(!otherProvider(p)||!validId(b.contact)||!validId(b.id)||typeof b.prompt!=='string'||!b.prompt.trim()||b.prompt.length>3000)return err('Неверный запрос');if(b.context!==undefined&&(!validAgentContext(b.context)||(b.currentChat!==undefined&&(typeof b.currentChat!=='string'||b.currentChat.length>85))))return err('Некорректный или слишком большой контекст');const c=await first(db,'SELECT peer FROM contacts WHERE id=?',b.contact);if(!c?.peer)return err('Контакт не подключён',404);const config=await otherAgentConfig(db,p);if(!config.key_cipher)return err('Добавь API-ключ '+otherAgentNames[p]+' в профиле',409);if(!otherAgentModels[p].includes(config.model))return err('Сохранённая модель '+otherAgentNames[p]+' больше не поддерживается настройками. Выбери модель вручную.',409);let secret;try{secret=await openGptKey(owner,config);if(!validOtherAgentKey(p,secret))throw Error('key');}catch{return err('Ключ недоступен. Введи его заново в профиле.',409);}const now=Date.now(),day=utcDay();await run(db,'DELETE FROM agent_requests WHERE created<?',day-86400000);const claimed=await run(db,'INSERT OR IGNORE INTO agent_requests(provider,id,created) SELECT ?,?,? WHERE (SELECT count(*) FROM agent_requests WHERE provider=? AND created>=?)<? AND NOT EXISTS(SELECT 1 FROM agent_requests WHERE provider=? AND created>?)',p,b.id,now,p,day,config.daily_limit,p,now-3000);if(!(claimed.meta?.changes??claimed.changes))return err('Лимит, повторный запрос или слишком частое обращение к агенту',429);return await callConfiguredAgent(p,owner,secret,config.model,agentHistoryInput(b),agentInstructions(config,b));}

@@ -57,7 +57,7 @@ test('Mои ИИ control explicitly imports one pack for all five, restores defa
 test('shared avatar helper remains the single entry across settings, profile, private and inline chats; brand and sizes unchanged',()=>{
  const listSource=app.slice(app.indexOf('async function showAgentList('),app.indexOf('async function showAgentConfig(',app.indexOf('async function showAgentList(')));assert.doesNotMatch(listSource,/localAiLogoControl\(/);assert.match(listSource,/btn\(uiText\('Назад в профиль'\),showProfile\)/);
  assert.match(app,/function openAiContactProfile\(provider\)[\s\S]*?aiAvatar\(provider\)/);
- assert.match(app,/function renderMessages\(force=false\)[\s\S]*?aiAvatar\(agent.provider\)/);
+ assert.match(app,/function renderMessages\(force=false,prepend=false\)[\s\S]*?aiAvatar\(agent.provider\)/);
  assert.match(css,/\.ai-avatar>\.ai-local-logo\{width:100%;height:100%;[^}]*object-fit:cover/);
  assert.match(css,/\.ai-chat-header-avatar\[data-local-ai-logo-present="true"\]::before\{content:none\}/);
  assert.doesNotMatch(source,/https?:\/\/|fetch\s*\(|api\s*\(/);

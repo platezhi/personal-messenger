@@ -12,12 +12,12 @@ function fixture(){
  dialog.open=false;dialog.mode='closed';dialog.showModal=()=>{assert.equal(dialog.open,false);dialog.open=true;dialog.mode='modal';calls.push('modal');};dialog.show=()=>{assert.equal(dialog.open,false);dialog.open=true;dialog.mode='nonmodal';calls.push('dock');};
  dialog.close=()=>{dialog.open=false;dialog.mode='closed';closeEvents.push(()=>{if(!dialog.open)calls.push('genuine-close');});};
  sidebar.addEventListener=(k,fn,capture)=>{assert.equal(capture,true);sidebarEvents[k]=fn;};
- const nodes={app:host,sidebar,modal:dialog,'modal-body':body,'modal-title':title,close,'group-chat-heading':heading,'group-picker-count':count,'group-picker-next':next};
- let clears=0,scrubs=0,groupScreen=0,aiView=0;
- const ctx=vm.createContext({$:k=>nodes[k],uiText:s=>s,window:{matchMedia:()=>({matches:wide}),addEventListener:(k,fn)=>events[k]=fn},document:{body:page,get activeElement(){return focused;}},cleanupMediaModal(){},clearOwnerKeyView(){clears++;},clearTimeout(){},groupsMvpOpen:()=>false,homeSection:'contacts',aiDialogFilter:'personal',aiDialogEntry:true,groupsMvpBackGroup:null,groupsMvpTimer:0,get groupsMvpScreen(){return groupScreen;},set groupsMvpScreen(v){groupScreen=v;},get aiDialogView(){return aiView;},set aiDialogView(v){aiView=v;},toast(){},showSettings(){},createUiGlyph(key){const glyph=el();glyph.catalogKey=key;return glyph;},node:el,btn(){},groupsMvpView:async id=>calls.push('group:'+id),showAiDialog:async p=>calls.push('ai:'+p)});
- vm.runInContext(source+'\nglobalThis.ui={modal,modalBack,closeModal,desktopChatNavigation,desktopChatResize,history:modalHistory};',ctx);
+ const list=el();sidebar.append(list);const nodes={contacts:list,app:host,sidebar,modal:dialog,'modal-body':body,'modal-title':title,close,'group-chat-heading':heading,'group-picker-count':count,'group-picker-next':next};
+ let clears=0,scrubs=0,groupScreen=0,aiView=0,active='person',homeSection='chats';
+ const ctx=vm.createContext({$:k=>nodes[k],uiText:s=>s,window:{matchMedia:()=>({matches:wide}),addEventListener:(k,fn)=>events[k]=fn},document:{body:page,get activeElement(){return focused;}},cleanupMediaModal(){},clearOwnerKeyView(){clears++;},clearTimeout(){},groupsMvpOpen:()=>false,get active(){return active;},get homeSection(){return homeSection;},aiDialogFilter:'personal',aiDialogEntry:true,groupsMvpBackGroup:null,groupsMvpTimer:0,get groupsMvpScreen(){return groupScreen;},set groupsMvpScreen(v){groupScreen=v;},get aiDialogView(){return aiView;},set aiDialogView(v){aiView=v;},toast(){},showSettings(){},createUiGlyph(key){const glyph=el();glyph.catalogKey=key;return glyph;},node:el,btn(){},groupsMvpView:async id=>calls.push('group:'+id),showAiDialog:async p=>calls.push('ai:'+p)});
+ vm.runInContext(source+'\nglobalThis.ui={modal,modalBack,closeModal,desktopChatNavigation,desktopChatResize,history:modalHistory,syncHomeChatSelection};',ctx);
  function screen(kind){const x=el(kind==='group'?'group-chat-screen':'ai-chat-screen'),h=el(),field=el();if(kind==='group')x.dataset.groupChatId='group-a';else x.dataset.aiChatProvider='grok';field.value='draft';field.selectionStart=2;field.selectionEnd=4;h.scrollTop=81;x.append(h,field);x.querySelector=()=>h;return {x,h,field};}
- return {ui:ctx.ui,nodes,dialog,host,page,body,screen,calls,events,sidebarEvents,size(v){wide=v;events.resize();},get focused(){return focused;},get clears(){return clears;},get serials(){return [groupScreen,aiView];},flush(){closeEvents.splice(0).forEach(f=>f());}};
+ return {ui:ctx.ui,nodes,dialog,host,page,body,screen,calls,events,sidebarEvents,list,row(kind,id){const row=el('contact');row.dataset.homeChatSelection=kind+':'+id;list.append(row);return row;},setSection(v){homeSection=v;},size(v){wide=v;events.resize();},get focused(){return focused;},get clears(){return clears;},get serials(){return [groupScreen,aiView];},flush(){closeEvents.splice(0).forEach(f=>f());}};
 }
 test('wide group and AI screens dock into the existing right column, sidebar stays available, ordinary selection closes dock',()=>{
  const f=fixture(),g=f.screen('group'),a=f.screen('ai');
@@ -67,4 +67,17 @@ test('separate top-layer overlay prevents read ACK for occluded desktop messages
  vm.runInContext(code+';globalThis.visible=homeVisibleUnreadRows',context);
  assert.equal(context.visible(area,'data-home-unread-id').length,0);hit=row;
  assert.equal(context.visible(area,'data-home-unread-id').length,1);
+});
+
+test('desktop sidebar selection follows the actual docked conversation, filtered/rebuilt rows, close and resize',()=>{
+ const f=fixture(),direct=f.row('direct','person'),grok=f.row('ai','grok'),group=f.row('group','group-a');
+ const chosen=()=>f.list.children.filter(r=>r.classList.contains('selected')).map(r=>r.dataset.homeChatSelection);
+ f.ui.syncHomeChatSelection();assert.deepEqual(chosen(),['direct:person']);
+ f.ui.modal('Grok',f.screen('ai').x);assert.deepEqual(chosen(),['ai:grok']);
+ f.ui.modal('Группы · чат',f.screen('group').x);assert.deepEqual(chosen(),['group:group-a']);
+ f.list.replaceChildren(direct,grok);f.ui.syncHomeChatSelection();assert.deepEqual(chosen(),[]);
+ f.list.replaceChildren(group);f.ui.syncHomeChatSelection();assert.deepEqual(chosen(),['group:group-a']);
+ f.list.replaceChildren(direct,grok,group);f.size(false);assert.deepEqual(chosen(),['direct:person']);f.size(true);assert.deepEqual(chosen(),['group:group-a']);
+ f.ui.closeModal();assert.deepEqual(chosen(),['direct:person']);
+ assert.match(app,/row.dataset.homeChatSelection='ai:'\+d.provider/);assert.match(app,/row.dataset.homeChatSelection='group:'\+g.id/);assert.match(app,/row.dataset.homeChatSelection='direct:'\+c.id/);
 });

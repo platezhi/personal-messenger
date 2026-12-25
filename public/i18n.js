@@ -1,5 +1,7 @@
 // Interface strings only. Do not pass message bodies, contact names, or identifiers here.
 const english=Object.freeze({
+ "Сообщение слишком длинное. Сократи текст.": "Message is too long. Shorten the text.",
+ "байт": "bytes",
  "Ссылка в настройках группы": "Link in group settings",
  "Группы · профиль": "Group profile",
  "Настройки группы": "Group settings",
@@ -1413,6 +1415,8 @@ const english=Object.freeze({
  "История диалога ИИ": "AI chat history",
  "Создать файл": "Create file",
  "ИИ отвечает…": "AI is replying…",
+ "Закрыть неподтверждённый запрос? Ответ может ещё прийти, а API — списать средства. Повтора не будет.": "Close the unconfirmed request? The answer may still arrive, and API charges may apply. No retry will be made.",
+ "Есть незакрытый запрос ИИ. Проверь или закрой его.": "An AI request is still open. Check or close it.",
  "Не удалось загрузить историю": "Could not load history",
  "Не повторяем автоматически.": "No automatic retry.",
  "Профиль ИИ": "AI profile",

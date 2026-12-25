@@ -67,7 +67,12 @@ const revision=local.prepare("SELECT revision FROM gm_ai_roster WHERE group_id=?
 local.prepare("INSERT INTO gm_ai_turns(group_id,provider,id,receipt,model,revision,status,created) VALUES(?,?,?,?,?,?,'pending',?)").run(second,'gpt',id(905),'synthetic receipt',cfg.gpt[1],revision,Date.now());
 const pending=await ok(await ga2('latest'));assert.equal(pending.turn.status,'pending');assert.equal(pending.turn.answer,null);assert.equal(count,7);
 env.SVYAZ_AI_GROUPS='0';assert.equal((await ga2('latest')).status,404);assert.equal((await ga2('dismiss',{provider:'gpt',id:id(905),confirm:true})).status,404);env.SVYAZ_AI_GROUPS='1';
+const blocked=await ga2('ask',{...secondAsk,id:id(950)});assert.equal(blocked.status,429);assert.match((await blocked.json()).error,/незакрытый запрос/);assert.equal(count,7);
 await ok(await ga2('dismiss',{provider:'gpt',id:id(905),confirm:true}));assert.equal((await ok(await ga2('latest'))).turn,null);
+// A late result after explicit dismissal never reappears or publishes, and does not erase the reservation.
+local.prepare("UPDATE gm_ai_turns SET status='answered',answer='late answer' WHERE id=?").run(id(905));
+assert.equal((await ok(await ga2('latest'))).turn,null);assert.equal((await ga2('publish',{provider:'gpt',id:id(905),consent:true,expectedSeq:1})).status,409);assert.equal(count,7);
+
 
 // Real SQLite batch: only explicit direct solo mode saves a redacted question
 // and may publish the same answer automatically while the audience stays solo.
@@ -115,3 +120,9 @@ db.batch=async stmts=>{db.batch=originalBatch;const batchResult=await originalBa
 const afterRace=await ok(await ga2('ask',{...goodNamed,id:id(915)}));assert.equal(afterRace.turn.status,'error');assert.equal(count,10);assert.equal(local.prepare('SELECT status FROM gm_ai_turns WHERE id=?').get(id(915)).status,'error');
 local.prepare('DELETE FROM gm_members WHERE group_id=? AND member_id=?').run(second,conflictId);
 console.log('PASS exact worker 5 providers, owner gate/roster/quota/duplicates/publish, no private instructions or history, no federation changes');
+
+// Truncation includes a visible marker within the existing UTF-8 DB cap.
+await ok(await ga2('dismiss',{provider:'gpt',id:id(915),confirm:true}));local.exec('DELETE FROM gpt_requests');
+globalThis.fetch=async()=>{count++;return Response.json({output:[{type:'message',content:[{type:'output_text',text:'я'.repeat(1200)}]}]});};
+const long=(await ok(await ga2('ask',{...secondAsk,id:id(951)}))).turn;
+assert.equal(long.status,'answered');assert.ok(long.answer.endsWith('[Ответ сокращён]'));assert.ok(Buffer.byteLength(long.answer)<=1800);assert.equal(count,11);

@@ -3,22 +3,24 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {translateUi} from '../public/i18n.js';
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const enterHelper=app.slice(app.indexOf('function composerEnter('),app.indexOf('// Measure the real textarea'));
 const visibleReadHelpers=app.slice(app.indexOf('function homeVisibleUnreadRows'),app.indexOf('function homeApplyAiUnread'));
 const sendIconHelper=app.slice(app.indexOf('function aiChatUseIcon('),app.indexOf('// New attachment is local'));
 const code=app.slice(app.indexOf('// Optional group chat interface.'),app.indexOf("window.addEventListener('hashchange',()=>readGroupsMvpFragment"));
 const gid='a'.repeat(32),other='b'.repeat(32),member='c'.repeat(32),contact='d'.repeat(32),origin='https://owner.synthetic.workers.dev';
 const error=status=>Object.assign(Error('synthetic '+status),{status});
 const tick=()=>new Promise(r=>setImmediate(r));
-function element(tag,text='',className=''){return {tag,textContent:text||'',className,value:'',files:[],checked:false,open:false,childNodes:[],attrs:{},style:{},dataset:{},scrollHeight:100,scrollTop:0,clientHeight:50,events:{},addEventListener(t,fn){this.events[t]=fn;},querySelectorAll(sel){const all=[];const walk=e=>{if(sel==='[data-home-unread-seq]'&&e.dataset.homeUnreadSeq)all.push(e);for(const child of e.childNodes)walk(child);};walk(this);return all;},getBoundingClientRect(){const hidden=this.dataset.homeUnreadSeq==='3';return {left:0,right:100,top:hidden?200:0,bottom:hidden?250:50};},append(...items){this.childNodes.push(...items);},replaceChildren(...items){this.childNodes=items;},setAttribute(k,v){this.attrs[k]=v;},focus(){},remove(){},classList:{add(){}}};}
+function element(tag,text='',className=''){return {tag,textContent:text||'',className,value:'',files:[],checked:false,open:false,childNodes:[],attrs:{},style:{},dataset:{},scrollHeight:100,scrollTop:0,clientHeight:50,events:{},requestSubmit(){this.onsubmit?.({preventDefault(){}});},addEventListener(t,fn){this.events[t]=fn;},querySelectorAll(sel){const all=[];const walk=e=>{if(sel==='[data-home-unread-seq]'&&e.dataset.homeUnreadSeq)all.push(e);for(const child of e.childNodes)walk(child);};walk(this);return all;},getBoundingClientRect(){const hidden=this.dataset.homeUnreadSeq==='3';return {left:0,right:100,top:hidden?200:0,bottom:hidden?250:50};},append(...items){this.childNodes.push(...items);},replaceChildren(...items){this.childNodes=items;},setAttribute(k,v){this.attrs[k]=v;},focus(){},remove(){},classList:{add(){}}};}
 const find=(e,p)=>p(e)?e:e.childNodes.map(x=>find(x,p)).find(Boolean);
 function fixture({gate=true,host=true,admin=true,humans=2,secondAi=false,soloDirect=true,sharedGate=false,sharedEnabled=false,unread=false}={}){
  const requests=[],toasts=[],timers=new Map(),contacts=[{id:contact,name:'Person',peer:'https://peer.synthetic.workers.dev'}],local={key:'a'.repeat(32),me:'Owner',gate,host,admin,humans,secondAi,soloDirect,sharedGate,sharedEnabled,revision:sharedEnabled?1:0,defaultProvider:sharedEnabled?'gpt':null,consentedDigest:'a'.repeat(64),audienceDigest:'a'.repeat(64),rosterDigest:'b'.repeat(64),model:'mock-model',clock:0,unread},elements={'modal':element('dialog'),'modal-title':element('h2'),contacts:element('nav')};
  const serverTurns=new Map(),events=new Map([[gid,[]],[other,[]]]),roster=new Map([[gid,true],[other,false]]),names={gpt:'GPT',grok:'Grok',claude:'Claude',gemini:'Gemini',deepseek:'DeepSeek'};let counter=0;
  const config=()=>({version:1,localHostOnly:true,history:false,soloDirect:local.soloDirect,agents:[{provider:'gpt',configured:true,model:local.model,enabled:roster.get(local.currentGroup)===true},{provider:'grok',configured:local.secondAi,enabled:local.secondAi,model:'mock-grok'}]});
  const policy=()=>({version:1,enabled:local.sharedEnabled,revision:local.revision,defaultProvider:local.defaultProvider,audienceDigest:local.consentedDigest,currentAudienceDigest:local.audienceDigest,rosterDigest:local.rosterDigest,needsConsent:local.sharedEnabled&&local.consentedDigest!==local.audienceDigest,ready:local.sharedEnabled&&local.consentedDigest===local.audienceDigest});
- const api=async(path,body)=>{
-  requests.push({path,body});
+ const api=async(path,body,timeout)=>{
+  requests.push({path,body,timeout});
   if(path==='groups/list'){if(local.listDeferred)await local.listDeferred;return {hosted:[],memberships:[]};}
   if(path==='groups/read'){const arr=events.get(body.group)||[];for(const e of arr)if(body.seqs.includes(e.seq))e.unread=false;return {unread:arr.filter(e=>e.unread===true).length};}
   if(path==='groups/state'){const group=body.group;return {group:{id:group,title:group===gid?'Group A':'Group B',archived:false},hosted:local.host,member,members:[{id:member,name:'Owner',role:local.admin?'admin':'member'},...(local.humans>1?[{id:'e'.repeat(32),name:local.humanName||'Another human',role:'member'}]:[])],status:'active',...(local.unread?{unreadSupported:true}:{}),events:events.get(group)||[],cursor:1+(events.get(group)||[]).length,clearSeq:0,more:false,invitations:[]};}
@@ -47,17 +49,18 @@ function fixture({gate=true,host=true,admin=true,humans=2,secondAi=false,soloDir
    if(path==='group-ai/transcript'){const t=serverTurns.get(body.group);return {group:body.group,published:t?.published&&body.ids.includes(t.id)?[{id:t.id,provider:t.provider}]:[]};}
    if(path==='group-ai/dismiss'){const t=serverTurns.get(body.group);if(!t||t.id!==body.id)return {dismissed:false,missing:true};if(t.published)return {dismissed:false,published:true};t.dismissed=true;return {dismissed:true};}
    if(path==='group-ai/set'){roster.set(body.group,body.enabled);return {provider:body.provider,enabled:body.enabled};}
-   if(path==='group-ai/ask'){if(local.askDeferred){await local.askDeferred;}if(local.rejectAsk)throw error(409);if(body.solo&&(!local.soloDirect||local.humans!==1||local.secondAi||!local.admin))throw error(409);const turn={id:body.id,provider:body.provider,model:body.model,status:'answered',answer:'Synthetic private answer',created:Date.now(),...(body.solo?{solo:true}:{})};serverTurns.set(body.group,turn);if(body.solo){const arr=events.get(body.group);arr.push({seq:2+arr.length,clientId:'f'.repeat(32),kind:'message',actor:member,body:{text:body.text.replace(/^@[^ ]+ /,'')},created:Date.now()});}if(local.joinAfterAsk)local.humans=2;if(local.dropAsk)throw Error('lost ACK');return {turn};}
+   if(path==='group-ai/ask'){if(local.pendingFailure){local.pendingFailure=false;serverTurns.set(body.group,{id:body.id,provider:body.provider,model:body.model,status:'pending',answer:null,created:Date.now()});throw Error('synthetic timeout');}if(local.rejectOpen)throw error(429);if(local.askDeferred){await local.askDeferred;}if(local.rejectAsk)throw error(409);if(body.solo&&(!local.soloDirect||local.humans!==1||local.secondAi||!local.admin))throw error(409);const turn={id:body.id,provider:body.provider,model:body.model,status:'answered',answer:'Synthetic private answer',created:Date.now(),...(body.solo?{solo:true}:{})};serverTurns.set(body.group,turn);if(body.solo){const arr=events.get(body.group);arr.push({seq:2+arr.length,clientId:'f'.repeat(32),kind:'message',actor:member,body:{text:body.text.replace(/^@[^ ]+ /,'')},created:Date.now()});}if(local.joinAfterAsk)local.humans=2;if(local.dropAsk)throw Error('lost ACK');return {turn};}
    if(path==='group-ai/publish'){const t=serverTurns.get(body.group);if(t?.published)return {published:true,seq:events.get(body.group).at(-1).seq};if(body.solo&&(!local.soloDirect||local.humans!==1||local.secondAi||!local.admin))throw error(409);if(local.stalePublish){local.stalePublish=false;throw error(409);}if(t)t.published=true;const arr=events.get(body.group);arr.push({seq:2+arr.length,clientId:body.id,kind:'message',actor:member,body:{text:'[ИИ '+names[body.provider]+' от владельца] Synthetic private answer'},created:Date.now()});if(local.dropPublish)throw Error('lost publish ACK');return {published:true,seq:arr.at(-1).seq};}
   }
   throw Error(path);
  };
  const ctx=vm.createContext({homeValidUnread:n=>Number.isSafeInteger(n)&&n>=0,homeApplyGroupUnread() {},homeGroupUnreadSupported:false,homeSection:'chats',aiDialogFilter:'groups',uiText,uiServerError,uiLocale,get key(){return local.key;},get me(){return local.me;},agentInfo:Object.fromEntries(Object.entries(names).map(([p,name])=>[p,{name}])),contacts,node:element,btn:(text,fn,cl)=>({...element('button',text,cl),onclick:fn}),aiAvatar:p=>element('span',names[p],'ai-avatar'),uniqueContactCards:list=>list,get ownAvatarVersion(){return local.ownAvatarVersion||0;},get ownAvatarPresent(){return !!local.ownAvatarPresent;},paintAvatar(el,placeholder,id,version,present){el.dataset.paint=JSON.stringify({placeholder,id,version,present});el.textContent=placeholder;if(present)el.append(element('img','','avatar-photo'));},avatarImage(){},invitationEntry(){},showInviteMenu(){},select(){},syncGroupPickerHeader(){},modal(title,...children){elements.modal.open=true;elements['modal-title'].textContent=title;elements.modal.childNodes=children;},aiDialogFilterBar(){},renderContacts(){},contactRenderSig:'',$:id=>elements[id],api,toast:s=>toasts.push(s),sheetCard:(...items)=>{const e=element('div');e.append(...items);return e;},clearModalHistory(){},cleanupMediaModal(){},closeModal(){elements.modal.open=false;elements.modal.childNodes=[];},renderModalScreen(title,children){elements.modal.open=true;elements['modal-title'].textContent=title;elements.modal.childNodes=children;},location:{origin,pathname:'/'},history:{replaceState(){}},document:{hidden:false},setTimeout:fn=>{timers.set(++counter,fn);return counter;},clearTimeout:n=>timers.delete(n),workerOrigin:s=>s,id:()=>String(++counter).padStart(32,'0'),confirm:()=>true,URL,Date:class extends Date{static now(){return Date.now()+local.clock;}},JSON,crypto,TextEncoder});
- vm.runInContext(visibleReadHelpers+'\n'+sendIconHelper+'\n'+code+'\nglobalThis.ui={view:groupsMvpView,profile:groupsMvpProfile,pick:groupsComposePick,reset:resetGroupsMvp,probe:probeGroupsMvp,refresh:refreshHomeGroups,update: updateHomeGroups,rows:()=>groupsMvpRows,entry:()=>groupsMvpEntry,turns:()=>groupAiTurns};',ctx);
+ ctx.window={matchMedia:()=>({matches:local.desktop!==false})};
+ vm.runInContext(enterHelper+'\n'+visibleReadHelpers+'\n'+sendIconHelper+'\n'+code+'\nglobalThis.ui={view:groupsMvpView,profile:groupsMvpProfile,pick:groupsComposePick,reset:resetGroupsMvp,probe:probeGroupsMvp,refresh:refreshHomeGroups,update: updateHomeGroups,rows:()=>groupsMvpRows,entry:()=>groupsMvpEntry,turns:()=>groupAiTurns};',ctx);
  const get=(tag,label)=>find(elements.modal,e=>e.tag===tag&&(!label||e.textContent===label||e.attrs['aria-label']===label));
  const click=async label=>{const button=get('button',label);assert.ok(button,label);return button.onclick();};
  const send=async text=>{const field=get('textarea');assert.ok(field);field.value=text;field.oninput();return click('Отправить');};
- return {ctx,ui:ctx.ui,requests,toasts,local,events,roster,timers,elements,get,click,send,async init(){this.ui.reset();await this.ui.probe();}};
+ return {ctx,ui:ctx.ui,requests,toasts,local,events,roster,serverTurns,timers,elements,get,click,send,async init(){this.ui.reset();await this.ui.probe();}};
 }
 test('owner-host roster never fabricates group members; explicit ask is private then publish uses same id and cursor',async()=>{
  const f=fixture();await f.init();await f.ui.profile(gid);
@@ -145,7 +148,7 @@ test('solo stale publish cursor retries only same publish once; lost ask ACK res
  const g=fixture({humans:1});await g.init();await g.ui.view(gid);g.local.dropAsk=true;await g.send('Lost ACK');assert.equal(g.events.get(gid).length,1);g.ui.reset();await g.ui.probe();await g.ui.view(gid);assert.equal(g.requests.filter(r=>r.path==='group-ai/ask').length,1);assert.equal(g.events.get(gid).length,2);assert.equal(g.get('button','Опубликовать в группе'),undefined);
 });
 test('group composer focus is single-border on touch and visible to keyboard/forced colors',()=>{
- const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');assert.match(css,/group-chat-field:focus-visible\{outline:none;box-shadow:none;border-color:var\(--input-line\)\}/);assert.match(css,/@media\(hover:hover\) and \(pointer:fine\)\{#modal\.detail-sheet \.group-chat-field:focus-visible\{border-color:var\(--link\)/);
+ const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');assert.match(css,/group-chat-field:focus-visible\{outline:none;box-shadow:none;border-color:var\(--input-line\)\}/);assert.match(css,/@media\(hover:hover\) and \(pointer:fine\)\{#modal\.detail-sheet \.group-chat-field:focus-visible\{border-color:var\(--muted\)/);
 });
 
 test('explicit names with comma or colon, ordinary mention and real participant collision never guess or fan out',async()=>{
@@ -318,4 +321,63 @@ test('outgoing human group messages use own profile avatar on the right, fallbac
  row=find(f.elements.modal,e=>e.className==='group-message-row out');avatar=row.childNodes[1];
  assert.equal(avatar.textContent,'В');assert.deepEqual(JSON.parse(avatar.dataset.paint),{placeholder:'В',id:null,version:18,present:false});assert.equal(avatar.childNodes.length,0);
  assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,0);
+});
+
+
+test('group UTF-8 limit is visible and blocks send without truncating or losing drafts; valid boundary sends',async()=>{
+ const f=fixture({gate:false});await f.init();await f.ui.view(gid);
+ let field=f.get('textarea'),note=find(f.elements.modal,e=>e.className==='group-chat-length'),send=f.get('button','Отправить');
+ assert.ok(!field.maxLength);assert.equal(note.hidden,true);assert.equal(translateUi('en','Сообщение слишком длинное. Сократи текст.'),'Message is too long. Shorten the text.');assert.equal(translateUi('en','байт'),'bytes');
+ const tooLong='я'.repeat(1001);field.value=tooLong;field.oninput();
+ assert.equal(note.hidden,false);assert.match(note.textContent,/2002 \/ 2000/);assert.equal(field.attrs['aria-invalid'],'true');assert.equal(send.attrs['aria-disabled'],'true');
+ const before=f.requests.filter(x=>x.path==='groups/event').length;await f.click('Отправить');
+ assert.equal(f.requests.filter(x=>x.path==='groups/event').length,before);assert.equal(field.value,tooLong);
+ await f.ui.view(gid);field=f.get('textarea');note=find(f.elements.modal,e=>e.className==='group-chat-length');assert.equal(field.value,tooLong);assert.equal(note.hidden,false);
+ field.value='😀'.repeat(501);field.oninput();assert.match(note.textContent,/2004 \/ 2000/);await f.click('Отправить');assert.equal(f.events.get(gid).length,0);
+ const boundary='я'.repeat(1000);field.value=boundary;field.oninput();assert.equal(note.hidden,true);assert.equal(field.attrs['aria-invalid'],'false');await f.click('Отправить');
+ assert.equal(f.events.get(gid)[0].body.text,boundary);
+});
+test('group byte validation preserves private AI 3000-byte route, solo normalized question and shared raw cap',async()=>{
+ const p=fixture({humans:2});await p.init();await p.ui.view(gid);await p.send('@gpt '+ 'я'.repeat(1250));
+ assert.equal(p.requests.filter(x=>x.path==='group-ai/ask').length,1);
+ const solo=fixture({humans:1});await solo.init();await solo.ui.view(gid);let field=solo.get('textarea');field.value='@gpt '+'я'.repeat(1001);field.oninput();
+ assert.match(find(solo.elements.modal,e=>e.className==='group-chat-length').textContent,/2002 \/ 2000/);await solo.click('Отправить');assert.equal(solo.requests.filter(x=>x.path==='group-ai/ask').length,0);
+ await solo.send('@gpt '+'я'.repeat(1000));assert.equal(solo.requests.filter(x=>x.path==='group-ai/ask').length,1);
+ const shared=fixture({sharedGate:true,sharedEnabled:true});await shared.init();await shared.ui.view(gid);field=shared.get('textarea');
+ const oversized='я'.repeat(1000)+'?  ';field.value=oversized;field.oninput();assert.match(find(shared.elements.modal,e=>e.className==='group-chat-length').textContent,/2003 \/ 2000/);
+ await shared.click('Отправить');assert.equal(shared.requests.filter(x=>x.path==='group-ai/shared-ask').length,0);assert.equal(field.value,oversized);
+});
+
+test('group AI POST deadline aborts hung requests without reissuing the paid POST',async()=>{
+ const source=app.slice(app.indexOf('async function api(path,body'),app.indexOf('// E2EE v1:'));
+ let callback,deadline,calls=0,cleared=false;
+ const ctx=vm.createContext({syncSession:1,key:'synthetic',AbortController,setTimeout(fn,ms){callback=fn;deadline=ms;return 1;},clearTimeout(){cleared=true;},fetch:async(url,init)=>{calls++;return new Promise((resolve,reject)=>init.signal.addEventListener('abort',()=>reject(Error('synthetic abort'))));},uiText:s=>s});
+ vm.runInContext(source+'\nglobalThis.request=api;',ctx);
+ const pending=ctx.request('group-ai/ask',{group:gid},65000);assert.equal(deadline,65000);callback();await assert.rejects(pending,/synthetic abort/);assert.equal(calls,1);assert.equal(cleared,true);
+});
+test('timeout preserves unresolved paid group request; polling recovers same pending ID, explicit close, no automatic retry',async()=>{
+ const f=fixture();await f.init();await f.ui.view(gid);f.local.pendingFailure=true;
+ await f.send('@gpt test timeout');const ask=f.requests.find(r=>r.path==='group-ai/ask');assert.equal(ask.timeout,65000);
+ assert.equal(f.ui.turns().get(gid).status,'unknown');assert.ok(f.get('button','Закрыть результат'));assert.equal(f.get('button','Отправить').disabled,false);
+ await [...f.timers.values()].at(-1)();assert.equal(f.ui.turns().get(gid).id,ask.body.id);assert.equal(f.ui.turns().get(gid).status,'unknown');
+ await f.send('@gpt draft remains');assert.equal(f.get('textarea').value,'@gpt draft remains');assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);
+ await f.click('Закрыть результат');assert.equal(f.requests.filter(r=>r.path==='group-ai/dismiss').length,1);assert.equal(f.ui.turns().size,0);assert.equal(f.get('textarea').value,'@gpt draft remains');assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);
+});
+test('server open pending after 429 is recovered without overwriting the newly typed draft',async()=>{
+ const f=fixture();await f.init();await f.ui.view(gid);const rid='f'.repeat(32);f.serverTurns.set(gid,{id:rid,provider:'gpt',model:'mock-model',status:'pending',created:Date.now(),answer:null});f.local.rejectOpen=true;
+ await f.send('@gpt new draft');assert.equal(f.get('textarea').value,'@gpt new draft');assert.equal(f.ui.turns().get(gid).id,rid);assert.equal(f.ui.turns().get(gid).status,'unknown');assert.ok(f.get('button','Закрыть результат'));assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);
+});
+
+test('desktop group Enter uses the actual shared submit path once: human, solo AI and shared AI; mobile, IME and modifiers are left alone',async()=>{
+ for(const [options,text,path] of [[{humans:2},'ordinary message','groups/event'],[{humans:1},'ordinary question','group-ai/ask'],[{humans:2,sharedGate:true,sharedEnabled:true},'A question?','group-ai/shared-ask']]){
+  const f=fixture(options);await f.init();await f.ui.view(gid);
+  const field=f.get('textarea');field.value=text;field.oninput();
+  const key=(props={})=>({key:'Enter',preventDefault(){this.prevented=true;},...props});
+  f.local.desktop=false;const touch=key();field.onkeydown(touch);assert.equal(touch.prevented,undefined);f.local.desktop=true;
+  field.events.compositionstart();field.onkeydown(key());field.events.compositionend();
+  for(const props of [{isComposing:true},{keyCode:229},{shiftKey:true},{ctrlKey:true},{altKey:true},{metaKey:true},{repeat:true}])field.onkeydown(key(props));
+  assert.equal(f.requests.filter(r=>r.path===path).length,0);
+  const enter=key();field.onkeydown(enter);assert.equal(enter.prevented,true);field.onkeydown(key({repeat:true}));await tick();await tick();
+  assert.equal(f.requests.filter(r=>r.path===path).length,1,path);
+ }
 });
