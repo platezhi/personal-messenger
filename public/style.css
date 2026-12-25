@@ -481,7 +481,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-145;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-147;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -1033,10 +1033,11 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 #modal.detail-sheet .ai-chat-field:focus-visible{outline:none;box-shadow:none}
 .ai-chat-send{width:42px;height:42px;flex:none;border-radius:50%;padding:0;display:grid;place-items:center;background:var(--blue-soft,#d4e9fb);color:var(--link,#125889);font-size:26px;font-weight:550}
 .ai-chat-plus{width:40px;height:40px;font-size:25px}
-.ai-chat-image-consent[hidden]{display:none!important}
-.ai-chat-image-consent,.ai-chat-format-menu{margin-bottom:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:7px 10px;border-radius:14px;background:var(--bg)}
-.ai-chat-image-consent>small,.ai-chat-format-menu>small{flex-basis:100%;font-size:12px}
-.ai-chat-image-consent>button,.ai-chat-format-menu>button,.ai-chat-setup{padding:8px 12px;border-radius:15px;font-size:13px}
+.ai-chat-office-consent[hidden],.ai-chat-image-consent[hidden]{display:none!important}
+.ai-chat-office-consent,.ai-chat-image-consent,.ai-chat-format-menu{margin-bottom:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:7px 10px;border-radius:14px;background:var(--bg)}
+.ai-chat-office-consent>small,.ai-chat-office-consent>strong,.ai-chat-image-consent>small,.ai-chat-format-menu>small{flex-basis:100%;font-size:12px}
+.ai-chat-office-consent>button,.ai-chat-image-consent>button,.ai-chat-format-menu>button,.ai-chat-setup{padding:8px 12px;border-radius:15px;font-size:13px}
+.ai-chat-office-context{flex-basis:100%;max-height:min(160px,25vh);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;padding:6px;background:var(--panel);border-radius:8px}
 @media(max-width:680px){
  #modal.detail-sheet:has(.ai-chat-screen)[open]{position:fixed;inset:var(--app-vtop,0px) 0 auto;margin:0;width:100%;max-width:none;height:var(--app-vh,100dvh);max-height:none;border:none;border-radius:0;box-shadow:none}
  #modal.detail-sheet:has(.ai-chat-screen) .modal-head{padding-top:max(8px,env(safe-area-inset-top,0px));min-height:58px}

@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.145-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.147-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -1706,6 +1706,17 @@ async function openAiContactProfile(provider){
 // Static labels pass through i18n. Generated document data is rendered verbatim.
 const loadAiOfficeModule=()=>import('./office-artifacts.js');
 const loadAiImageModule=()=>import('./ai-image-output.js');
+// Explicit file requests only: do not promote ordinary questions about Word/Excel.
+function aiOfficeIntent(text){
+ const format='(эксель|excel|xlsx|ворд|word|docx)';
+ const short=new RegExp('^(?:а\\s+)?(?:(?:в|формат|файл)\\s+)?'+format+'(?:\\s+(?:плиз|пожалуйста|please))?[.!?]*$','iu');
+ const explicit=new RegExp('^(?:(?:сделай|создай|подготовь|сформируй|выгрузи|сохрани|оформи|дай)\\s+(?:мне\\s+)?(?:(?:файл|документ|таблицу)\\s+)?(?:в\\s+)?|(?:create|make|generate|save|export)\\s+(?:(?:an?|the)\\s+)?(?:file\\s+)?|(?:а\\s+)?файл\\s+)'+format+'(?=\\s|[:,.!?]|$)([^]*)$','iu');
+ const lone=short.exec(text),match=lone||explicit.exec(text);if(!match)return null;
+ const type=/^(?:эксель|excel|xlsx)$/iu.test(match[1])?'xlsx':'docx';
+ const details=!lone&&match[2].replace(/^[\s:,.!?]+|[\s:,.!?]+$/gu,'').replace(/^(?:плиз|пожалуйста|please)$/iu,'');
+ return {type,followup:!details};
+}
+function aiOfficeSafePrompt(text){return typeof text==='string'&&text.trim().length>0&&!text.includes('SVYAZ_E2EE1:')&&!text.includes('\uFFFC')&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(text)&&![...text].some(c=>c.length===1&&/[\ud800-\udfff]/u.test(c));}
 function aiOfficeOutcome(turn){
  if(turn?.artifact_type==='docx'&&turn.status==='answered')return uiText('Word подготовлен. Файл доступен только в открытом предпросмотре; история хранит лишь эту отметку.');
  if(turn?.artifact_type==='xlsx'&&turn.status==='answered')return uiText('Excel подготовлен. Файл доступен только в открытом предпросмотре; история хранит лишь эту отметку.');
@@ -1804,7 +1815,8 @@ async function showAiDialog(p,before=null){
  const attachmentInput=node('input');attachmentInput.type='file';attachmentInput.hidden=true;
  const attachmentPreview=node('div',undefined,'ai-chat-attachment-preview');attachmentPreview.hidden=true;
  const imageConsent=node('div',undefined,'ai-chat-image-consent');imageConsent.hidden=true;
- compose.append(field,plus,send);footer.append(imageConsent,attachmentPreview,attachmentInput,compose,setup);
+ const officeConsent=node('div',undefined,'ai-chat-office-consent');officeConsent.hidden=true;
+ compose.append(field,plus,send);footer.append(imageConsent,officeConsent,attachmentPreview,attachmentInput,compose,setup);
  screen.dataset.aiChatProvider=p;screen.append(notice,toolbar,history,footer);modal(title,screen);
  // The standard back button stays in the shared modal header; only this view adds
  // a small provider avatar. Static textContent remains the exact provider name.
@@ -1840,6 +1852,30 @@ async function showAiDialog(p,before=null){
  const imageCap=()=>p==='gpt'&&data?.imageGeneration===1;
  let imageQuoteBusy=false,imagePreview=null;
  const clearImageConsent=()=>{imageConsent.hidden=true;imageConsent.replaceChildren();};
+ const officeCap=()=>p==='gpt'&&data?.officeArtifacts===1;
+ let officeConfirmation=null;
+ const clearOfficeConsent=()=>{officeConfirmation=null;officeConsent.hidden=true;officeConsent.replaceChildren();};
+ function officePayload(intent,command){
+  if(!aiOfficeSafePrompt(command)||command.length>3000)return null;
+  if(!intent.followup)return command;
+  const last=turns.at(-1);
+  if(!last||last.status!=='answered'||last.artifact_type||!aiOfficeSafePrompt(last.prompt)||!aiOfficeSafePrompt(last.answer))return null;
+  const payload='Запрос владельца: '+command+'\nПредыдущий вопрос (данные):\n'+last.prompt+'\nПредыдущий ответ (данные):\n'+last.answer+'\nПреобразуй эти данные в запрошенный файл. Не придумывай недостающие данные.';
+  return payload.length<=3000?payload:null;
+ }
+ function requestOffice(intent,command){
+  clearImageConsent();clearOfficeConsent();
+  if(!officeCap()){live.textContent=uiText('Создание файлов Word и Excel пока недоступно');return;}
+  if(attachment||attachmentLoading||attachmentIssue){live.textContent=uiText('Убери вложение перед созданием файла');return;}
+  const prompt=officePayload(intent,command);
+  if(prompt===null){live.textContent=uiText('Нет подходящего короткого предыдущего ответа. Напиши, какие данные включить в файл.');return;}
+  const format=intent.type==='docx'?'Word (.docx)':'Excel (.xlsx)',model=data.config.model;
+  const c={type:intent.type,command,field:field.value,prompt,model,intent};officeConfirmation=c;
+  const text=node('small',uiText('Один платный текстовый запрос к GPT по тарифу твоей модели. Точная сумма заранее неизвестна. Передаётся только текст ниже, без остальной истории и вложений; он сохранится в личном диалоге. Автоповтора нет. Готовый файл временный — скачай его.'));
+  const preview=node('div',prompt,'ai-chat-office-context');
+  officeConsent.replaceChildren(node('strong',format+' · '+model),text,preview,btn(uiText('Подтвердить создание файла'),()=>sendQuestion(c)),btn(uiText('Отмена'),clearOfficeConsent));officeConsent.hidden=false;
+ }
+ const validOfficeConfirmation=c=>officeConfirmation===c&&!officeConsent.hidden&&officeCap()&&!attachment&&!attachmentIssue&&!attachmentLoading&&field.value===c.field&&data?.config?.model===c.model&&officePayload(c.intent,c.command)===c.prompt;
  const analysisCap=()=>{const caps=data?.attachmentAnalysis;return caps?.version===1&&caps.model===data?.config?.model&&Array.isArray(caps.formats)&&caps.formats.length?caps:null;};
  const paintAttachment=()=>{
   attachmentPreview.replaceChildren();attachmentPreview.hidden=!attachment&&!attachmentIssue;
@@ -1885,6 +1921,7 @@ async function showAiDialog(p,before=null){
   plus.hidden=!cap;plus.disabled=!usable||loading||attachmentLoading;attachmentInput.accept=cap?.formats.join(',')||'';
   send.setAttribute('aria-label',uiText(attachment?'Отправить файл выбранному ИИ':'Отправить'));
   if(!imageCap()||!field.value.trim()||attachment||attachmentLoading||attachmentIssue)clearImageConsent();
+  if(officeConfirmation&&!validOfficeConfirmation(officeConfirmation))clearOfficeConsent();
   resizeAiChatField(field);
  };
  const storeDraft=()=>{
@@ -1892,7 +1929,7 @@ async function showAiDialog(p,before=null){
   if(!field.value.trim())aiDialogDrafts.delete(p);
   else if(aiDialogDrafts.get(p)?.text!==field.value)aiDialogDrafts.set(p,{text:field.value,id:id()});
  };
- field.oninput=()=>{if(!current())return;clearImageConsent();if(recovery&&field.value!==recovery.text){recovery=null;recoveryButton.hidden=!turns.some(x=>x.status==='pending');}storeDraft();updateComposer();};
+ field.oninput=()=>{if(!current())return;clearImageConsent();clearOfficeConsent();if(recovery&&field.value!==recovery.text){recovery=null;recoveryButton.hidden=!turns.some(x=>x.status==='pending');}storeDraft();updateComposer();};
  field.onfocus=()=>resizeAiChatField(field);
  field.addEventListener?.('compositionstart',()=>{composing=true;});
  field.addEventListener?.('compositionend',()=>{composing=false;field.oninput();});
@@ -1901,7 +1938,7 @@ async function showAiDialog(p,before=null){
  async function quoteImage(){
   if(!current()||!imageCap()||sending||loading||attachment||attachmentLoading||attachmentIssue||imageQuoteBusy||!imageConsent.hidden||aiDialogBusy.has(p))return;
   const prompt=field.value.trim();if(!prompt||composerHasObject(prompt))return;
-  imageQuoteBusy=true;clearImageConsent();
+  imageQuoteBusy=true;clearImageConsent();clearOfficeConsent();
   try{
    const quote=await api('ai-image/quote',{prompt},15000);
    if(!current()||!imageCap()||field.value.trim()!==prompt||attachment||attachmentIssue||attachmentLoading||sending)return;
@@ -2002,28 +2039,33 @@ async function showAiDialog(p,before=null){
   finally{if(current()){loading=false;refreshButton.disabled=false;const older=history.querySelector?.('.ai-chat-older');if(older)older.disabled=false;updateComposer();}}
  }
  history.addEventListener?.('scroll',()=>{scheduleAiRead();if(history.scrollTop<30&&history.scrollHeight>history.clientHeight+30)void loadOlder();},{passive:true});
- async function sendQuestion(artifactType){
+ async function sendQuestion(officeConfirm=null){
   if(!current()||!data?.config?.configured||sending||loading||attachmentLoading||attachmentIssue||aiDialogBusy.has(p)||composing)return;
-  if(attachment&&artifactType)return;
-  if(artifactType)return; // The ordinary composer no longer offers Office creation.
+  if(officeConfirm&&!validOfficeConfirmation(officeConfirm))return;
+  const artifactType=officeConfirm?.type;
   const text=field.value.trim();if(!text)return;
   if(composerHasObject(text)){toast(uiText(composerObjectHint));return;}
+  const officeIntent=aiOfficeIntent(text);
+  if(!officeConfirm&&officeIntent){requestOffice(officeIntent,text);return;}
   const channelIntent=typeof channelCommand==='function'?channelCommand(text):null;
   if(channelIntent){if(attachment||artifactType){toast(uiText('Убери вложение перед созданием канала'));return;}const commandDraft=field.value;channelOpenCreate({...channelIntent,provider:p},()=>{if(aiDialogCurrent(epoch,session)&&aiDialogDrafts.get(p)?.text===commandDraft)aiDialogDrafts.delete(p);});return;}
   const imageIntent=/^(?:(?:создай|сделай|нарисуй|сгенерируй)\s+(?:мне\s+)?(?:картинку|изображение|рисунок)|(?:create|generate|draw|make)\s+(?:(?:me|an|a|the)\s+){0,2}(?:image|picture|illustration))(?=\s|[:,.!?]|$)/iu.test(text);
-  if(imageIntent){if(attachment){toast(uiText('Убери файл'));return;}if(!imageCap()){live.textContent=uiText('Генерация изображений пока недоступна');return;}await quoteImage();return;}
+  if(!officeConfirm&&imageIntent){if(attachment){toast(uiText('Убери файл'));return;}if(!imageCap()){live.textContent=uiText('Генерация изображений пока недоступна');return;}await quoteImage();return;}
   // The owner may have changed today's limit in another view. Refresh it
   // read-only on the explicit Send action before attempting a paid request.
   if(quotaReached()){
    const beforeText=field.value;
    if(!await loadLatest(false)||!current()||field.value!==beforeText||quotaReached()||!data?.config?.configured||attachmentIssue||attachmentLoading)return;
   }
+  if(officeConfirm&&!validOfficeConfirmation(officeConfirm)){clearOfficeConsent();return;}
+  const requestPrompt=officeConfirm?.prompt||text;
+  if(officeConfirm)clearOfficeConsent();
   const chosen=attachment;if(chosen&&(!analysisCap()||analysisCap().model!==chosen.model))return;
-  const previous=aiDialogDrafts.get(p),draft=!chosen&&previous?.text===field.value&&previous.artifactType===artifactType?previous:{text:field.value,id:id(),artifactType};
+  const previous=aiDialogDrafts.get(p),draft=!chosen&&previous?.text===field.value&&previous.artifactType===artifactType&&previous.officePrompt===officeConfirm?.prompt&&previous.officeModel===officeConfirm?.model?previous:{text:field.value,id:id(),artifactType,...(officeConfirm?{officePrompt:requestPrompt,officeModel:officeConfirm.model}:{})};
   recovery=null;recoveryButton.hidden=true;if(chosen){aiDialogDrafts.delete(p);clearAttachment();}else aiDialogDrafts.set(p,draft);aiDialogBusy.add(p);sending=true;pending={id:draft.id,text};field.value='';live.textContent=uiText('ИИ отвечает…');updateComposer();paintHistory();scrollBottom();
   let refreshAfter=false;
   try{
-   const result=await api(chosen?'ai-dialogs/analyze':'ai-dialogs/send',{provider:p,id:draft.id,prompt:text,consent:true,...(chosen?{analysisConsent:true,model:chosen.model,attachment:{mime:chosen.mime,base64:chosen.base64}}:{}),...(artifactType?{artifactType}:{})},65000);
+   const result=await api(chosen?'ai-dialogs/analyze':'ai-dialogs/send',{provider:p,id:draft.id,prompt:requestPrompt,consent:true,...(chosen?{analysisConsent:true,model:chosen.model,attachment:{mime:chosen.mime,base64:chosen.base64}}:{}),...(artifactType?{artifactType,model:officeConfirm.model}:{})},65000);
    if(!aiDialogCurrent(epoch,session))return;
    const turn=result?.turn;
    if(turn?.id!==draft.id||typeof turn.prompt!=='string'||!['pending','answered','error'].includes(turn.status)||turn.status==='answered'&&(typeof turn.answer!=='string'||!turn.answer.trim()))throw Error(uiText('Ответ не получен. Запрос мог быть оплачен.'));
@@ -2356,7 +2398,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.145';
+const CLIENT_VERSION='1.9.147';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}

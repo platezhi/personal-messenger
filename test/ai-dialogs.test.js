@@ -93,9 +93,11 @@ test('Office artifacts are doubly gated, owner-only, single-call quota, typed JS
  assert.equal((await call(n,'/api/ai-dialogs/send',{provider:'gpt',id:id(1),prompt:'x',consent:true,artifactType:'docx'},'wrong')).status,401);
  assert.equal((await send(n,'gpt',1,'x',{artifactType:'pdf'})).status,400);
  assert.equal((await send(n,'gpt',1,'x',{artifactType:'docx',consent:false})).status,400);
+ assert.equal((await send(n,'gpt',1,'x',{artifactType:'docx',model:'wrong-model'})).status,409);
+ assert.equal((await send(n,'gpt',1,'SVYAZ_E2EE1:fixture',{artifactType:'docx'})).status,400);
  assert.equal(requests.length,0);
  n.local.prepare("INSERT INTO ai_dialog_turns(provider,id,prompt,prompt_digest,answer,model,created,status) VALUES('gpt',?,'other history','digest','private-answer','model',?,'answered')").run(id(99),1);
- const doc=await ok(await send(n,'gpt',1,'сделай Word',{artifactType:'docx'}));
+ const model=(await ok(await history(n,'gpt'))).config.model;const doc=await ok(await send(n,'gpt',1,'сделай Word',{artifactType:'docx',model}));
  assert.equal(doc.turn.status,'answered');assert.equal(doc.turn.artifact_type,'docx');assert.equal(doc.turn.prompt_digest,undefined);assert.equal(JSON.parse(doc.artifactJson).type,'docx');assert.equal(requests.length,1);
  assert.ok(requests[0].body.instructions.includes('"type":"docx"'));
  assert.deepEqual(JSON.parse(requests[0].body.input),{question:'сделай Word'});

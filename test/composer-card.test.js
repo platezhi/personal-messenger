@@ -8,7 +8,7 @@ test('one composer form, text-first actual DOM, all native controls remain direc
  const order=['id="message"','id="attach-media"','id="record-status"','id="voice-record"','class="send"'];
  for(let i=1;i<order.length;i++)assert.ok(form.indexOf(order[i-1])<form.indexOf(order[i]));
  assert.match(form,/<textarea id="message"[^>]*><\/textarea><button id="attach-media"/);
- assert.match(app,/compose.append\(field,plus,send\);footer.append\(imageConsent,attachmentPreview,attachmentInput,compose,setup\)/);
+ assert.match(app,/compose.append\(field,plus,send\);footer.append\(imageConsent,officeConsent,attachmentPreview,attachmentInput,compose,setup\)/);
  assert.match(app,/compose.append\(message,humanChoice,send\);body.append\(compose\)/);
  assert.match(css,/#composer\.recording #message,#composer\.recording #attach-media,#composer\.recording #voice-record,#composer\.recording #record-mode,#composer\.recording \.send\{display:none\}/);
  assert.match(css,/#composer\.recording #record-status\{display:grid/);

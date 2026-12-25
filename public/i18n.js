@@ -1,5 +1,10 @@
 // Interface strings only. Do not pass message bodies, contact names, or identifiers here.
 const english=Object.freeze({
+ "Создание файлов Word и Excel пока недоступно": "Word and Excel creation is not available yet",
+ "Убери вложение перед созданием файла": "Remove the attachment before creating a file",
+ "Нет подходящего короткого предыдущего ответа. Напиши, какие данные включить в файл.": "No suitable short previous answer. Specify what data to include in the file.",
+ "Один платный текстовый запрос к GPT по тарифу твоей модели. Точная сумма заранее неизвестна. Передаётся только текст ниже, без остальной истории и вложений; он сохранится в личном диалоге. Автоповтора нет. Готовый файл временный — скачай его.": "One paid text request to GPT at your model rate. The exact amount is not known upfront. Only the text below is sent, without other history or attachments; it is saved in the private dialog. No automatic retry. The file is temporary — download it.",
+ "Подтвердить создание файла": "Confirm file creation",
  "Отмена может не остановить уже оплаченный запрос.": "Cancellation may not stop a request that has already been charged.",
  "Отменить ожидание": "Stop waiting",
  "OpenAI не принял параметры изображения. Автоповтора нет.": "OpenAI rejected the image parameters. No automatic retry.",

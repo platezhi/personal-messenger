@@ -430,3 +430,48 @@ test('private image request explicit anchored prompt and local quote and separat
  assert.ok(find(body,e=>e.tag==='canvas'));assert.ok(!f.requests.some(x=>x.path==='ai-dialogs/send'));await f.click(body,'Download image');assert.equal(f.downloads.length,1);assert.equal(f.downloads[0].name,'svyaz-image.webp');
  await f.ui.select('grok');assert.equal(find(f.es['modal-body'],e=>e.textContent==='Image'),undefined);assert.equal(calls.length,1);const grokField=find(f.es['modal-body'],e=>e.tag==='textarea');grokField.value='Draw a picture of a cat';grokField.oninput();await f.click(f.es['modal-body'],'Send');assert.equal(calls.length,1);assert.equal(f.requests.filter(x=>x.path==='ai-image/quote').length,2);assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,0);
 });
+test('natural Office follow-up opens explicit visible bounded same-GPT context; one consented native file download',async()=>{
+ const prev={id:'latest',provider:'gpt',prompt:'Составь таблицу',answer:'Яблоки — 3, груши — 5',status:'answered',created:2};
+ const earlier={id:'earlier',provider:'gpt',prompt:'private old history',answer:'never send this',status:'answered',created:1};
+ const other={id:'grok',provider:'grok',prompt:'other provider',answer:'never send Grok data',status:'answered',created:3};
+ for(const [command,type,save] of [['в эксель плиз','xlsx','Сохранить Excel'],['формат эксель','xlsx','Сохранить Excel'],['а файл ворд','docx','Сохранить Word']]){
+  const f=fixture(true,'ru',true,true,{initialTurns:[earlier,prev,other]});await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'],field=find(body,e=>e.tag==='textarea');
+  assert.equal(find(body,e=>e.className==='ai-chat-office-consent').hidden,true);
+  field.value=command;field.oninput();await f.click(body,'Отправить');
+  const context=find(body,e=>e.className==='ai-chat-office-context').textContent;
+  assert.ok(context.includes(command)&&context.includes(prev.prompt)&&context.includes(prev.answer));
+  assert.doesNotMatch(context,/private old|never send|other provider/);
+  assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,0);
+  const confirm=find(body,e=>e.textContent==='Подтвердить создание файла');await confirm.onclick();
+  const writes=f.requests.filter(x=>x.path==='ai-dialogs/send');assert.equal(writes.length,1);assert.equal(writes[0].body.artifactType,type);assert.equal(writes[0].body.prompt,context);assert.equal(writes[0].body.model,'gpt-6-luna');assert.equal(writes[0].body.provider,'gpt');assert.equal(writes[0].body.consent,true);
+  assert.ok(find(body,e=>e.textContent===save));await f.click(body,save);
+  const downloaded=f.downloads.at(-1);assert.ok(downloaded.name.endsWith('.'+type));assert.deepEqual([...new Uint8Array(await downloaded.file.arrayBuffer()).slice(0,4)],[80,75,3,4]);
+  await confirm.onclick();assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,1);
+ }
+});
+test('explicit full Office request uses only exact typed question; edit, cancel, provider switch and disabled route never send',async()=>{
+ const prev={id:'old',provider:'gpt',prompt:'secret previous',answer:'do not use',status:'answered',created:1};
+ const f=fixture(true,'en',true,true,{initialTurns:[prev]});await f.ui.refresh();await f.ui.select('gpt');let body=f.es['modal-body'],field=find(body,e=>e.tag==='textarea');
+ field.value='Create Word: apples\n and pears';field.oninput();await f.click(body,'Send');
+ assert.equal(find(body,e=>e.className==='ai-chat-office-context').textContent,field.value);
+ let confirm=find(body,e=>e.textContent==='Confirm file creation');field.value='Create Excel: changed data';field.oninput();await confirm.onclick();assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,0);
+ await f.click(body,'Send');confirm=find(body,e=>e.textContent==='Confirm file creation');await f.click(body,'Cancel');await confirm.onclick();assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,0);
+ await f.click(body,'Send');confirm=find(body,e=>e.textContent==='Confirm file creation');await f.ui.select('grok');await confirm.onclick();assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,0);
+ field=find(body,e=>e.tag==='textarea');field.value='Create Excel: changed data';field.oninput();await f.click(body,'Send');assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,0);
+ const off=fixture(true,'ru',false);await off.ui.refresh();await off.ui.select('gpt');body=off.es['modal-body'];field=find(body,e=>e.tag==='textarea');field.value='а файл ворд';field.oninput();await off.click(body,'Отправить');assert.equal(off.requests.filter(x=>x.path==='ai-dialogs/send').length,0);assert.equal(find(body,e=>e.className==='ai-chat-office-consent').hidden,true);
+});
+test('Office follow-up missing, oversized, failed, prior artifact or encrypted context is rejected locally with editable draft',async()=>{
+ for(const previous of [null,{id:'x',prompt:'question',answer:'x'.repeat(3000),status:'answered',created:1},{id:'x',prompt:'question',status:'error',created:1},{id:'x',prompt:'question',answer:'Word prepared',artifact_type:'docx',status:'answered',created:1},{id:'x',prompt:'question',answer:'SVYAZ_E2EE1:fixture',status:'answered',created:1}]){
+  const f=fixture(true,'ru',true,true,{initialTurns:previous?[previous]:[]});await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'],field=find(body,e=>e.tag==='textarea');
+  field.value='в эксель плиз';field.oninput();await f.click(body,'Отправить');
+  assert.equal(find(body,e=>e.className==='ai-chat-office-consent').hidden,true);
+  assert.match(find(body,e=>e.className==='ai-chat-live').textContent,/Напиши, какие данные/);assert.equal(field.value,'в эксель плиз');assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,0);
+ }
+});
+test('Office lost ACK reconciles read-only without another paid request and never fabricates file download',async()=>{
+ const f=fixture(true,'en',true,true,{lostAckOnce:true});await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'],field=find(body,e=>e.tag==='textarea');
+ field.value='Create Word: synthetic contents';field.oninput();await f.click(body,'Send');await f.click(body,'Confirm file creation');
+ assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,1);assert.ok(f.requests.some(x=>x.path.startsWith('ai-dialogs/history')));assert.equal(f.downloads.length,0);
+ assert.ok(find(body,e=>e.textContent==='Word file prepared. The file is only available in the open preview; history keeps only this status.'));
+ assert.equal(find(body,e=>e.textContent==='Save Word'),undefined);
+});
