@@ -52,12 +52,12 @@ test('clearing is explicit and only history API used; old session/invisible sect
  assert.equal(h.closed(),1);assert.equal(buttons(h).length,0);h.client.setSection('chats');const count=h.requests.length;await h.client.refreshCallHistory(true);assert.equal(h.requests.length,count);
  const other=harness([]);let release;other.setHook(()=>new Promise(r=>release=r));const pending=other.client.refreshCallHistory(true);other.client.setSession('other');other.client.resetCallHistory();release({calls:[row(1)]});await pending;other.client.renderCallHistory();assert.equal(buttons(other).length,0);
 });
-test('personal composer/compact contacts remain isolated from the Calls tab',()=>{
+test('current groups gate and personal composer/compact contacts remain isolated from the Calls tab',()=>{
  const section=app.slice(app.indexOf('function setHomeSection('),app.indexOf('// Owner-only call history metadata.'));
  const elems=Object.fromEntries(['nav-chats','nav-calls','nav-contacts','contacts-title','home-search-input','sidebar','contacts','call-history-panel','call-history-list'].map(id=>[id,el('div')]));
  const classes=new Set();elems.sidebar.classList={toggle:(name,on)=>on?classes.add(name):classes.delete(name)};
  let refreshed=0;
- const f=new Function('$','homeSection','clearHomeSearch','refreshCallHistory','aiDialogFilterBar','aiDialogEntry',section+'\nreturn {setHomeSection};')(id=>elems[id],'chats',()=>{},()=>{refreshed++;},()=>{},null);
+ const f=new Function('$','homeSection','clearHomeSearch','refreshCallHistory','aiDialogFilterAllows','aiDialogFilterBar','aiDialogEntry',section+'\nreturn {setHomeSection};')(id=>elems[id],'chats',()=>{},()=>{refreshed++;},()=>true,()=>{},null);
  f.setHomeSection('calls');assert.equal(elems.contacts.hidden,true);assert.equal(elems['call-history-panel'].hidden,false);assert.equal(refreshed,1);assert.ok(classes.has('calls-section'));assert.ok(!classes.has('contacts-section'));
  f.setHomeSection('contacts');assert.equal(elems.contacts.hidden,false);assert.ok(classes.has('contacts-section'));
  f.setHomeSection('chats');assert.equal(elems['call-history-panel'].hidden,true);assert.equal(elems['nav-chats'].attrs['aria-pressed'],'true');

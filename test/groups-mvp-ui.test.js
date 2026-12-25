@@ -1,4 +1,4 @@
-import {translateUi,translateServerError,localeCode} from '../public/i18n.js';
+import './ui-locale-fixture.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -12,20 +12,20 @@ function element(tag,text='',className=''){return {tag,textContent:text||'',clas
 const find=(e,p)=>p(e)?e:e.childNodes.map(x=>find(x,p)).find(Boolean);
 function fixture(base,letter){
  const timers=new Map();let seq=0;
- const origin='https://'+letter+'.group-test.workers.dev',elements={'modal':element('dialog'),'modal-title':element('h2'),contacts:element('nav')},contacts=[],local={key:letter.repeat(32),me:letter.toUpperCase(),filter:'all'};
+ const origin='https://'+letter+'.group-test.workers.dev',elements={'modal':element('dialog'),'modal-title':element('h2'),contacts:element('nav')},contacts=[],local={key:letter.repeat(32),me:letter.toUpperCase()};
  const logs=[],node=element,btn=(text,fn,cl)=>({...element('button',text,cl),onclick:fn});
  async function api(path,body){
   const res=await fetch(base+'/'+letter+'/api/'+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+local.key,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const data=await res.json();if(!res.ok)throw Error(data.error);if(local.dropAck===path){local.dropAck=null;throw Error('synthetic lost ACK');}return data;
  }
- const context=vm.createContext({uiText:x=>translateUi("ru",x),uiServerError:x=>translateServerError("ru",x),uiLocale:()=>localeCode("ru"),get key(){return local.key;},get me(){return local.me;},contacts,node,btn,$:id=>elements[id],api,aiDialogFilterAllows:source=>local.filter==='all'||local.filter===source,toast:s=>logs.push(s),sheetCard:(...items)=>{const e=node('div');e.append(...items);return e;},clearModalHistory(){},cleanupMediaModal(){},closeModal(){elements.modal.open=false;elements.modal.childNodes=[];},renderModalScreen(title,children){elements.modal.open=true;elements['modal-title'].textContent=title;elements.modal.childNodes=children;},location:{origin,pathname:'/'},history:{replaceState(_a,_b,path){logs.push(path);}},document:{hidden:false},setTimeout:fn=>{timers.set(++seq,fn);return seq;},clearTimeout:n=>timers.delete(n),workerOrigin:s=>{try{const u=new URL(s);return u.protocol==='https:'&&u.hostname.endsWith('.workers.dev')&&u.pathname==='/'&&u.origin===s?s:null;}catch{return null;}},id:()=>crypto.randomUUID().replaceAll('-',''),linkBox:link=>{const e=node('input');e.value=link;return [e];},confirm:()=>true,URL,Date,JSON,crypto});
- vm.runInContext(code+'\n globalThis.ui={probe:probeGroupsMvp,reset:resetGroupsMvp,join:groupsMvpJoin,visibility:groupsMvpVisibility,decode:groupsMvpDecode,shape:groupsMvpInviteShape,link:readGroupsMvpFragment};',context);
+ const context=vm.createContext({uiText:globalThis.uiText,uiServerError:globalThis.uiServerError,uiLocale:globalThis.uiLocale,get key(){return local.key;},get me(){return local.me;},contacts,node,btn,aiDialogFilterAllows:()=>true,aiDialogFilterBar(){},renderContacts(){},contactRenderSig:'',$:id=>elements[id],api,toast:s=>logs.push(s),sheetCard:(...items)=>{const e=node('div');e.append(...items);return e;},clearModalHistory(){},cleanupMediaModal(){},closeModal(){elements.modal.open=false;elements.modal.childNodes=[];},renderModalScreen(title,children){elements.modal.open=true;elements['modal-title'].textContent=title;elements.modal.childNodes=children;},location:{origin,pathname:'/'},history:{replaceState(_a,_b,path){logs.push(path);}},document:{hidden:false},setTimeout:fn=>{timers.set(++seq,fn);return seq;},clearTimeout:n=>timers.delete(n),workerOrigin:s=>{try{const u=new URL(s);return u.protocol==='https:'&&u.hostname.endsWith('.workers.dev')&&u.pathname==='/'&&u.origin===s?s:null;}catch{return null;}},id:()=>crypto.randomUUID().replaceAll('-',''),linkBox:link=>{const e=node('input');e.value=link;return [e];},confirm:()=>true,URL,Date,JSON,crypto});
+ vm.runInContext(code+'\n globalThis.ui={probe:probeGroupsMvp,reset:resetGroupsMvp,available:()=>groupsMvpEntry,list:groupsMvpList,rows:()=>groupsMvpRows,join:groupsMvpJoin,decode:groupsMvpDecode,shape:groupsMvpInviteShape,link:readGroupsMvpFragment};',context);
  return {context,local,contacts,origin,api,logs,timers,ui:context.ui,elements,get:(tag,text)=>{const e=find(elements.modal,x=>x.tag===tag&&(!text||x.textContent===text||x.attrs['aria-label']===text));assert.ok(e,'missing '+tag+' '+text);return e;},async click(text){return this.get('button',text).onclick();},async init(){contacts.push(...(await api('state')).contacts);this.ui.reset();await this.ui.probe();}};
 }
 test('gated production group UI operations traverse real synthetic Worker entrypoints',async t=>{
  const proc=spawn(process.execPath,[new URL('../tools/groups-ui-test-server.mjs',import.meta.url).pathname],{stdio:['ignore','pipe','inherit']});t.after(async()=>{if(proc.exitCode===null){proc.kill('SIGTERM');await once(proc,'exit');}});const base=String((await once(proc.stdout,'data'))[0]).trim();assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
  const a=fixture(base,'a'),b=fixture(base,'b'),c=fixture(base,'c');for(const n of [a,b,c])await n.init();
- assert.equal(c.elements.contacts.beforeEntry,undefined);assert.equal(a.elements.contacts.beforeEntry.textContent,'Группы');a.local.filter='ai';a.ui.visibility();assert.equal(a.elements.contacts.beforeEntry.hidden,true);a.local.filter='personal';a.ui.visibility();assert.equal(a.elements.contacts.beforeEntry.hidden,false);
- await a.elements.contacts.beforeEntry.onclick();await a.click('Создать группу');assert.match(a.get('p').textContent,/Без сквозного шифрования/);
+ assert.equal(c.ui.available(),false);assert.equal(a.ui.available(),true);
+ await a.ui.list();await a.click('Создать группу');assert.match(a.get('p').textContent,/Без сквозного шифрования/);
  a.get('input','Название группы').value='Семья';await assert.rejects(a.click('Создать'),/Подтверди предупреждение/);
  a.get('input').checked=false;find(a.elements.modal,x=>x.tag==='input'&&x.type==='checkbox').checked=true;a.local.dropAck='groups/create';await assert.rejects(a.click('Создать'),/lost ACK/);await a.click('Создать');assert.equal((await a.api('groups/list',{})).hosted.length,1);
  assert.equal(a.elements['modal-title'].textContent,'Группы · чат');
@@ -60,5 +60,5 @@ test('gated production group UI operations traverse real synthetic Worker entryp
  const state=await b.api('groups/state',{group:second.group});assert.ok(state.events.some(e=>e.body.text==='Привет всем'));assert.equal(state.status,'revoked');
  b.ui.join(second);b.elements.modal.childNodes.filter(x=>x.tag==='label').map(x=>x.childNodes[0]).forEach(x=>x.checked=true);await b.click('Вступить');assert.equal(b.elements['modal-title'].textContent,'Группы · чат');
  assert.ok(find(b.elements.modal,x=>x.tag==='button'&&x.textContent==='Отправить'));assert.ok(!find(b.elements.modal,x=>x.tag==='p'&&x.textContent==='Привет всем'));
- const oldButton=a.elements.contacts.beforeEntry;a.local.key='wrong-but-long-0000000000000000000000';await assert.rejects(oldButton.onclick(),/Сеанс изменился/);a.ui.reset();assert.ok(oldButton.removed);
+ a.local.key='wrong-but-long-0000000000000000000000';await assert.rejects(a.ui.list(),/Сеанс изменился/);a.ui.reset();assert.equal(a.ui.available(),false);assert.equal(a.ui.rows().length,0);assert.equal(a.elements.modal.open,false);
 });

@@ -61,8 +61,7 @@ async function run(){
   assert.equal(await p.getByRole('button',{name:'How it works',exact:true}).count(),1);
   await login(p,'invalid-fixture');await waitText(p,'#login-error','Invalid personal key');
   await login(p,owner);await p.locator('#app').waitFor({state:'visible'});await waitLang(p,'ru');await waitText(p,'#contacts-title','Чаты');
-  assert.equal(await p.locator('#groups-mvp-entry').count(),0);
-  assert.equal(await p.locator('.ai-chat-filters,.receiver-chat-filters').count(),0);
+  assert.deepEqual(await p.locator('#home-chat-tabs button').allTextContents(),['Чаты']);assert.deepEqual(await p.locator('#home-chat-filters button').allTextContents(),['Все','Непрочитанные']);
   await p.waitForFunction(()=>document.querySelector('#messages').innerText.split('\n').includes('Чаты'));
   assert.match(await p.locator('#messages').innerText(),/декабря/);
   await p.locator('#message').fill('@GPT вопрос');
@@ -80,9 +79,8 @@ async function run(){
   assert.match(await p.locator('#messages').innerText(),/December/);
   await p.waitForFunction(()=>document.querySelector('#contacts').innerText.split('\n').includes('Настройки'));
   assert.equal(await p.evaluate(()=>localStorage.getItem('svyaz-interface-language')),'en');
-  assert.equal(await p.locator('#groups-mvp-entry').count(),0);
-  assert.equal(await p.locator('.ai-chat-filters,.receiver-chat-filters').count(),0);
-  await p.locator('#nav-calls').click();await waitText(p,'#contacts-title','Calls');
+  assert.deepEqual(await p.locator('#home-chat-tabs button').allTextContents(),['Chats']);assert.deepEqual(await p.locator('#home-chat-filters button').allTextContents(),['All','Unread']);
+  await p.locator('#nav-calls').click();await waitText(p,'#contacts-title','Calls');assert.equal(await p.locator('#home-chat-tabs').isVisible(),false);
   assert.equal(await p.locator('#home-search-input').getAttribute('placeholder'),'Search calls');
   await p.waitForFunction(()=>document.querySelector('#call-history-list').innerText.includes('Missed')&&document.querySelector('#call-history-list').innerText.includes('Outgoing (1:05)'));
   assert.equal(await p.locator('#call-history-missed').textContent(),'Missed');
@@ -115,8 +113,9 @@ async function run(){
   existing=true;groupsEnabled=true;profileName='Владелец';
   const g=await makePage(1100,780);await g.p.goto(origin);await g.p.evaluate(()=>localStorage.setItem('svyaz-interface-language','en'));await g.p.reload();await login(g.p,owner);
   await g.p.locator('#app').waitFor({state:'visible'});await waitLang(g.p,'en');
-  await g.p.locator('#groups-mvp-entry').waitFor();assert.equal(await g.p.locator('#groups-mvp-entry').textContent(),'Groups');
-  await g.p.locator('#groups-mvp-entry').click();await waitText(g.p,'#modal-title','Groups');
+  await g.p.locator('#home-chat-tabs [data-category=groups]').waitFor();assert.equal(await g.p.locator('#home-chat-tabs [data-category=groups]').textContent(),'Groups');
+  await g.p.locator('#home-chat-tabs [data-category=groups]').click();await waitText(g.p,'#contacts-title','Groups');assert.equal(await g.p.locator('#home-chat-filters').isVisible(),false);
+  assert.ok((await g.p.locator('#contacts').innerText()).includes('Подключение'));await g.p.getByRole('button',{name:'Manage groups',exact:true}).click();await waitText(g.p,'#modal-title','Groups');
   assert.ok((await g.p.locator('#modal-body').innerText()).includes('Подключение · Joining'));
   await g.p.getByRole('button',{name:'Create group',exact:true}).click();await waitText(g.p,'#modal-title','Groups · create');
   assert.equal(await g.p.locator('#modal input[aria-label="Group name"]').count(),1);
@@ -132,7 +131,7 @@ async function run(){
   await g.p.locator('#close').click();await openLang(g.p,'en');
   await g.p.getByRole('button',{name:'Русский',exact:true}).click();await waitText(g.p,'#toast','Finish the group action first.');
   await g.p.locator('#close').click();await g.p.locator('#close').click();
-  await g.p.locator('#groups-mvp-entry').click();await g.p.getByRole('button',{name:'Группы',exact:true}).click();await waitText(g.p,'#modal-title','Groups · chat');
+  await g.p.locator('#home-chat-tabs [data-category=groups]').click();await g.p.getByRole('button',{name:'Manage groups',exact:true}).click();await g.p.getByRole('button',{name:'Группы',exact:true}).click();await waitText(g.p,'#modal-title','Groups · chat');
   assert.equal(await g.p.locator('#modal textarea').inputValue(),'Черновик группы');
   await g.context.close();assert.deepEqual(errors,[]);assert.equal(requests.filter(r=>r.method==='POST'&&r.path==='/api/profile').length,1);
   assert.ok(!requests.some(r=>['/api/gpt','/api/agent','/api/invite','/api/send','/api/call-history-clear','/api/groups/create','/api/groups/event','/api/groups/accept'].includes(r.path)));

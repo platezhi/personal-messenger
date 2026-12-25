@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.33-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.35-i18n1';
 let uiLanguage=initialLanguage(localStorage);
 const uiText=source=>translateUi(uiLanguage,source);
 const uiLocale=()=>localeCode(uiLanguage);
@@ -277,7 +277,7 @@ window.addEventListener('resize',adjustViewport,{passive:true});window.addEventL
 $('message').addEventListener('focus',()=>{syncViewport(true);resizeComposerInput();setTimeout(()=>{syncViewport(true);queueComposerResize();},180);});
 $('message').addEventListener('blur',()=>{composerComposing=false;syncViewport();queueComposerResize();setTimeout(adjustViewport,180);});
 
-function show(name){if(typeof resetReceiverCatalog==='function')resetReceiverCatalog();aiDialogReset();resetGroupsMvp();if(name==='app'){void aiDialogRefresh();void probeGroupsMvp();}for(const i of ['login','setup','app'])$(i).hidden=i!==name;document.body.classList.toggle('svyaz-app-open',name==='app');if(name==='app'){viewportHeight=0;viewportTop=0;syncViewport();}else{syncViewport();}}
+function show(name){if(typeof resetReceiverCatalog==='function')resetReceiverCatalog();aiDialogReset();resetGroupsMvp();if(name==='app'){void aiDialogRefresh();void probeGroupsMvp();}for(const i of ['login','setup','app'])$(i).hidden=i!==name;document.body.classList.toggle('svyaz-app-open',name==='app');if(name==='app'){viewportHeight=0;viewportTop=0;syncViewport();aiDialogFilterBar();}else{syncViewport();const t=$('home-chat-tabs'),f=$('home-chat-filters');if(t)t.hidden=true;if(f)f.hidden=true;}}
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3200);}
 function status(ok){$('dot').classList.toggle('ok',ok);$('status').textContent=ok?uiText('Твой сервер на связи'):uiText('Нет связи с твоим сервером');}
 function node(tag,text,cl){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cl)e.className=cl;return e;}
@@ -305,6 +305,7 @@ function modal(title,...children){
  cleanupMediaModal();renderModalScreen(title,children);
 }
 function closeModal(){
+ if(typeof refreshHomeGroups==='function'&&homeSection==='chats'&&aiDialogFilter==='groups')void refreshHomeGroups();
  clearModalHistory();cleanupMediaModal();const dialog=$('modal');if(dialog.open)dialog.close();$('modal-body').replaceChildren();
 }
 function modalBack(){
@@ -312,6 +313,17 @@ function modalBack(){
  const dialog=$('modal');if(!dialog.open)return;if([uiText('Отправить вложение'),uiText('Фото')].includes($('modal-title').textContent)){closeModal();return;}
  const previous=modalHistory.pop();if(!previous){closeModal();return;}
  cleanupMediaModal();renderModalScreen(previous.title,previous.children,previous.scroll);
+ // AI screens capture a view ID. A suspended DOM cannot be reactivated after
+ // visiting another AI screen; reload only owner-local history/config to rebuild
+ // fresh callbacks and the header. The provider draft stays in its session map.
+ const previousAiChat=previous.children.find(child=>child.dataset?.aiChatProvider)?.dataset.aiChatProvider;
+ const previousAiProfile=previous.children.find(child=>child.dataset?.aiProfileProvider)?.dataset.aiProfileProvider;
+ if(previousAiChat||previousAiProfile){
+  if(!aiDialogEntry){closeModal();return;}
+  if(previousAiChat)void showAiDialog(previousAiChat).catch(e=>toast(e.message));
+  else void openAiContactProfile(previousAiProfile).catch(e=>toast(e.message));
+  return;
+ }
  // Refresh lists whose values may have changed while a sub-screen was open.
  if(previous.title===uiText('Настройки'))showSettings();
  else if(previous.title===uiText('Мои ИИ'))void showAgentList().catch(e=>toast(e.message));
@@ -386,10 +398,37 @@ const providerFor=text=>text.match(gptMention)?.[2]?.toLowerCase()||null;
 function gptPrompt(text){return text.replace(gptMention,'$1').replace(/^\s*[,.:!?]+\s*/,'').trim();}
 function agentLabel(provider,owner,answer){const safe=String(owner||'Владелец').replace(/[\r\n()]/g,' ').trim().slice(0,50)||'Владелец';return agentInfo[provider].name+' ('+safe+'): '+answer;}
 function parseAgentLabel(text){if(typeof text!=='string')return null;const m=text.match(/^(GPT|Grok|Claude|Gemini|DeepSeek) \(([^\r\n]{1,50})\):[ \t]*([\s\S]+)$/);if(!m)return null;const p=m[1].toLowerCase();return Object.hasOwn(agentInfo,p)?{provider:p,owner:m[2],body:m[3]}:null;}
-function aiAvatar(provider){const a=node('span',undefined,'message-avatar ai-avatar ai-'+provider),ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg');for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'21',height:'21',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))s.setAttribute(k,v);const add=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));s.append(el);};if(provider==='gpt'){add('path',{d:'M6 17a4 4 0 0 1-.5-8 6 6 0 0 1 11.5-1.2A4.5 4.5 0 0 1 18 17H6Z',fill:'currentColor',stroke:'none'});add('circle',{cx:9.5,cy:12.4,r:.8,fill:'var(--ai-eye,#444457)',stroke:'none'});add('circle',{cx:14.5,cy:12.4,r:.8,fill:'var(--ai-eye,#444457)',stroke:'none'});}else if(provider==='grok'){add('path',{d:'M20 4 4 20M7 6a8 8 0 0 1 11 1m0 10a8 8 0 0 1-11 1'});}else if(provider==='claude'){for(let i=0;i<12;i++){let a1=i*Math.PI/6,r1=i%2?4:3,r2=i%2?8.5:10;add('path',{d:'M'+(12+r1*Math.cos(a1))+' '+(12+r1*Math.sin(a1))+'L'+(12+r2*Math.cos(a1))+' '+(12+r2*Math.sin(a1))});}}else if(provider==='gemini'){add('path',{d:'M12 2c1.5 6.5 3.5 8.5 10 10-6.5 1.5-8.5 3.5-10 10C10.5 15.5 8.5 13.5 2 12 8.5 10.5 10.5 8.5 12 2Z',fill:'currentColor',stroke:'none'});}else{add('path',{d:'M3 13c5-5 8-5 12-1l4-5 2 5-3 5c-5 5-11 4-15-1z',fill:'currentColor',stroke:'none'});add('circle',{cx:7.5,cy:14,r:.75,fill:'var(--ai-eye,#ffffff)',stroke:'none'});}a.setAttribute('aria-label',agentInfo[provider].name);a.title=agentInfo[provider].name;a.append(s);return a;}
+// Plain-text provider identifiers until use of official brand assets is specifically permitted.
+function aiAvatar(provider){
+ const known=typeof provider==='string'&&Object.hasOwn(agentInfo,provider);
+ const initials={gpt:'GPT',grok:'GR',claude:'CL',gemini:'GE',deepseek:'DS'};
+ const name=known?agentInfo[provider].name:'AI';
+ const a=node('span',known?initials[provider]:'AI','message-avatar ai-avatar');
+ a.setAttribute('role','img');a.setAttribute('aria-label',name);a.title=name;
+ return a;
+}
 async function showAgentList(){modal(uiText('Мои ИИ'),node('p',uiText('Загружаем список…')));const d=await api('agents');if(!$('modal').open||$('modal-title').textContent!==uiText('Мои ИИ'))return;const list=node('div',undefined,'agent-list');for(const [p,info] of Object.entries(agentInfo)){const config=d.agents.find(x=>x.provider===p),b=node('button',undefined,'agent-choice');b.type='button';const label=node('span',undefined,'agent-label');label.append(node('strong',info.name),node('small','@'+p+' · '+(config?.configured?uiText('Подключён'):uiText('Не подключён'))));b.append(aiAvatar(p),label,node('span','›','agent-chevron'));b.onclick=()=>showAgentConfig(p).catch(e=>toast(e.message));list.append(b);}modal(uiText('Мои ИИ'),node('p',uiText('У каждого свой ключ, модель и лимит. Вызывай нужного по @имени.')),list,btn(uiText('Назад в профиль'),showProfile));}
 async function showGptConfig(){return showAgentList();}
-async function showAgentConfig(provider){const info=agentInfo[provider];if(!info)return;const title=uiText('Мой ')+info.name,route=provider==='gpt'?'gpt-config':'agent-config?provider='+encodeURIComponent(provider);modal(title,node('p',uiText('Загружаем настройки…')));const d=await api(route);if(!$('modal').open||$('modal-title').textContent!==title)return;const field=node('input'),model=node('select'),instruction=node('textarea'),limit=node('input');field.type='password';field.autocomplete='new-password';field.placeholder=d.configured?uiText('Ключ сохранён; новый — необязательно'):uiText('Вставь ключ ')+info.service;field.setAttribute('aria-label',uiText('API-ключ ')+info.name);for(const [v,label] of info.models){const o=node('option',uiText(label));o.value=v;model.append(o);}model.value=d.model;model.setAttribute('aria-label',uiText('Модель ')+info.name);instruction.value=d.instructions||'';instruction.rows=3;instruction.maxLength=1500;instruction.placeholder=uiText('Например: отвечай кратко, как мой помощник');instruction.setAttribute('aria-label',uiText('Инструкция для агента'));limit.type='number';limit.min=1;limit.max=100;limit.value=d.limit;limit.setAttribute('aria-label',uiText('Запросов в сутки'));const save=async remove=>{const body={model:model.value,instructions:instruction.value,limit:Number(limit.value)};if(provider!=='gpt')body.provider=provider;if(remove)body.removeKey=true;else if(field.value.trim())body.key=field.value.trim();await api(provider==='gpt'?'gpt-config':'agent-config',body);field.value='';toast(remove?uiText('Ключ удалён'):uiText('Настройки сохранены. Проверка при первом запросе.'));await showAgentConfig(provider);};const guide=node('a',uiText('Получить API-ключ ')+info.service,'gpt-link');guide.href=info.link;guide.target='_blank';guide.rel='noopener noreferrer';const children=[aiAvatar(provider),node('p',d.configured?uiText('Ключ сохранён на твоём сервере.'):uiText('Агент выключен, пока не добавишь ключ.')),node('small',uiText('API оплачивается отдельно. Ключ хранится зашифрованным на твоём сервере и отправляется только выбранному провайдеру. Не используй ключ от другого сервиса.')),guide,node('label',uiText('API-ключ')),field,node('label',uiText('Модель')),model,node('label',uiText('Инструкция агенту')),instruction,node('label',uiText('Лимит запросов в сутки (UTC)')),limit,node('small',uiText('Сегодня: ')+d.used+uiText(' из ')+d.limit+uiText('. До 600 токенов ответа на запрос.')),btn(uiText('Сохранить'),()=>save(false),'primary')];if(d.configured)children.push(btn(uiText('Удалить ключ'),()=>save(true),'danger'));children.push(btn(uiText('Все агенты'),showAgentList));modal(title,...children);}
+// Explicit click only, checks persisted key and model; no generation.
+function grokAccessSummary(d){
+ const statuses={unconfigured:'Сохрани API-ключ Grok, чтобы проверить доступ.',vault_error:'Не удалось прочитать сохранённый ключ Grok. Проверь настройки.',unauthorized:'Grok не принял ключ (HTTP 401). Причина блокировки неизвестна.',forbidden:'Grok запретил проверку (HTTP 403). Причина блокировки или ограничения неизвестна.',timeout:'Проверка Grok не завершилась вовремя.',rate:'Grok ограничил частоту запросов (HTTP 429).',unavailable:'Grok временно недоступен.',network:'Не удалось связаться с Grok.',other_http:'Grok отклонил проверку. Причина неизвестна.',cancelled:'Проверка отменена.',bad_response:'Grok вернул непонятный результат.'};
+ if(d?.status!=='ok')return uiText(Object.hasOwn(statuses,d?.status)?statuses[d.status]:'Grok вернул непонятный результат.');
+ const flag=v=>uiText(v==='yes'?'Да':v==='no'?'Нет':'Неизвестно'),acl=v=>uiText(v==='allowed'?'Разрешено по ACL':v==='denied'?'Нет разрешения в ACL':'Неизвестно');
+ return uiText('Ключ заблокирован: ')+flag(d.keyBlocked)+' · '+uiText('Ключ отключён: ')+flag(d.keyDisabled)+' · '+uiText('Команда заблокирована: ')+flag(d.teamBlocked)+' · '+uiText('Доступ к Responses: ')+acl(d.endpoint)+' · '+uiText('Доступ к сохранённой модели: ')+acl(d.model)+'. '+uiText('Это проверка прав ключа, а не пробный запрос модели.')+(d.endpoint==='unknown'?' '+uiText('Точное право Responses не подтверждено. Проверь в кабинете Grok.'):'');
+}
+function grokAccessControl(title){
+ const session=key,box=node('div'),result=node('small',''),help=node('small',uiText('Проверяется сохранённый ключ и его права в Grok. Без сообщений, генерации и расхода лимита ИИ.'));
+ result.setAttribute('role','status');let pending=false;
+ const current=()=>key===session&&result.isConnected&&$('modal').open&&$('modal-title').textContent===title;
+ const button=btn(uiText('Проверить доступ Grok'),async()=>{
+  if(pending||!current())return;pending=true;button.disabled=true;result.textContent=uiText('Проверяем доступ Grok…');
+  try{const data=await api('grok-access',{confirm:true});if(current())result.textContent=grokAccessSummary(data);}
+  catch{if(current())result.textContent=uiText('Не удалось проверить доступ Grok. Автоповтора нет.');}
+  finally{pending=false;if(current())button.disabled=false;}
+ });
+ box.append(help,button,result);return box;
+}
+async function showAgentConfig(provider){const info=agentInfo[provider];if(!info)return;const title=uiText('Мой ')+info.name,route=provider==='gpt'?'gpt-config':'agent-config?provider='+encodeURIComponent(provider);modal(title,node('p',uiText('Загружаем настройки…')));const d=await api(route);if(!$('modal').open||$('modal-title').textContent!==title)return;const field=node('input'),model=node('select'),instruction=node('textarea'),limit=node('input');field.type='password';field.autocomplete='new-password';field.placeholder=d.configured?uiText('Ключ сохранён; новый — необязательно'):uiText('Вставь ключ ')+info.service;field.setAttribute('aria-label',uiText('API-ключ ')+info.name);for(const [v,label] of info.models){const o=node('option',uiText(label));o.value=v;model.append(o);}model.value=d.model;model.setAttribute('aria-label',uiText('Модель ')+info.name);instruction.value=d.instructions||'';instruction.rows=3;instruction.maxLength=1500;instruction.placeholder=uiText('Например: отвечай кратко, как мой помощник');instruction.setAttribute('aria-label',uiText('Инструкция для агента'));limit.type='number';limit.min=1;limit.max=100;limit.value=d.limit;limit.setAttribute('aria-label',uiText('Запросов в сутки'));const save=async remove=>{const body={model:model.value,instructions:instruction.value,limit:Number(limit.value)};if(provider!=='gpt')body.provider=provider;if(remove)body.removeKey=true;else if(field.value.trim())body.key=field.value.trim();await api(provider==='gpt'?'gpt-config':'agent-config',body);if(aiDialogEntry)void aiDialogRefresh();field.value='';toast(remove?uiText('Ключ удалён'):uiText('Настройки сохранены. Проверка при первом запросе.'));await showAgentConfig(provider);};const guide=node('a',uiText('Получить API-ключ ')+info.service,'gpt-link');guide.href=info.link;guide.target='_blank';guide.rel='noopener noreferrer';const children=[aiAvatar(provider),node('p',d.configured?uiText('Ключ сохранён на твоём сервере.'):uiText('Агент выключен, пока не добавишь ключ.')),node('small',uiText('API оплачивается отдельно. Ключ хранится зашифрованным на твоём сервере и отправляется только выбранному провайдеру. Не используй ключ от другого сервиса.')),guide,node('label',uiText('API-ключ')),field,node('label',uiText('Модель')),model,node('label',uiText('Инструкция агенту')),instruction,node('label',uiText('Лимит запросов в сутки (UTC)')),limit,node('small',uiText('Сегодня: ')+d.used+uiText(' из ')+d.limit+uiText('. До 600 токенов ответа на запрос.')),btn(uiText('Сохранить'),()=>save(false),'primary')];if(provider==='grok'&&d.configured)children.push(grokAccessControl(title));if(d.configured)children.push(btn(uiText('Удалить ключ'),()=>save(true),'danger'));children.push(btn(uiText('Все агенты'),showAgentList));modal(title,...children);}
 function hideGptSecrets(text){return String(text).replace(/\b(?:sk-|xai-|AIza|AQ\.)[A-Za-z0-9_.-]{16,}/g,'[API-ключ скрыт]').replace(/#(?:key|invite|join)=[^\s]+/gi,'#[секретная ссылка скрыта]').replace(/\bBearer\s+[A-Za-z0-9._~-]{16,}/gi,'Bearer [ключ скрыт]');}
 function gptContextText(value){const text=hideGptSecrets(value);return text.length>900?text.slice(0,900)+'… [сокращено]':text;}
 async function buildGptHistory(contact,requestId,prompt){const data=await api('gpt-context',{contact,prompt}),groups=new Map(),recent=data.recent||[],matches=data.matches||[];for(const m of [...recent,...matches]){let group=groups.get(m.contact);if(!group){group=new Map();groups.set(m.contact,group);}if(!group.has(m.id))group.set(m.id,m);}const decorated=new Map();await Promise.all([...groups].map(async ([cid,group])=>{const rows=await decorateE2eeMessages(cid,[...group.values()]);for(const m of rows)decorated.set(cid+'/'+m.id,m);}));const context={total:data.total??0,chats:data.chats??0,includedChats:0,unavailable:0,shortened:0,entries:[]};const used=new Set(),usedChats=new Set(),firstByChat=new Set();const currentChat=(contacts.find(x=>x.id===contact)?.name||'Контакт').slice(0,85);const numbering=new Map();for(const [cid] of groups){const label=contacts.find(c=>c.id===cid)?.name||'Контакт';const same=contacts.filter(c=>c.name===label);numbering.set(cid,same.length>1?label.slice(0,70)+' ('+(same.findIndex(c=>c.id===cid)+1)+')':label.slice(0,85));}const take=m=>{const tag=m.contact+'/'+m.id;if(used.has(tag))return;used.add(tag);const actual=decorated.get(tag);if(!actual||actual.e2eeDisplay==='unavailable'){context.unavailable++;return;}const original=actual.displayBody??actual.body;if(typeof original!=='string')return;const cleaned=gptContextText(original);if(!cleaned.trim())return;const entry={chat:numbering.get(m.contact)||'Контакт',speaker:m.direction==='out'?'Я':'Собеседник',time:m.created,text:cleaned};if(m.contact===contact)entry.current=true;context.entries.push(entry);if(new TextEncoder().encode(JSON.stringify({contact,id:requestId,prompt,currentChat,context})).length>22800||new TextEncoder().encode(JSON.stringify(context)).length>20200){context.entries.pop();return;}usedChats.add(m.contact);if(cleaned.includes('[сокращено]')||original.length>=1800)context.shortened++;};for(const m of recent){if(!firstByChat.has(m.contact)){firstByChat.add(m.contact);take(m);}}for(const m of matches)take(m);for(const m of recent.filter(x=>x.contact===contact).slice(0,12))take(m);for(const m of recent)take(m);context.includedChats=usedChats.size;context.entries.sort((a,b)=>a.time-b.time);return {context,currentChat};}
@@ -819,14 +858,13 @@ $('login-form').onsubmit=e=>{e.preventDefault();$('login-error').textContent='';
 function setHomeSection(section){
  homeSection=section==='contacts'?'contacts':section==='calls'?'calls':'chats';
  const isChats=homeSection==='chats',isCalls=homeSection==='calls';
- if(typeof groupsMvpVisibility==='function')groupsMvpVisibility();
- aiDialogFilterBar();if(isChats&&aiDialogEntry)void aiDialogRefresh();if(isChats&&typeof refreshReceiverCatalog==='function')void refreshReceiverCatalog();
+ aiDialogFilterBar();if(!isCalls&&aiDialogEntry)void aiDialogRefresh();if(isChats&&typeof refreshReceiverCatalog==='function')void refreshReceiverCatalog();if(isChats&&typeof refreshHomeGroups==='function'&&aiDialogFilter==='groups')void refreshHomeGroups();
  $('nav-chats').setAttribute('aria-pressed',String(isChats));$('nav-contacts').setAttribute('aria-pressed',String(homeSection==='contacts'));$('nav-calls').setAttribute('aria-pressed',String(isCalls));
  $('contacts-title').textContent=isChats?uiText('Чаты'):isCalls?uiText('Звонки'):uiText('Контакты');
  const search=$('home-search-input');search.placeholder=isChats?uiText('Поиск чатов'):isCalls?uiText('Поиск звонков'):uiText('Поиск контактов');search.setAttribute('aria-label',search.placeholder);
  $('sidebar').classList.toggle('contacts-section',homeSection==='contacts');$('sidebar').classList.toggle('calls-section',isCalls);
  $('contacts').hidden=isCalls;$('call-history-panel').hidden=!isCalls;
- clearHomeSearch();$('contacts').scrollTop=0;
+ clearHomeSearch();$('contacts').scrollTop=0;aiDialogFilterBar();
  if(isCalls){$('call-history-list').scrollTop=0;void refreshCallHistory(true);}
 }
 $('nav-chats').onclick=()=>setHomeSection('chats');$('nav-contacts').onclick=()=>setHomeSection('contacts');$('nav-calls').onclick=()=>setHomeSection('calls');
@@ -910,7 +948,7 @@ function contactCallBytes(list,peer,usage){return contactConnections(list,peer).
 
 // Independently gated API receiver source categories. A key alone is only configured;
 // show a chat filter after the source has delivered at least one authenticated event.
-let receiverCatalog=[],receiverCatalogEpoch=0,receiverCatalogJob=null,receiverCatalogChecked=0,receiverFilterEntry=null;
+let receiverCatalog=[],receiverCatalogEpoch=0,receiverCatalogJob=null,receiverCatalogChecked=0;
 const receiverFilterId=id=>'receiver:'+id;
 function receiverSourceOptions(){
  if(typeof receiverAvailable==='undefined'||!receiverAvailable)return [];
@@ -922,8 +960,8 @@ function resetReceiverCatalog(){
  const receiverTitles=['API-приёмник','Источники API','Настройки источника','Новый источник API','Ключ источника'].map(uiText);
  const receiverTitle=title=>receiverTitles.includes(title);
  if(($('modal')?.open&&receiverTitle($('modal-title')?.textContent))||(typeof modalHistory!=='undefined'&&modalHistory.some(x=>receiverTitle(x.title))))closeModal();
- receiverCatalogEpoch++;receiverCatalog=[];receiverCatalogJob=null;receiverCatalogChecked=0;receiverFilterEntry?.remove();receiverFilterEntry=null;
- if(aiDialogFilter.startsWith('receiver:'))aiDialogFilter='all';
+ receiverCatalogEpoch++;receiverCatalog=[];receiverCatalogJob=null;receiverCatalogChecked=0;
+ if(aiDialogFilter==='receiver'||aiDialogFilter.startsWith('receiver:'))aiDialogFilter='personal';
 }
 function setReceiverAvailability(enabled){
  if(!enabled&&receiverAvailable){resetReceiverCatalog();receiverAvailable=false;aiDialogFilterBar();contactRenderSig='';}
@@ -935,7 +973,7 @@ function applyReceiverCatalog(sources,fromPoll=false){
  if(!fromPoll)receiverCatalogJob=null;
  const next=sources.filter(s=>typeof s.id==='string'&&/^[a-f0-9]{32}$/.test(s.id)&&typeof s.name==='string'&&typeof s.active==='boolean'&&Number.isSafeInteger(s.lastReceived)&&s.lastReceived>=0).slice(0,10);
  if(JSON.stringify(receiverCatalog)===JSON.stringify(next))return;
- receiverCatalog=next;const options=receiverSourceOptions();if(aiDialogFilter.startsWith('receiver:')&&!options.some(([value])=>value===aiDialogFilter))aiDialogFilter='all';
+ receiverCatalog=next;
  aiDialogFilterBar();contactRenderSig='';renderContacts();
 }
 async function refreshReceiverCatalog(force=false){
@@ -945,23 +983,10 @@ async function refreshReceiverCatalog(force=false){
  catch(e){if(receiverCatalogJob===job&&key===session&&e.status===404){setReceiverAvailability(false);renderContacts();}}
  finally{if(receiverCatalogJob===job)receiverCatalogJob=null;}
 }
-function receiverFilterBar(){
- // AI has its own gated filter bar. Reuse it when available, but never create aiDialogEntry for receiver-only mode.
- if(aiDialogEntry){receiverFilterEntry?.remove();receiverFilterEntry=null;return;}
- const options=receiverSourceOptions();
- if(!options.length){receiverFilterEntry?.remove();receiverFilterEntry=null;if(typeof groupsMvpVisibility==='function')groupsMvpVisibility();return;}
- if(!receiverFilterEntry){receiverFilterEntry=node('div',undefined,'ai-chat-filters receiver-source-filters');receiverFilterEntry.setAttribute('role','group');receiverFilterEntry.setAttribute('aria-label',uiText('Источники чатов'));$('contacts').before(receiverFilterEntry);}
- receiverFilterEntry.hidden=homeSection!=='chats';receiverFilterEntry.replaceChildren();
- for(const [value,label] of [['all',uiText('Все')],['personal',uiText('Личные')],...options]){
-  const b=btn(label,()=>{aiDialogFilter=value;contactRenderSig='';aiDialogFilterBar();renderContacts();},'ai-chat-filter');
-  b.setAttribute('aria-pressed',String(value===aiDialogFilter));receiverFilterEntry.append(b);
- }
- if(typeof groupsMvpVisibility==='function')groupsMvpVisibility();
-}
 function receiverVisibleSources(q){
  if(typeof receiverAvailable==='undefined'||!receiverAvailable)return [];
  const term=String(q||'').toLocaleLowerCase('ru-RU');
- return receiverCatalog.filter(s=>s.active&&s.lastReceived>0&&aiDialogFilterAllows(receiverFilterId(s.id))&&s.name.toLocaleLowerCase('ru-RU').includes(term));
+ return receiverCatalog.filter(s=>s.active&&s.lastReceived>0&&aiDialogFilterAllows('receiver')&&s.name.toLocaleLowerCase('ru-RU').includes(term));
 }
 function appendReceiverCards(list,sources){
  for(const s of sources){const row=node('div',undefined,'contact receiver-source-row'),b=btn('',()=>showReceiverFeed(s.id),'contact-main'),avatar=node('span','API','avatar receiver-source-avatar'),desc=node('span',undefined,'desc');
@@ -972,25 +997,50 @@ function appendReceiverCards(list,sources){
  const sorted=[...list.children].filter(x=>x.dataset.chatUpdated!==undefined).sort((a,b)=>Number(b.dataset.chatUpdated)-Number(a.dataset.chatUpdated));for(const row of sorted)list.append(row);
 }
 // Separate owner-only AI chats; future source adapters can supply real categories.
-let aiDialogRows=[],aiDialogSources=[],aiDialogFilter='all',aiDialogEpoch=0,aiDialogView=0,aiDialogRefreshSeq=0,aiDialogEntry=null,aiDialogDrafts=new Map(),aiDialogBusy=new Set();
+let aiDialogRows=[],aiDialogFilter='personal',homePersonalFilter='all',homeTabSignature='',aiDialogEpoch=0,aiDialogView=0,aiDialogRefreshSeq=0,aiDialogEntry=false,aiDialogDrafts=new Map(),aiDialogBusy=new Set();
 function aiDialogReset(){
  aiDialogEpoch++;aiDialogView++;aiDialogRefreshSeq++;
- const privateTitle=title=>typeof title==='string'&&(title.startsWith(uiText('Диалог · '))||title===uiText('Новый диалог ИИ'));
+ const privateTitle=title=>typeof title==='string'&&(title.startsWith(uiText('Диалог · '))||title===uiText('Новый диалог ИИ')||title===uiText('Профиль ИИ')||Object.values(agentInfo).some(info=>title===info.name));
  if(($('modal')?.open&&privateTitle($('modal-title')?.textContent))||(typeof modalHistory!=='undefined'&&modalHistory.some(x=>privateTitle(x.title))))closeModal();
- aiDialogEntry?.remove();aiDialogEntry=null;
- aiDialogRows=[];aiDialogSources=[];aiDialogFilter='all';aiDialogDrafts.clear();aiDialogBusy.clear();
- if(typeof groupsMvpVisibility==='function')groupsMvpVisibility();
- if(typeof receiverFilterBar==='function')receiverFilterBar();
+ aiDialogEntry=false;
+ aiDialogRows=[];aiDialogFilter='personal';homePersonalFilter='all';homeTabSignature='';aiDialogDrafts.clear();aiDialogBusy.clear();
+ aiDialogFilterBar();
 }
 function aiDialogCurrent(epoch,session){return aiDialogEpoch===epoch&&key===session&&!$('app').hidden;}
-function aiDialogFilterAllows(source){return aiDialogFilter==='all'||aiDialogFilter===source;}
+function aiDialogFilterAllows(source){return aiDialogFilter===source;}
+function homeChatCategories(){
+ const choices=[['personal','Чаты']];
+ if(typeof groupsMvpEntry!=='undefined'&&groupsMvpEntry)choices.push(['groups','Группы']);
+ if(aiDialogEntry)choices.push(['ai','ИИ']);
+ if(typeof receiverSourceOptions==='function'&&receiverSourceOptions().length)choices.push(['receiver','Источники']);
+ return choices;
+}
+function setHomeChatCategory(value){
+ if(homeSection!=='chats'||!homeChatCategories().some(([v])=>v===value))return;
+ aiDialogFilter=value;contactRenderSig='';aiDialogFilterBar();renderContacts();$('contacts').scrollTop=0;
+ if(value==='groups'&&typeof refreshHomeGroups==='function')void refreshHomeGroups();
+ if(value==='ai')void aiDialogRefresh();
+ if(value==='receiver'&&typeof refreshReceiverCatalog==='function')void refreshReceiverCatalog(true);
+}
 function aiDialogFilterBar(){
- if(typeof receiverFilterBar==='function')receiverFilterBar();
- if(!aiDialogEntry)return;
- aiDialogEntry.hidden=homeSection!=='chats';aiDialogEntry.replaceChildren();
- for(const [value,label] of [['all',uiText('Все')],...aiDialogSources.map(s=>[s.id,uiText(s.id==='personal'?'Личные':'ИИ')]),...(typeof receiverSourceOptions==='function'?receiverSourceOptions():[])]){
-  const b=btn(label,()=>{aiDialogFilter=value;contactRenderSig='';aiDialogFilterBar();renderContacts();},'ai-chat-filter');
-  b.setAttribute('aria-pressed',String(value===aiDialogFilter));aiDialogEntry.append(b);
+ const tabs=$('home-chat-tabs'),filters=$('home-chat-filters');if(!tabs||!filters)return;
+ const choices=homeChatCategories();
+ if(!choices.some(([v])=>v===aiDialogFilter))aiDialogFilter='personal';
+ const visible=homeSection==='chats'&&!!key&&!!me;
+ tabs.hidden=!visible;filters.hidden=!visible||aiDialogFilter!=='personal';
+ const sidebar=$('sidebar');sidebar?.classList?.toggle('home-nonpersonal',visible&&aiDialogFilter!=='personal');
+ if(visible){const label=choices.find(([v])=>v===aiDialogFilter)?.[1]||'Чаты';$('contacts-title').textContent=uiText(label);}
+ const signature=JSON.stringify([visible,aiDialogFilter,homePersonalFilter,choices.map(([v,label])=>[v,uiText(label)])]);
+ if(homeTabSignature===signature)return;homeTabSignature=signature;tabs.replaceChildren();filters.replaceChildren();
+ for(const [value,label] of choices){
+  const b=btn(uiText(label),()=>setHomeChatCategory(value),'home-chat-tab');
+  b.dataset.category=value;b.setAttribute('aria-pressed',String(value===aiDialogFilter));tabs.append(b);
+ }
+ if(visible&&aiDialogFilter==='personal'){
+  for(const [value,label] of [['all','Все'],['unread','Непрочитанные']]){
+   const b=btn(uiText(label),()=>{homePersonalFilter=value;contactRenderSig='';aiDialogFilterBar();renderContacts();$('contacts').scrollTop=0;},'home-chat-filter');
+   b.dataset.filter=value;b.setAttribute('aria-pressed',String(value===homePersonalFilter));filters.append(b);
+  }
  }
 }
 async function aiDialogRefresh(){
@@ -998,13 +1048,13 @@ async function aiDialogRefresh(){
  try{
   const d=await api('ai-dialogs/list');if(!aiDialogCurrent(epoch,session)||seq!==aiDialogRefreshSeq||d.version!==1||!Array.isArray(d.dialogs)||!Array.isArray(d.sources))return;
   // No hypothetical external-service entries. Only recognized, actually available source adapters.
-  aiDialogSources=d.sources.filter(s=>['personal','ai'].includes(s.id)&&typeof s.name==='string');
+  if(aiDialogEntry&&!d.sources.some(s=>s.id==='ai')){aiDialogReset();contactRenderSig='';renderContacts();return;}
   aiDialogRows=d.dialogs.filter(x=>Object.hasOwn(agentInfo,x.provider)&&x.source==='ai');
-  if(!aiDialogEntry){aiDialogEntry=node('div',undefined,'ai-chat-filters');aiDialogEntry.setAttribute('role','group');aiDialogEntry.setAttribute('aria-label',uiText('Источники чатов'));$('contacts').before(aiDialogEntry);}
+  aiDialogEntry=d.sources.some(s=>s.id==='ai');
   aiDialogFilterBar();contactRenderSig='';renderContacts();
  }catch(e){if(aiDialogCurrent(epoch,session)&&seq===aiDialogRefreshSeq&&aiDialogEntry){if([404,405].includes(e.status)){aiDialogReset();contactRenderSig='';renderContacts();}else toast(uiText('Личные диалоги ИИ пока недоступны'));}}
 }
-function aiDialogVisible(q){return aiDialogEntry&&aiDialogFilterAllows('ai')?aiDialogRows.filter(x=>(x.updated||x.configured)&&agentInfo[x.provider].name.toLocaleLowerCase('ru-RU').includes(q.toLocaleLowerCase('ru-RU'))):[];}
+function aiDialogVisible(q){return aiDialogEntry&&aiDialogFilterAllows('ai')?aiDialogRows.filter(x=>x.updated>0&&agentInfo[x.provider].name.toLocaleLowerCase('ru-RU').includes(q.toLocaleLowerCase('ru-RU'))):[];}
 function appendAiDialogCards(list,q){
  if(!aiDialogEntry||!aiDialogFilterAllows('ai'))return;
  for(const d of aiDialogVisible(q).sort((a,b)=>b.updated-a.updated)){
@@ -1014,17 +1064,44 @@ function appendAiDialogCards(list,q){
  }
  // Preserve the existing chronological order across normal and personal AI chats.
  const sorted=[...list.children].filter(x=>x.dataset.chatUpdated!==undefined).sort((a,b)=>Number(b.dataset.chatUpdated)-Number(a.dataset.chatUpdated));for(const row of sorted)list.append(row);
- if(!sorted.length&&q)list.append(node('p',uiText('Чаты не найдены'),'pending'));
- if(!q)list.append(btn(uiText('Новый диалог ИИ'),showAiDialogChooser,'home-empty-action'));
+ if(!sorted.length)list.append(node('p',uiText(q?'Чаты не найдены':'Пока нет диалогов ИИ'),'pending'));
 }
-function showAiDialogChooser(){
- if(!aiDialogEntry)return;
- const list=node('div',undefined,'agent-list');
- for(const [p,info] of Object.entries(agentInfo)){
-  const config=aiDialogRows.find(x=>x.provider===p),b=btn('',()=>showAiDialog(p),'agent-choice'),label=node('span',undefined,'agent-label');
-  label.append(node('strong',info.name),node('small',config?.configured?uiText('Ключ сохранён'):uiText('Нужен API-ключ')));b.append(aiAvatar(p),label);list.append(b);
+function aiContactRows(q){
+ const term=String(q||'').toLocaleLowerCase(uiLocale());
+ return aiDialogEntry?aiDialogRows.filter(x=>x.configured&&agentInfo[x.provider].name.toLocaleLowerCase(uiLocale()).includes(term)):[];
+}
+function appendAiContactSection(list,rows,q){
+ if(!aiDialogEntry||!rows.length)return false;
+ const section=node('section',undefined,'ai-contact-section'),head=node('div',undefined,'ai-contact-section-head');
+ head.append(node('strong',uiText('Мои ИИ')));
+ const add=btn('+',()=>showAgentList(),'ai-contact-add');add.setAttribute('aria-label',uiText('Добавить ИИ'));add.title=uiText('Добавить ИИ');head.append(add);section.append(head);
+ const cards=node('div',undefined,'ai-contact-cards');
+ for(const d of rows){
+  const info=agentInfo[d.provider],row=node('div',undefined,'contact ai-contact-row'),button=btn('',()=>openAiContactProfile(d.provider),'contact-main'),avatar=aiAvatar(d.provider),desc=node('span',undefined,'desc');
+  avatar.classList.add('avatar');desc.append(node('strong',info.name),node('small',uiText('Личный диалог ИИ')));button.append(avatar,desc);row.append(button);cards.append(row);
  }
- modal(uiText('Новый диалог ИИ'),list);
+ section.append(cards);list.append(section);return true;
+}
+async function openAiContactProfile(provider){
+ if(!aiDialogEntry||!Object.hasOwn(agentInfo,provider))return;
+ const info=agentInfo[provider],title=uiText('Профиль ИИ'),epoch=aiDialogEpoch,session=key,view=++aiDialogView;
+ const current=()=>aiDialogCurrent(epoch,session)&&view===aiDialogView&&$('modal').open&&$('modal-title').textContent===title;
+ const loading=node('p',uiText('Загружаем настройки…'));loading.dataset.aiProfileProvider=provider;modal(title,loading);
+ // Reuse the owner-only configuration endpoint: it returns configured/model/used/limit,
+ // not the actual saved credential. Neither opening profile nor Chat sends an AI request.
+ const data=await api(provider==='gpt'?'gpt-config':'agent-config?provider='+encodeURIComponent(provider));
+ if(!current())return;
+ const hero=node('div',undefined,'contact-profile-hero'),avatar=aiAvatar(provider);hero.dataset.aiProfileProvider=provider;
+ avatar.classList.add('contact-profile-avatar');avatar.classList.add('ai-contact-profile-avatar');hero.append(avatar,node('h2',info.name),node('small',uiText('Личный диалог ИИ')));
+ const chat=btn(uiText('Чат'),()=>{if(current())return showAiDialog(provider);},'primary ai-profile-chat');
+ const settings=node('div',undefined,'contact-profile-info');
+ const addRow=(label,value)=>{const row=node('div',undefined,'contact-profile-row');row.append(node('small',uiText(label)),node('span',value));settings.append(row);};
+ addRow('Модель',typeof data.model==='string'&&data.model.trim()?data.model:uiText('Неизвестно'));
+ addRow('API-ключ',data.configured===true?uiText('Ключ сохранён')+' · ••••••':uiText('Ключ не настроен'));
+ const limit=Number.isSafeInteger(data.limit)&&data.limit>0,used=Number.isSafeInteger(data.used)&&data.used>=0;
+ addRow('Запросы сегодня (UTC)',limit&&used?String(data.used)+' / '+String(data.limit):uiText('Неизвестно'));
+ const edit=btn(uiText('Настройки ИИ'),()=>{if(current())return showAgentConfig(provider);});
+ modal(title,hero,chat,settings,edit,node('small',uiText('Генерация картинок и видео пока не подключена.')));
 }
 // Owner-only transient preview; no upload, automatic send, history or regeneration.
 // Static labels pass through i18n. Generated document data is rendered verbatim.
@@ -1052,68 +1129,168 @@ async function showAiOfficePreview(p,type,raw,current,title){
   btn(uiText(type==='docx'?'Сохранить Word':'Сохранить Excel'),()=>{if(allowed())mediaDownload(file,name);},'primary'),
   btn(uiText('Закрыть предпросмотр'),()=>{if(allowed())return showAiDialog(p);}));
 }
+// Private chat presentation: one scrollable history and a persistent composer.
+// History and provider configuration are read-only until an explicit send action.
+function resizeAiChatField(field){
+ if(!field?.style)return;
+ field.style.height='auto';
+ const vv=typeof window!=='undefined'?window.visualViewport:null;
+ const cap=Math.max(60,Math.min(142,(vv?.height||600)*.25));
+ field.style.height=Math.min(Math.max(40,field.scrollHeight||40),cap)+'px';
+ field.style.overflowY='auto';
+}
+function aiChatStamp(created){
+ if(!Number.isFinite(created)||created<=0)return '';
+ return new Date(created).toLocaleString(uiLocale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+}
 async function showAiDialog(p,before=null){
  if(!aiDialogEntry||!Object.hasOwn(agentInfo,p))return;
- const epoch=aiDialogEpoch,session=key,view=++aiDialogView,title=uiText('Диалог · ')+agentInfo[p].name;
+ const info=agentInfo[p],epoch=aiDialogEpoch,session=key,view=++aiDialogView,title=info.name;
  const current=()=>aiDialogCurrent(epoch,session)&&aiDialogView===view&&$('modal').open&&$('modal-title').textContent===title;
- modal(title,node('p',uiText('Загружаем историю…')));
- const data=await api('ai-dialogs/history?provider='+encodeURIComponent(p)+(before?'&before='+before.created+'&beforeId='+encodeURIComponent(before.id):''));
- if(!current())return;
- const history=node('div',undefined,'ai-dialog-history');
- if(data.more&&data.turns.length)history.append(btn(uiText('Предыдущие'),()=>showAiDialog(p,data.turns[0])));
- if(before)history.append(btn(uiText('Последние'),()=>showAiDialog(p)));
- for(const turn of data.turns){
-  history.append(node('div',turn.prompt,'ai-dialog-bubble ai-dialog-out'));
-  if(turn.status==='answered')history.append(node('div',aiOfficeOutcome(turn),'ai-dialog-bubble ai-dialog-in'));
-  else history.append(node('small',turn.status==='pending'?uiText('Ответ пока не подтверждён. Повтор автоматически не выполняется.'):(uiServerError(turn.error)||uiText('Ответ не получен. Запрос мог быть оплачен.')),'ai-dialog-status'));
+ const screen=node('section',undefined,'ai-chat-screen'),notice=node('div',undefined,'ai-chat-notice'),detail=node('small',uiText('Только твой диалог, без передачи контактам. Текст хранится на твоём сервере без сквозного шифрования; выбранный ИИ получит вопрос и недавнюю историю только этого диалога.'),'ai-chat-detail'),summary=node('small',uiText('Личный чат · без сквозного шифрования · ИИ получает контекст, API может списать средства.'),'ai-chat-summary'),quota=node('small',undefined,'ai-chat-quota');
+ const privacy=btn('ⓘ',()=>{detail.hidden=!detail.hidden;privacy.setAttribute('aria-expanded',String(!detail.hidden));},'ai-chat-icon');
+ privacy.setAttribute('aria-label',uiText('Как используется история ИИ'));privacy.setAttribute('aria-expanded','false');detail.hidden=true;notice.append(summary,privacy,detail,quota);
+ const history=node('div',undefined,'ai-dialog-history ai-chat-history');history.setAttribute('role','log');history.setAttribute('aria-label',uiText('История диалога ИИ'));
+ const toolbar=node('div',undefined,'ai-chat-toolbar'),live=node('small',uiText('Загружаем историю…'),'ai-chat-live');live.setAttribute('role','status');
+ const refreshButton=btn('↻',()=>loadLatest(false),'ai-chat-icon');refreshButton.setAttribute('aria-label',uiText('Обновить историю'));refreshButton.title=uiText('Обновить историю');toolbar.append(live,refreshButton);
+ const field=node('textarea',undefined,'ai-chat-field');field.rows=1;field.maxLength=3000;field.placeholder=uiText('Сообщение…');field.setAttribute('aria-label',uiText('Сообщение для ')+info.name);field.value=aiDialogDrafts.get(p)?.text||'';
+ const footer=node('div',undefined,'ai-chat-footer'),compose=node('form',undefined,'ai-chat-compose'),formatMenu=node('div',undefined,'ai-chat-format-menu');formatMenu.hidden=true;
+ const plus=btn('+',()=>{formatMenu.hidden=!formatMenu.hidden;plus.setAttribute('aria-expanded',String(!formatMenu.hidden));},'ai-chat-icon ai-chat-plus');plus.setAttribute('aria-label',uiText('Создать файл'));plus.setAttribute('aria-expanded','false');plus.hidden=true;
+ const send=node('button','↑','ai-chat-send');send.type='button';send.onclick=()=>sendQuestion();send.setAttribute('aria-label',uiText('Отправить'));send.title=uiText('Отправить');send.disabled=true;field.disabled=true;
+ const setup=btn(uiText('Настроить API-ключ'),()=>showAgentConfig(p),'ai-chat-setup');setup.hidden=true;
+ compose.append(plus,field,send);footer.append(formatMenu,compose,setup);
+ screen.dataset.aiChatProvider=p;screen.append(notice,toolbar,history,footer);modal(title,screen);
+ // The standard back button stays in the shared modal header; only this view adds
+ // a small provider avatar. Static textContent remains the exact provider name.
+ const heading=$('modal-title');if(heading?.append){
+  const avatar=aiAvatar(p);avatar.setAttribute('aria-hidden','true');
+  // Decorative provider initials must not change the modal title identity.
+  avatar.dataset.aiHeaderLabel=avatar.textContent;avatar.textContent='';
+  avatar.classList.add('ai-chat-header-avatar');
+  if(typeof openAiContactProfile==='function'){
+   const profile=btn(info.name,()=>{if(current())return openAiContactProfile(p);},'ai-chat-profile');
+   profile.setAttribute('aria-label',uiText('Профиль ИИ')+' · '+info.name);profile.append(avatar);heading.replaceChildren(profile);
+  }else heading.append(avatar);
  }
- if(!data.turns.length)history.append(node('small',uiText('Начни личный диалог с ')+agentInfo[p].name+'.'));
- const field=node('textarea');field.rows=3;field.maxLength=3000;field.placeholder=uiText('Сообщение…');field.setAttribute('aria-label',uiText('Сообщение для ')+agentInfo[p].name);
- field.value=aiDialogDrafts.get(p)?.text||'';
- field.oninput=()=>{if(!field.value.trim())aiDialogDrafts.delete(p);else {const draft=aiDialogDrafts.get(p);if(draft?.text!==field.value)aiDialogDrafts.set(p,{text:field.value,id:id()});}};
- const sendQuestion=async(artifactType)=>{
-  if(!current()||aiDialogBusy.has(p))return;
-  if(artifactType&&data.officeArtifacts!==1)return;
+ let data=null,turns=[],more=false,loading=false,sending=false,composing=false,pending=null,loadSerial=0;
+ const scrollBottom=()=>{history.scrollTop=history.scrollHeight;};
+ const updateComposer=()=>{
+  const usable=!!data?.config?.configured&&!sending&&!aiDialogBusy.has(p);
+  field.disabled=!usable;send.disabled=!usable||loading||!field.value.trim();
+  setup.hidden=!data||!!data.config?.configured;
+  compose.hidden=!!data&&!data.config?.configured;
+  plus.hidden=data?.officeArtifacts!==1;
+  if(plus.hidden)formatMenu.replaceChildren();else if(!formatMenu.childNodes?.length&&!(formatMenu.children?.length))formatMenu.append(fileHint,wordAction,sheetAction);
+  if(plus.hidden||!usable){formatMenu.hidden=true;plus.setAttribute('aria-expanded','false');}
+  plus.disabled=!usable;
+  resizeAiChatField(field);
+ };
+ const storeDraft=()=>{
+  if(!field.value.trim())aiDialogDrafts.delete(p);
+  else if(aiDialogDrafts.get(p)?.text!==field.value)aiDialogDrafts.set(p,{text:field.value,id:id()});
+ };
+ field.oninput=()=>{if(!current())return;storeDraft();updateComposer();};
+ field.onfocus=()=>resizeAiChatField(field);
+ field.addEventListener?.('compositionstart',()=>{composing=true;});
+ field.addEventListener?.('compositionend',()=>{composing=false;field.oninput();});
+ field.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!composing&&e.keyCode!==229){e.preventDefault();void sendQuestion();}};
+ compose.onsubmit=e=>{e.preventDefault();if(!composing)void sendQuestion();};
+ const fileHint=node('small',uiText('Файл: один отдельный запрос выбранному ИИ, только текст поля ввода. История не передаётся. Файл временный, его надо сохранить в предпросмотре.'));
+ const wordAction=btn(uiText('Создать Word'),()=>sendQuestion('docx')),sheetAction=btn(uiText('Создать Excel'),()=>sendQuestion('xlsx'));
+ const setQuota=()=>{quota.textContent=data?.config?.configured?uiText('API может списать средства · ')+data.config.used+uiText(' из ')+data.config.limit+uiText(' запросов сегодня'):'';};
+ const paintHistory=()=>{
+  history.replaceChildren();
+  if(more&&turns.length){const older=btn(uiText('Предыдущие'),()=>loadOlder(),'ai-chat-older');older.disabled=loading;history.append(older);}
+  for(const turn of turns){
+   const question=node('div',undefined,'ai-dialog-bubble ai-dialog-out');question.append(node('div',turn.prompt,'ai-chat-message'));const stamp=aiChatStamp(turn.created);if(stamp)question.append(node('time',stamp,'ai-chat-time'));history.append(question);
+   if(turn.status==='answered')history.append(node('div',aiOfficeOutcome(turn),'ai-dialog-bubble ai-dialog-in'));
+   else history.append(node('small',turn.status==='pending'?uiText('Ответ пока не подтверждён. Повтор автоматически не выполняется.'):(uiServerError(turn.error)||uiText('Ответ не получен. Запрос мог быть оплачен.')),'ai-dialog-status'));
+  }
+  if(pending&&!turns.some(x=>x.id===pending.id)){history.append(node('div',pending.text,'ai-dialog-bubble ai-dialog-out'),node('small',uiText('ИИ отвечает…'),'ai-dialog-status'));}
+  if(!turns.length&&!pending)history.append(node('small',uiText('Начни личный диалог с ')+info.name+'.','ai-chat-empty'));
+ };
+ const historyPath=cursor=>'ai-dialogs/history?provider='+encodeURIComponent(p)+(cursor?'&before='+cursor.created+'&beforeId='+encodeURIComponent(cursor.id):'');
+ async function loadLatest(initial=false){
+  if(!current()||loading)return;
+  const serial=++loadSerial;loading=true;refreshButton.disabled=true;updateComposer();live.textContent=uiText('Загружаем историю…');
+  try{
+   const next=await api(historyPath(initial?before:null));
+   if(!current()||serial!==loadSerial)return;
+   data=next;turns=Array.isArray(next.turns)?next.turns:[];more=!!next.more;
+   // A failed HTTP transport can already have created a turn. Reflect stored
+   // status instead of resending it automatically.
+   const stored=turns.find(x=>x.id===aiDialogDrafts.get(p)?.id);
+   if(stored&&!sending){aiDialogDrafts.delete(p);field.value='';}
+   if(pending&&turns.some(x=>x.id===pending.id))pending=null;
+   paintHistory();setQuota();updateComposer();scrollBottom();live.textContent='';
+  }catch(e){if(current()){live.textContent=e.message||uiText('Не удалось загрузить историю');if(e.status===404){field.disabled=true;send.disabled=true;plus.hidden=true;setup.hidden=true;data=null;void aiDialogRefresh();}}}
+  finally{if(current()){loading=false;refreshButton.disabled=false;const older=history.querySelector?.('.ai-chat-older');if(older)older.disabled=false;updateComposer();}}
+ }
+ async function loadOlder(){
+  if(!current()||loading||!more||!turns.length)return;
+  const oldHeight=history.scrollHeight,oldTop=history.scrollTop,serial=++loadSerial;loading=true;refreshButton.disabled=true;updateComposer();
+  try{
+   const next=await api(historyPath(turns[0]));if(!current()||serial!==loadSerial)return;
+   const seen=new Set(turns.map(x=>x.id));turns=[...(next.turns||[]).filter(x=>!seen.has(x.id)),...turns];more=!!next.more;paintHistory();history.scrollTop=history.scrollHeight-oldHeight+oldTop;
+  }catch(e){if(current())live.textContent=e.message||uiText('Не удалось загрузить историю');}
+  finally{if(current()){loading=false;refreshButton.disabled=false;const older=history.querySelector?.('.ai-chat-older');if(older)older.disabled=false;updateComposer();}}
+ }
+ history.addEventListener?.('scroll',()=>{if(history.scrollTop<30&&history.scrollHeight>history.clientHeight+30)void loadOlder();},{passive:true});
+ async function sendQuestion(artifactType){
+  if(!current()||!data?.config?.configured||sending||loading||aiDialogBusy.has(p)||composing)return;
+  if(artifactType&&(data.officeArtifacts!==1||formatMenu.hidden))return;
   const text=field.value.trim();if(!text)return;
   if(composerHasObject(text)){toast(uiText(composerObjectHint));return;}
   const previous=aiDialogDrafts.get(p),draft=previous?.text===field.value&&previous.artifactType===artifactType?previous:{text:field.value,id:id(),artifactType};
-  aiDialogDrafts.set(p,draft);aiDialogBusy.add(p);field.disabled=true;
+  aiDialogDrafts.set(p,draft);aiDialogBusy.add(p);sending=true;pending={id:draft.id,text};field.value='';live.textContent=uiText('ИИ отвечает…');updateComposer();paintHistory();scrollBottom();
+  let refreshAfter=false;
   try{
    const result=await api('ai-dialogs/send',{provider:p,id:draft.id,prompt:text,consent:true,...(artifactType?{artifactType}:{})});
    if(!aiDialogCurrent(epoch,session))return;
    if(aiDialogDrafts.get(p)?.id===draft.id)aiDialogDrafts.delete(p);
    void aiDialogRefresh();
    if(current()){
+    if(result?.turn?.id===draft.id){turns=turns.filter(x=>x.id!==draft.id);turns.push(result.turn);pending=null;paintHistory();scrollBottom();}
     if(artifactType&&typeof result.artifactJson==='string'){
-     try{await showAiOfficePreview(p,artifactType,result.artifactJson,current,title);}catch{if(current())toast(uiText('Не удалось создать файл. Автоповтора нет.'));}
-    }else await showAiDialog(p);
+     try{await showAiOfficePreview(p,artifactType,result.artifactJson,current,title);}catch{if(current()){toast(uiText('Не удалось создать файл. Автоповтора нет.'));refreshAfter=true;}}
+    }else refreshAfter=true;
    }
-  }finally{if(aiDialogEpoch===epoch){aiDialogBusy.delete(p);field.disabled=false;}}
- };
- const send=btn(uiText('Отправить'),()=>sendQuestion(),'primary');
- const children=[node('small',uiText('Только твой диалог, без передачи контактам. Текст хранится на твоём сервере без сквозного шифрования; выбранный ИИ получит вопрос и недавнюю историю только этого диалога.')),history];
- if(data.config?.configured&&!before){children.push(node('small',uiText('API может списать средства · ')+data.config.used+uiText(' из ')+data.config.limit+uiText(' запросов сегодня')),field,send);
-  if(data.officeArtifacts===1){const formats=node('div',undefined,'ai-office-actions');formats.append(btn(uiText('Создать Word'),()=>sendQuestion('docx')),btn(uiText('Создать Excel'),()=>sendQuestion('xlsx')));children.push(node('small',uiText('Файл: один отдельный запрос выбранному ИИ, только текст поля ввода. История не передаётся. Файл временный, его надо сохранить в предпросмотре.')),formats);}
+  }catch(e){if(current()){pending=null;field.value=aiDialogDrafts.get(p)?.text||'';paintHistory();live.textContent=(e.message||uiText('Ответ не получен. Запрос мог быть оплачен.'))+' '+uiText('Не повторяем автоматически.');if(e.status===404){data=null;void aiDialogRefresh();}}}
+  finally{
+   if(aiDialogEpoch===epoch){aiDialogBusy.delete(p);sending=false;if(current()){updateComposer();if(refreshAfter){await loadLatest(false);if(current()&&!field.disabled&&typeof document!=='undefined'&&document.activeElement===send)field.focus?.();}}}
+  }
  }
- else if(!data.config?.configured)children.push(btn(uiText('Настроить API-ключ'),()=>showAgentConfig(p),'primary'));
- children.push(btn(uiText('Обновить историю'),()=>showAiDialog(p)));
- modal(title,...children);$('modal-body').scrollTop=$('modal-body').scrollHeight;
+ await loadLatest(true);
+ // If this provider was reopened during a request, wait locally for its
+ // existing in-flight operation; never call the provider again. The old view
+ // may have saved an answer or left a retryable draft.
+ if(current()&&aiDialogBusy.has(p)&&typeof setTimeout==='function'){
+  const waitForExisting=()=>{if(!current())return;if(aiDialogBusy.has(p)){setTimeout(waitForExisting,250);return;}field.value=aiDialogDrafts.get(p)?.text||'';void loadLatest(false);};
+  setTimeout(waitForExisting,250);
+ }
 }
 
 function renderContacts(){
- if(typeof groupsMvpVisibility==='function')groupsMvpVisibility();
  if(homeSection==='calls'){renderCallHistory();return;}
  const list=$('contacts'),q=$('home-search-input').value.trim(),isChats=homeSection==='chats';
+ const groupMode=isChats&&aiDialogFilter==='groups';
+ const groupCards=groupMode&&typeof homeGroupCards==='function'?homeGroupCards(q):[];
  const receiverCards=isChats&&typeof receiverVisibleSources==='function'?receiverVisibleSources(q):[];
+ const aiContacts=!isChats?aiContactRows(q):[];
  const last=c=>Number(c.last_message_at)||0;
  const hasHistory=c=>last(c)>0||c.unread>0||!!chatCache.get(c.id)?.items.length||!!(storageByChat[c.id]?.text.count||storageByChat[c.id]?.media.count);
- const visible=isChats?contacts.filter(c=>aiDialogFilterAllows('personal')&&c.peer&&contactMatches(c,q)&&hasHistory(c)):uniqueContactCards(contacts,q,contactMatches);
+ const visible=isChats?contacts.filter(c=>aiDialogFilterAllows('personal')&&c.peer&&contactMatches(c,q)&&hasHistory(c)&&(homePersonalFilter!=='unread'||Number(c.unread)>0)):uniqueContactCards(contacts,q,contactMatches);
  visible.sort(isChats?(a,b)=>last(b)-last(a): (a,b)=>(a.name||'').localeCompare(b.name||'','ru'));
- const sig=JSON.stringify([homeSection,active,q,aiDialogFilter,isChats?aiDialogVisible(q):[],receiverCards.map(s=>[s.id,s.name,s.lastReceived]),visible.map(c=>[c.id,c.name,c.peer,c.archived,c.unread,c.profile_version,c.avatar_present,last(c),chatWeight(c.id),isChats?callUsageByContact[c.id]||0:contactCallBytes(contacts,c.peer,callUsageByContact)])]);
+ const sig=JSON.stringify([homeSection,active,q,aiDialogFilter,homePersonalFilter,groupCards,isChats?aiDialogVisible(q):aiContacts,!isChats&&aiDialogEntry,receiverCards.map(s=>[s.id,s.name,s.lastReceived]),visible.map(c=>[c.id,c.name,c.peer,c.archived,c.unread,c.profile_version,c.avatar_present,last(c),chatWeight(c.id),isChats?callUsageByContact[c.id]||0:contactCallBytes(contacts,c.peer,callUsageByContact)])]);
  if(contactRenderSig===sig)return;contactRenderSig=sig;const scroll=list.scrollTop;list.replaceChildren();
- if(!visible.length&&!receiverCards.length&&!(isChats&&aiDialogEntry&&aiDialogFilterAllows('ai'))){list.append(node('p',q?(isChats?uiText('Чаты не найдены'):uiText('Контакты не найдены')):(isChats?uiText('Пока нет переписок'):uiText('Пока нет контактов')),'pending'));if(isChats&&!q)list.append(btn(uiText('Открыть контакты'),()=>setHomeSection('contacts'),'home-empty-action'));return;}
+ if(groupMode){appendHomeGroupCards(list,groupCards,q);list.scrollTop=scroll;return;}
+ const aiSectionAdded=!isChats&&appendAiContactSection(list,aiContacts,q);
+ if(!visible.length&&!receiverCards.length&&!(isChats&&aiDialogEntry&&aiDialogFilterAllows('ai'))){
+  const receiverMode=isChats&&aiDialogFilter==='receiver',unread=isChats&&aiDialogFilter==='personal'&&homePersonalFilter==='unread';
+  const text=receiverMode?'Источники не найдены':unread&&!q?'Нет непрочитанных чатов':q?(isChats?'Чаты не найдены':'Контакты не найдены'):(isChats?'Пока нет переписок':'Пока нет контактов');
+  if(!aiSectionAdded)list.append(node('p',uiText(text),'pending'));if(isChats&&!q&&!unread&&!receiverMode)list.append(btn(uiText('Открыть контакты'),()=>setHomeSection('contacts'),'home-empty-action'));return;}
  for(const c of visible){
-  const row=node('div',undefined,'contact'+(isChats&&active===c.id?' selected':'')),b=node('button',undefined,'contact-main');b.type='button';if(isChats)row.dataset.chatUpdated=String(last(c));
+  const row=node('div',undefined,'contact'+(isChats&&active===c.id?' selected':'')),b=node('button',undefined,'contact-main');b.type='button';if(isChats)row.dataset.chatUpdated=String(last(c));else if(aiSectionAdded&&c===visible[0])row.classList.add('directory-first');
   const a=node('span',(c.name||'?').slice(0,1).toUpperCase(),'avatar');paintAvatar(a,(c.name||'?').slice(0,1).toUpperCase(),c.id,c.profile_version,!!c.avatar_present);
   const desc=node('span',undefined,'desc');
   const sub=isChats?(last(c)?new Date(last(c)).toLocaleString(uiLocale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):uiText('Переписка')):uiText('Звонки: ')+callBytes(contactCallBytes(contacts,c.peer,callUsageByContact))+uiText(' / мес.');
@@ -1133,7 +1310,7 @@ async function loadMessages(){const current=active;if(!contacts.find(c=>c.id===c
 let syncToken=null,syncContact=null,syncLastFull=0,syncLastSeen=null,syncUnsupportedUntil=0,syncSession=0,syncTransition=false,syncViewEpoch=0,syncTimer=0,syncDue=0,syncActivity=Date.now(),syncIdle=0,syncFailures=0,syncRerun=false;
 const SYNC_RECOVERY=60000;
 function invalidateSyncMutation(path){
- if(['retry','call-ack','call-usage','call-send','read'].includes(path)||path.startsWith('media-part')||path.startsWith('push-'))return;
+ if(['retry','call-ack','call-usage','call-send','read','grok-access'].includes(path)||path.startsWith('media-part')||path.startsWith('push-'))return;
  syncViewEpoch++;syncToken=null;if(refreshing)syncRerun=true;
 }
 function resetSyncSession(){syncSession++;syncTransition=true;syncToken=null;syncContact=null;syncLastFull=0;syncLastSeen=null;syncUnsupportedUntil=0;syncIdle=0;syncFailures=0;syncRerun=false;clearTimeout(syncTimer);syncTimer=0;syncDue=0;syncActivity=Date.now();}
@@ -1213,7 +1390,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.33';
+const CLIENT_VERSION='1.9.35';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -1386,7 +1563,7 @@ function showSettings(){
    settingsRow(uiText('Как это работает'),'info','blue',showAbout),
    settingsRow(uiText('Проверить обновления'),'update','blue',checkUpdates,updateAvailable?uiText('Есть новое'):'')
   ),
-  settingsGroup(settingsRow(uiText('Выйти'),'logout','gray',async()=>{if(typeof setReceiverAvailability==='function')setReceiverAvailability(false);aiDialogReset();clearInlineGptSession();resetSyncSession();resetCalls();resetRecordingOwnerSession();cleanupMediaModal();await disablePush();clearChatSearch();clearHomeSearch();contacts=[];clearAddressSession();clearMediaUploadDrafts();clearChatCache();clearInlineRecordedPlayers();avatarCache.clear();delete $('profile-logo').dataset.avatarMarker;delete $('peer-avatar').dataset.avatarMarker;lastUnread=null;updateUnread();localStorage.removeItem('svyaz-key');key='';me='';active=null;messages=[];updateChatCallActions(null);$('key').value='';closeModal();show('login');}))
+  settingsGroup(settingsRow(uiText('Выйти'),'logout','gray',async()=>{if(typeof setReceiverAvailability==='function')setReceiverAvailability(false);aiDialogReset();resetGroupsMvp();clearInlineGptSession();resetSyncSession();resetCalls();resetRecordingOwnerSession();cleanupMediaModal();await disablePush();clearChatSearch();clearHomeSearch();contacts=[];clearAddressSession();clearMediaUploadDrafts();clearChatCache();clearInlineRecordedPlayers();avatarCache.clear();delete $('profile-logo').dataset.avatarMarker;delete $('peer-avatar').dataset.avatarMarker;lastUnread=null;updateUnread();localStorage.removeItem('svyaz-key');key='';me='';active=null;messages=[];updateChatCallActions(null);$('key').value='';closeModal();show('login');}))
  );
 }
 $('profile-button').onclick=showProfile;$('settings').onclick=showSettings;
@@ -2359,11 +2536,10 @@ const loginInviteButton=btn(uiText('У меня есть приглашение'
 // Optional group chat interface. No control is shown unless the owner's server explicitly
 // enables the group routes and the authenticated listing works; personal chats are separate.
 const groupsMvpWarning='Без сквозного шифрования: сервер создателя видит открытые тексты. Удаление участника не удаляет его прошлые копии.';
-let groupsMvpEpoch=0,groupsMvpScreen=0,groupsMvpKey='',groupsMvpEntry=null,groupsMvpDraft=null,groupsMvpInvite=null,groupsMvpTimer=0,groupsMvpBusy=0;
+let groupsMvpEpoch=0,groupsMvpScreen=0,groupsMvpKey='',groupsMvpEntry=false,groupsMvpRows=[],groupsMvpDraft=null,groupsMvpInvite=null,groupsMvpTimer=0,groupsMvpBusy=0;
 const groupsMvpCurrent=(epoch,screen)=>epoch===groupsMvpEpoch&&!!key&&key===groupsMvpKey&&me&&screen===groupsMvpScreen;
-function resetGroupsMvp(){if(groupsMvpOpen())closeModal();clearTimeout(groupsMvpTimer);groupsMvpTimer=0;groupsMvpBusy=0;groupsMvpEpoch++;groupsMvpScreen++;groupsMvpKey=key;groupsMvpEntry?.remove();groupsMvpEntry=null;groupsMvpDraft=null;}
+function resetGroupsMvp(){if(groupsMvpOpen())closeModal();clearTimeout(groupsMvpTimer);groupsMvpTimer=0;groupsMvpBusy=0;groupsMvpEpoch++;groupsMvpScreen++;groupsMvpKey=key;groupsMvpEntry=false;groupsMvpRows=[];groupsMvpDraft=null;}
 function groupsMvpDialog(title,...children){clearTimeout(groupsMvpTimer);groupsMvpTimer=0;clearModalHistory();cleanupMediaModal();renderModalScreen(title,children);}
-function groupsMvpVisibility(){if(groupsMvpEntry)groupsMvpEntry.hidden=(typeof homeSection!=='undefined'&&homeSection!=='chats')||!aiDialogFilterAllows('personal');}
 function groupStatusLabel(status){
  const labels={active:'Активно',joining:'Вступление',leaving:'Выход',rejected:'Отклонено',revoked:'Отозвано',unsupported:'Не поддерживается',queued:'В очереди',failed:'Ошибка',sent:'Отправлено',invited:'Приглашён',archived:'Архив',expired:'Истекло',host:'На твоём сервере',left:'Участник вышел',refused:'Отказано','refused-locally':'Отказано локально','local-unconfirmed':'Локально не подтверждено','rejoin-waiting':'Ожидается повторное вступление',ready:'Готово',synced:'Синхронизировано',waiting:'Ожидает'};
  return uiText(Object.hasOwn(labels,status)?labels[status]:'Неизвестный статус');
@@ -2393,16 +2569,38 @@ function groupsMvpDecode(raw){
  try{if(typeof raw!=='string'||raw.length>2000)return null;return groupsMvpInviteShape(JSON.parse(raw),location.origin);}
  catch{return null;}
 }
+function updateHomeGroups(data){
+ if(!Array.isArray(data.hosted)||!Array.isArray(data.memberships))return false;
+ groupsMvpRows=[...data.hosted,...data.memberships].filter(g=>g&&typeof g.id==='string'&&/^[a-f0-9]{32}$/.test(g.id)&&typeof g.title==='string'&&g.title.trim());
+ groupsMvpEntry=true;aiDialogFilterBar();contactRenderSig='';renderContacts();return true;
+}
+function homeGroupCards(q){const term=String(q||'').toLocaleLowerCase(uiLocale());return groupsMvpEntry?groupsMvpRows.filter(g=>g.title.toLocaleLowerCase(uiLocale()).includes(term)):[];}
+function appendHomeGroupCards(list,groups,q){
+ if(!groupsMvpEntry)return;
+ for(const g of groups){
+  const row=node('div',undefined,'contact group-chat-row'),b=btn('',()=>groupsMvpView(g.id),'contact-main'),avatar=node('span',g.title.slice(0,1).toUpperCase(),'avatar'),desc=node('span',undefined,'desc');
+  if(typeof g.avatar==='string'&&g.avatar.length<=11500&&/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(g.avatar)){const img=node('img',undefined,'avatar-photo');img.src=g.avatar;img.alt='';avatar.replaceChildren(img);}
+  desc.append(node('strong',g.title),node('small',g.archived?uiText('Архив'):g.status?groupStatusLabel(g.status):uiText('Группа')));
+  b.append(avatar,desc);row.append(b);list.append(row);
+ }
+ if(!groups.length)list.append(node('p',uiText(q?'Группы не найдены':'Пока нет групп'),'pending'));
+ if(!q)list.append(btn(uiText('Управление группами'),groupsMvpList,'home-empty-action'));
+}
+async function refreshHomeGroups(){
+ if(!groupsMvpEntry||homeSection!=='chats'||aiDialogFilter!=='groups'||groupsMvpBusy)return;
+ const epoch=groupsMvpEpoch,screen=groupsMvpScreen;
+ try{const data=await groupsMvpCall('list',{},epoch,screen);if(groupsMvpCurrent(epoch,screen))updateHomeGroups(data);}
+ catch(e){if(groupsMvpCurrent(epoch,screen)&&[404,405].includes(e.status)){groupsMvpEntry=false;groupsMvpRows=[];aiDialogFilterBar();contactRenderSig='';renderContacts();}}
+}
 async function probeGroupsMvp(){
  const epoch=groupsMvpEpoch,screen=groupsMvpScreen;
- try{const data=await groupsMvpCall('list',{},epoch,screen);if(!Array.isArray(data.hosted)||!Array.isArray(data.memberships))return;
-  if(!groupsMvpEntry){const entry=btn(uiText('Группы'),()=>groupsMvpList(),'secondary');entry.id='groups-mvp-entry';groupsMvpEntry=entry;groupsMvpVisibility();$('contacts').before(entry);}
+ try{const data=await groupsMvpCall('list',{},epoch,screen);if(!updateHomeGroups(data))return;
   if(groupsMvpInvite){const invite=groupsMvpInvite;groupsMvpInvite=null;groupsMvpJoin(invite);}
  }catch{if(groupsMvpInvite&&groupsMvpCurrent(epoch,screen)){groupsMvpInvite=null;toast(uiText('Групповые чаты пока недоступны на твоём сервере.'));}}
 }
 async function groupsMvpList(){
  const epoch=groupsMvpEpoch,screen=++groupsMvpScreen,data=await groupsMvpCall('list',{},epoch,screen);
- const rows=[...data.hosted,...data.memberships];
+ updateHomeGroups(data);const rows=[...data.hosted,...data.memberships];
  const list=rows.length?rows.map(g=>btn(g.title+(g.archived?uiText(' · архив'):g.status&&g.status!=='active'?' · '+groupStatusLabel(g.status):''),()=>groupsMvpView(g.id),'secondary')):[node('small',uiText('Пока нет групп'))];
  groupsMvpDialog(uiText('Группы'),node('p',uiText(groupsMvpWarning)),btn(uiText('Создать группу'),()=>groupsMvpCreate(),'primary'),btn(uiText('Вступить по приглашению'),()=>groupsMvpJoin()),...list);
 }

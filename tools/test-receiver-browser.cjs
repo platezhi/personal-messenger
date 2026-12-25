@@ -46,7 +46,7 @@ async function run(){
   const secret=await field.inputValue(),url=await p.locator('#modal input[aria-label="Адрес входящих событий"]').inputValue(),path=new URL(url).pathname;
   assert.match(secret,/^[a-f0-9]{64}$/);assert.ok(!url.includes(secret));await button('Показать ключ').click();assert.equal(await field.getAttribute('type'),'text');
   await button('Готово').click();await title('Источники API');assert.equal(await p.locator('#modal input[aria-label="Ключ подписи источника"]').count(),0);
-  assert.ok(!(await p.evaluate(()=>JSON.stringify(localStorage))).includes(secret));assert.equal(await p.locator('.receiver-source-filters').count(),0);
+  assert.ok(!(await p.evaluate(()=>JSON.stringify(localStorage))).includes(secret));assert.equal(await p.locator('#home-chat-tabs [data-category=receiver]').count(),0);
   const send=async(id,text,key=secret)=>{const raw=JSON.stringify({v:1,kind:'message',title:'Fixture',text}),time=String(Math.floor(Date.now()/1000)),digest=createHash('sha256').update(raw).digest('hex'),signature=createHmac('sha256',Buffer.from(key,'hex')).update(['svyaz-api-receiver-v1','POST',origin,path,time,id,digest].join('\n')).digest('hex');
    return nativeFetch(origin+path,{method:'POST',headers:{'Content-Type':'application/json','X-Svyaz-Time':time,'X-Svyaz-Event':id,'X-Svyaz-Signature':signature},body:raw});
   };
@@ -57,16 +57,17 @@ async function run(){
   assert.equal(await p.locator('.receiver-event-body img').count(),0);
   assert.equal(await p.locator('.receiver-event-body').count(),1);
   await closeAll();
-  const filter=p.locator('.ai-chat-filter').filter({hasText:'Чаты'});
-  await filter.waitFor();assert.equal(await p.locator('.receiver-source-filters').count(),1);assert.equal(await p.locator('.ai-chat-filter').filter({hasText:'ИИ'}).count(),0);
+  const filter=p.locator('#home-chat-tabs [data-category=receiver]');
+  await filter.waitFor();assert.equal(await filter.textContent(),'Источники');assert.equal(await p.locator('#home-chat-tabs [data-category=ai]').count(),0);
   await filter.click();assert.equal(await p.locator('#contacts .receiver-source-row').count(),1);assert.equal(await p.locator('#contacts').getByText('Personal fixture',{exact:true}).count(),0);
-  await p.locator('.ai-chat-filter').filter({hasText:'Все'}).click();await p.locator('#contacts').getByText('Personal fixture',{exact:true}).waitFor();
+  await p.locator('#home-chat-tabs [data-category=personal]').click();await p.locator('#contacts').getByText('Personal fixture',{exact:true}).waitFor();
   // Switch via real profile UI; source name equals a known UI label, but must stay literally Russian.
   await p.locator('#profile-button').click();await title('Мой профиль');
   await p.locator('#modal .settings-row').filter({hasText:'Язык'}).click();await title('Язык интерфейса');await button('English').click();
   await p.waitForFunction(()=>document.documentElement.lang==='en');await p.locator('#app').waitFor({state:'visible'});
-  await p.locator('.ai-chat-filter').filter({hasText:'Чаты'}).waitFor();
-  assert.equal(await p.locator('.ai-chat-filter').filter({hasText:'Chats'}).count(),0);
+  await p.locator('#home-chat-tabs [data-category=receiver]').waitFor();
+  assert.equal(await p.locator('#home-chat-tabs [data-category=receiver]').textContent(),'Sources');await p.locator('#home-chat-tabs [data-category=receiver]').click();
+  assert.equal(await p.locator('#contacts .receiver-source-row strong').textContent(),'Чаты');
   assert.equal((await send('5'.repeat(32),'Сообщение')).status,202);
   await p.locator('#contacts .receiver-source-row').click();await title('API receiver');
   await p.locator('.receiver-event-body').first().waitFor();
@@ -81,15 +82,16 @@ async function run(){
   await button('Done').click();await title('API sources');await closeAll();
   // Synthetic AI gate on: use the existing bar, not a duplicate.
   env.SVYAZ_AI_DIALOGS='1';await p.reload();await p.locator('#app').waitFor({state:'visible'});
-  await p.locator('.ai-chat-filter').filter({hasText:'AI'}).waitFor();await p.locator('.ai-chat-filter').filter({hasText:'Чаты'}).waitFor();
-  assert.equal(await p.locator('.ai-chat-filters').count(),1);assert.equal(await p.locator('.receiver-source-filters').count(),0);
-  await p.locator('.ai-chat-filter').filter({hasText:'AI'}).click();assert.equal(await p.locator('#contacts .receiver-source-row').count(),0);
-  await p.locator('.ai-chat-filter').filter({hasText:'All'}).click();
+  await p.locator('#home-chat-tabs [data-category=ai]').waitFor();await p.locator('#home-chat-tabs [data-category=receiver]').waitFor();
+  assert.equal(await p.locator('#home-chat-tabs').count(),1);assert.deepEqual(await p.locator('#home-chat-tabs button').allTextContents(),['Chats','AI','Sources']);
+  await p.setViewportSize({width:320,height:700});assert.ok(await p.locator('#home-chat-tabs').evaluate(e=>{const r=e.getBoundingClientRect(),search=document.querySelector('#home-search').getBoundingClientRect();return r.y>=search.bottom&&r.left>=0&&r.right<=innerWidth&&r.width>0&&e.scrollWidth<=e.clientWidth+1;}));await p.setViewportSize({width:390,height:844});
+  await p.locator('#home-chat-tabs [data-category=ai]').click();assert.equal(await p.locator('#contacts .receiver-source-row').count(),0);
+  await p.locator('#home-chat-tabs [data-category=personal]').click();
   await p.locator('#settings').click();await p.locator('#modal .settings-row').filter({hasText:'API receiver'}).click();await title('API receiver');await button('API sources').click();await title('API sources');
   await p.locator('#modal .settings-row').filter({hasText:'Чаты'}).click();await title('Source settings');
-  p.once('dialog',d=>d.accept());await button('Revoke source').click();await title('API sources');assert.equal((await send('4'.repeat(32),'revoked',next)).status,403);await closeAll();assert.equal(await p.locator('.ai-chat-filter').filter({hasText:'Чаты'}).count(),0);assert.equal(await p.locator('.ai-chat-filter').filter({hasText:'AI'}).count(),1);
+  p.once('dialog',d=>d.accept());await button('Revoke source').click();await title('API sources');assert.equal((await send('4'.repeat(32),'revoked',next)).status,403);await closeAll();assert.equal(await p.locator('#home-chat-tabs [data-category=receiver]').count(),0);assert.equal(await p.locator('#home-chat-tabs [data-category=ai]').count(),1);
   assert.equal(sql.prepare('SELECT count(*) n FROM messages').get().n,1);assert.equal(sql.prepare('SELECT body FROM messages').get().body,'Personal text');assert.ok(!requests.some(r=>['/api/gpt','/api/agent','/api/send','/api/push-subscribe'].includes(r.path)));assert.deepEqual(errors,[]);
-  console.log('PASS Chromium mobile: gated settings, actual local owner APIs, create/show-once key, signed ingress, literal markup, filtered event, explicit clear/replay, rotate and revoke, English/Russian labels, raw Russian source name/body preserved, local error translation, dynamic authenticated-source filter integrated with existing All/Personal/AI, unchanged personal message, no AI/push.');
+  console.log('PASS Chromium mobile: gated settings, actual local owner APIs, create/show-once key, signed ingress, literal markup, filtered event, explicit clear/replay, rotate and revoke, English/Russian labels, raw Russian source name/body preserved, local error translation, separate authenticated sources tab integrated with Chats/AI and actual unread filter, unchanged personal message, no AI/push.');
   await context.close();
  }finally{globalThis.fetch=nativeFetch;await browser.close();server.close();sql.close();}
 }
