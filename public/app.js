@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=8';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.135-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.137-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -2006,11 +2006,7 @@ function channelAppendCards(list,q){
  const rows=channelRows.filter(c=>(c.title+' '+c.topic).toLocaleLowerCase(uiLocale()).includes(term)).sort((a,b)=>b.updated-a.updated);
  for(const c of rows){const row=node('div',undefined,'contact channel-chat-row'),b=btn('',()=>channelOpenFeed(c.id),'contact-main'),avatar=node('span',undefined,'avatar'),desc=node('span',undefined,'desc');
   avatar.append(uiIcon('chat',24));desc.append(node('strong',c.title),node('small',agentInfo[c.provider].name+' · '+c.posts+' '+uiText('записей')));b.append(avatar,desc);row.append(b);list.append(row);}
- if(!rows.length){
-  if(q){list.append(node('p',uiText('Каналы не найдены'),'pending'));return;}
-  const empty=node('div',undefined,'channel-empty-wrap'),create=btn('',()=>channelOpenCreate(),'round-action channel-empty-create');
-  create.setAttribute('aria-label',uiText('Создать канал'));create.title=uiText('Создать канал');create.append(uiIcon('plus',20));empty.append(create);list.append(empty);
- }
+ if(!rows.length&&q)list.append(node('p',uiText('Каналы не найдены'),'pending'));
 }
 function channelCommand(text){
  // Anchored affirmative imperatives only. Questions, quotations, negations,
@@ -2217,7 +2213,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.135';
+const CLIENT_VERSION='1.9.137';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}

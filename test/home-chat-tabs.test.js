@@ -152,11 +152,12 @@ test('Channels is always a visible folder, gate-off is honest, and primary plus 
  assert.equal(es['modal-title'].textContent,'Create');assert.ok(find(es.modal,e=>e.textContent==='Group'));assert.ok(find(es.modal,e=>e.textContent==='Channel'));await f.click(es.modal,'Group');assert.deepEqual(f.opened.at(-1),['compose']);assert.equal((html.match(/id="new-compose"/g)||[]).length,1);
 });
 
-test('empty ready Channels folder has one centered blue plus and no duplicate labels; search empty remains honest',async()=>{
+test('empty ready Channels is blank; only the top plus creates a channel, search empty remains honest',async()=>{
  const f=fixture('en'),{es}=f;f.setChannels([]);f.ui.bar();await f.click(es['home-chat-tabs'],'Channels');await new Promise(r=>setImmediate(r));
- const wrap=find(es.contacts,e=>e.className==='channel-empty-wrap');assert.ok(wrap);assert.equal(wrap.children.length,1);const button=wrap.children[0];assert.equal(button.textContent,'');assert.equal(button.attrs['aria-label'],'Create channel');assert.equal(button.title,'Create channel');assert.equal(button.children[0].tag,'svg');
- assert.equal(find(es.contacts,e=>e.textContent==='No personal channels yet'||e.textContent==='Create channel'),undefined);assert.equal(es['new-compose'].attrs['aria-label'],'Create channel');
- await button.onclick();assert.equal(es['modal-title'].textContent,'New channel');await new Promise(r=>setImmediate(r));
- es['home-search-input'].value='absent';f.ui.render();assert.ok(find(es.contacts,e=>e.textContent==='No channels found'));assert.equal(find(es.contacts,e=>e.className==='channel-empty-wrap'),undefined);
- assert.match(css,/\.channel-empty-wrap\{min-height:100%;display:grid;place-items:center/);assert.match(css,/#sidebar \.channel-empty-create\{width:44px;height:44px/);
+ assert.equal(es.contacts.children.length,0);
+ assert.equal(find(es.contacts,e=>e.textContent==='No personal channels yet'||e.textContent==='Create channel'||e.tag==='button'),undefined);
+ assert.equal(es['new-compose'].attrs['aria-label'],'Create channel');
+ await es['new-compose'].onclick();assert.equal(es['modal-title'].textContent,'New channel');await new Promise(r=>setImmediate(r));
+ es['home-search-input'].value='absent';f.ui.render();assert.ok(find(es.contacts,e=>e.textContent==='No channels found'));assert.equal(find(es.contacts,e=>e.tag==='button'),undefined);
+ assert.doesNotMatch(css,/channel-empty-(?:wrap|create)/);assert.doesNotMatch(app,/channel-empty-(?:wrap|create)/);
 });

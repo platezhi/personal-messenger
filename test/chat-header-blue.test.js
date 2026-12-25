@@ -6,7 +6,7 @@ const app=fs.readFileSync('public/app.js','utf8'),css=fs.readFileSync('public/st
 const block=css.slice(css.indexOf('/* Approved clay accents'),css.indexOf('/* Pointer-origin focus'));
 const chat='.chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu)';
 test('chat lock, menu and search use the same blue radial shell and white glyph rule as Home; no pale override',()=>{
- assert.ok(block.includes(':is(#notification-button,#update-button,#settings,#new-compose,#back),\n'+chat+',#sidebar .channel-empty-create,#e2ee-toggle.verified,.chat-search-open .chat-head #chat-search-toggle,'));
+ assert.ok(block.includes(':is(#notification-button,#update-button,#settings,#new-compose,#back),\n'+chat+',#e2ee-toggle.verified,.chat-search-open .chat-head #chat-search-toggle,'));
  assert.match(block,/color:#fff;background:radial-gradient\(circle at 30% 22%,#388bd6 0%,#3384d6 48%,#2566b3 100%\);\s*border-color:transparent;box-shadow:0 2px 5px #152b4030/);
  assert.match(block,/\.chat-head :is\(#chat-search-toggle,#e2ee-toggle,#chat-menu\) svg,[\s\S]*?stroke-width:2.65;filter:drop-shadow\(0 1px 1px #173b6e55\)/);
  assert.match(block,/#settings svg circle,#chat-menu svg circle\{fill:#fff;r:1.65px\}/);
@@ -14,7 +14,7 @@ test('chat lock, menu and search use the same blue radial shell and white glyph 
  assert.ok(css.includes(chat+'{border:1px solid transparent;min-width:44px;min-height:44px;width:44px;height:44px;flex-basis:44px;border-radius:50%}'));
  assert.match(block,/\.chat-head :is\(#chat-search-toggle,#e2ee-toggle,#chat-menu\):focus-visible[^{]*\{outline:2px solid var\(--link\)/);
  assert.match(css,/#chat-menu svg circle,#notification-button svg path:first-child\{fill:ButtonText\}/);
- assert.ok(block.includes(':root[data-theme="dark"] '+chat+',:root[data-theme="dark"] #sidebar .channel-empty-create,\n:root[data-theme="dark"] #modal.detail-sheet #close{box-shadow:0 2px 5px #0005}'));
+ assert.ok(block.includes(':root[data-theme="dark"] '+chat+',\n:root[data-theme="dark"] #modal.detail-sheet #close{box-shadow:0 2px 5px #0005}'));
  assert.match(css,/\.chat-search-open \.chat-head #chat-search-toggle\{box-shadow:inset/);
 });
 test('chat menu is home ellipsis geometry and stays white native rather than graphite recessed SVG; call capsule untouched',()=>{
