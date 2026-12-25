@@ -63,7 +63,7 @@ test('new white porcelain material preserves prior blue and gray source files, a
  assert.equal(createHash('sha256').update(grayPng).digest('hex'),'80138be91e2bd36529979a3975243cd5ee094514d3edabc4172e2f46f39ff998');
  assert.equal(createHash('sha256').update(png).digest('hex'),'7478abe662d8df89d69efbbebe0d947c7a69b75c5e103f44260f870955a2ff62');
  assert.equal(UI_ASSET_FILES.composer,'/composer-clay-white-v7.png');
- assert.match(app,/ui-assets.js\?v=6/);
+ assert.match(app,/ui-assets.js\?v=7/);
  const bytes=rgba(bluePng),gray=rgba(grayPng),porcelain=rgba(png);
  let material=0,lightGray=0,whiteUnchanged=0,milk=0;const shadows=[0,0,0];
  for(let i=0;i<bytes.length;i+=4){

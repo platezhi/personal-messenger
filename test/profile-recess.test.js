@@ -41,7 +41,7 @@ test('shared phone/chat/video use unique local exact nav SourceAlpha masks and c
   assert.ok(group.children.every(x=>['path','rect','circle'].includes(x.tag)));
  }
  const second=f.ctx.icon('phone');ids.push(find(second,x=>x.tag==='filter').attrs.id);assert.equal(new Set(ids).size,5);
- const phone=find(svg[1],x=>x.tag==='path');assert.match(phone.attrs.d,/^M22 16.9/);assert.equal(phone.attrs.fill,'none');assert.equal(phone.attrs.transform,'translate(0.2 -1.1)');assert.equal(phone.attrs['stroke-width'],'1.8');assert.ok(find(svg[0],x=>x.attrs.d==='M8 10h8M8 14h5'));
+ const phone=find(svg[1],x=>x.tag==='path');assert.match(phone.attrs.d,/^M22 16.9/);assert.equal(phone.attrs.fill,'none');assert.equal(phone.attrs.transform,'translate(0.2 -1.1)');assert.equal(phone.attrs['stroke-width'],'1.5');assert.ok(find(svg[0],x=>x.attrs.d==='M8 10h8M8 14h5'));
  assert.equal(find(svg[2],x=>x.tag==='rect').attrs.width,'13');assert.equal(find(svg[3],x=>x.tag==='circle').attrs.r,'6.5');assert.equal(find(svg[3],x=>x.tag==='path').attrs.d,'m16 16 5 5');
 });
 test('continuous pill has no individual cards, 44+ hit targets, keyboard, narrow and dark/forced colors',()=>{

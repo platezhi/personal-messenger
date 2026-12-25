@@ -23,7 +23,7 @@ test('actual profile link remove and onboarding Back keep recessed SVG; AI list 
 test('actual glyph helper supports privacy/remove with unique masks; production paths preserve explicit handlers and labels',()=>{
  const f=fixture(),info=make('button','ⓘ'),close=make('button','×');info.setAttribute('aria-label','Info');close.setAttribute('aria-label','Remove photo');
  let clicked=0;info.onclick=close.onclick=()=>clicked++;f.ctx.deepActionGlyph(info,'info');f.ctx.deepActionGlyph(close,'close');assert.notEqual(hasGlyph(info),hasGlyph(close));info.onclick();close.onclick();assert.equal(clicked,2);assert.equal(info.attrs['aria-label'],'Info');assert.equal(close.attrs['aria-label'],'Remove photo');
- assert.match(app,/privacy=btn\('ⓘ',\(\)=>\{detail.hidden=!detail.hidden;refreshButton.hidden=detail.hidden/);assert.match(app,/deepActionGlyph\(privacy,'info'\)/);
+ assert.match(app,/privacy=btn\('',\(\)=>\{if\(!current\(\)\)return;notice.hidden=!notice.hidden;detail.hidden=notice.hidden;refreshButton.hidden=notice.hidden/);assert.match(app,/deepActionGlyph\(privacy,'info'\)/);
  assert.match(app,/remove=btn\('×',\(\)=>\{if\(!inlineDraftCurrent\(d\)\)return;d.manual=true;URL.revokeObjectURL\(item.url\)/);assert.match(app,/deepActionGlyph\(remove,'close'\)/);
 });
 test('second-pass controls preserve sizes, colors, meaningful media text and actual clickable status target',()=>{

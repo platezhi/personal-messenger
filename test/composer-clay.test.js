@@ -12,7 +12,7 @@ test('flat composer uses native actions across chats, groups and AI, without new
  assert.match(style,/color:var\(--compose-send-ink\);background:var\(--compose-send-bg\)/);
  assert.match(style,/svg\{stroke-width:2;filter:none;opacity:1\}/);
  assert.match(style,/svg>g\[filter\]\{filter:none\}/);
- assert.doesNotMatch(style.replace(/svg\{display:block;flex:none;width:23px;height:23px\}/,""),/#new-compose|background-image|radial-gradient|inset|drop-shadow|(?:^|[;{]\s*)(?:min-)?(?:width|height):|padding:|margin:|transform:/);
+ assert.doesNotMatch(style.replace(/svg\{display:block;flex:none;width:20px;height:20px\}/,""),/#new-compose|background-image|radial-gradient|inset|drop-shadow|(?:^|[;{]\s*)(?:min-)?(?:width|height):|padding:|margin:|transform:/);
  assert.match(css,/#composer \.media-tool,#composer \.send,#composer.recording #voice-record\{flex:0 0 42px;width:42px;height:42px/);
  assert.match(css,/\.ai-chat-compose \.ai-chat-icon,\.ai-chat-compose \.ai-chat-send\{width:42px;height:42px/);
  assert.match(css,/#modal \.group-chat-send\{flex:0 0 42px;width:42px;height:42px/);

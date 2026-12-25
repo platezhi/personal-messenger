@@ -6,7 +6,7 @@ const capsule=css.slice(css.indexOf('/* One porcelain capsule;'),css.indexOf('/*
 test('three real bottom-nav SVGs have distinct local inner-shade filters confined to SourceAlpha',()=>{
  for(const name of ['contacts','calls','chats']){
   const svg=html.match(new RegExp('<button id="nav-'+name+'"[^>]*><svg[^>]*>([\\s\\S]*?)<\\/svg>'))?.[1];
-  assert.ok(svg,name);const id='nav-engraved-'+name;
+  assert.ok(svg,name);assert.match(html.match(new RegExp('<button id="nav-'+name+'"[^>]*><svg[^>]+>'))?.[0]||'',/stroke-width="1.5"/);const id='nav-engraved-'+name;
   assert.equal([...html.matchAll(new RegExp('id="'+id+'"','g'))].length,1);
   assert.match(svg,new RegExp('<filter id="'+id+'" x="0" y="0" width="24" height="24" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse"'));
   assert.match(svg,/<feOffset in="SourceAlpha" dx="0.5" dy="0.6" result="shadeOffset"\/>/);
@@ -24,7 +24,7 @@ test('three real bottom-nav SVGs have distinct local inner-shade filters confine
 });
 test('glyph graphite contrast, no outer shadow, dark/high-contrast native shape fallback and geometry unaffected',()=>{
  assert.match(capsule,/\.bottom-nav-button svg\{width:23px;height:23px\}/);
- assert.match(capsule,/\.bottom-nav-button svg\{stroke-width:1.9;color:#545b65\}/);
+ assert.match(capsule,/\.bottom-nav-button svg\{stroke-width:1.5;color:#545b65\}/);
  assert.match(capsule,/#nav-contacts svg circle\{fill:none\}/);
  assert.match(capsule,/#nav-calls svg path\{fill:none;stroke-width:1.5\}/);
  assert.doesNotMatch(capsule,/drop-shadow\(/);

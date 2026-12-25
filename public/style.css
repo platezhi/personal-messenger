@@ -482,7 +482,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-129;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-131;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -492,7 +492,7 @@ dialog::backdrop{background:#0005}
 .bottom-nav-button[aria-pressed="true"]{background:linear-gradient(155deg,#e2e6eb,#f5f7fa);color:#292f37;font-weight:650;box-shadow:inset 0 1px 3px #3b4a5c22}
 .bottom-nav-button svg{width:23px;height:23px}
 /* The inline SVG filter shades only the glyph interior, never the porcelain outside. */
-.bottom-nav-button svg{stroke-width:1.9;color:#545b65}
+.bottom-nav-button svg{stroke-width:1.5;color:#545b65}
 #nav-contacts svg circle{fill:none}
 #nav-calls svg path{fill:none;stroke-width:1.5}
 .bottom-nav-button:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
@@ -1017,7 +1017,7 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 .ai-chat-notice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 6px;align-items:center;padding:7px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex:none}
 .ai-chat-summary,.ai-chat-detail,.ai-chat-quota{color:var(--muted);font-size:12px;line-height:1.3;min-width:0}
 .ai-chat-detail,.ai-chat-quota{grid-column:1/-1}
-.ai-chat-detail[hidden],.ai-chat-quota:empty,.ai-chat-live:empty,.ai-chat-format-menu[hidden],.ai-chat-plus[hidden],.ai-chat-compose[hidden],.ai-chat-setup[hidden]{display:none!important}
+.ai-chat-notice[hidden],.ai-chat-detail[hidden],.ai-chat-quota:empty,.ai-chat-live:empty,.ai-chat-format-menu[hidden],.ai-chat-plus[hidden],.ai-chat-compose[hidden],.ai-chat-setup[hidden]{display:none!important}
 .ai-chat-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:3px 12px 0;flex:none;background:var(--bg)}
 .ai-chat-live{font-size:12px;color:var(--muted);flex:1;overflow-wrap:anywhere}
 .ai-chat-icon{width:34px;height:34px;padding:0;display:grid;place-items:center;flex:none;border-radius:50%;background:var(--panel);color:var(--link);border:1px solid var(--line);font-size:19px;font-weight:600}
@@ -1117,7 +1117,7 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 #composer.recording :is(#record-pause,#record-send,#record-delete) svg,
 #modal .ai-chat-compose>:is(.ai-chat-plus,.ai-chat-attach,.ai-chat-send) svg,
 #modal .group-chat-compose>.group-chat-send svg{stroke-width:2;filter:none;opacity:1}
-#composer:not(.recording)>:is(#attach-media,.send) svg,#modal .ai-chat-compose>:is(.ai-chat-plus,.ai-chat-attach,.ai-chat-send) svg,#modal .group-chat-compose>.group-chat-send svg{display:block;flex:none;width:23px;height:23px}
+#composer:not(.recording)>:is(#attach-media,.send,#record-mode,#voice-record) svg,#modal .ai-chat-compose>:is(.ai-chat-plus,.ai-chat-attach,.ai-chat-send) svg,#modal .group-chat-compose>.group-chat-send svg{display:block;flex:none;width:20px;height:20px}
 #composer :is(#record-mode,#voice-record,#record-pause,#record-send,#record-delete) svg>g[filter]{filter:none}
 #modal .ai-chat-compose>.ai-chat-plus,#modal .group-chat-compose>.group-chat-send{font-weight:400;text-shadow:none}
 #composer:not(.recording)>:is(#attach-media,.send,#record-mode,#voice-record):disabled,
@@ -1217,7 +1217,8 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 .group-chat-more{font-size:24px;padding:0 7px;color:var(--muted)}
 .group-chat-history{flex:1;overflow-y:auto;min-height:0;overscroll-behavior:contain;padding:14px max(13px,5%)}
 .group-chat-pages,.group-chat-events{display:flex;flex-direction:column;gap:8px}
-.group-message-row{display:flex;justify-content:flex-start}.group-message-row.out{justify-content:flex-end}
+.group-message-row{display:flex;justify-content:flex-start}.group-message-row.out{justify-content:flex-end;gap:7px;align-items:flex-end}
+.group-message-row.out>.group-message-avatar{width:32px;height:32px;flex:0 0 32px;display:grid;place-items:center;border-radius:50%;overflow:hidden;font-size:12px;margin-bottom:2px}.group-message-row.out>.group-message-bubble{max-width:min(84%,calc(100% - 39px),620px)}
 .group-message-bubble{max-width:min(84%,620px);min-width:0;background:var(--incoming);border-radius:20px 20px 20px 7px;padding:10px 14px;color:var(--text)}
 .group-message-row.out .group-message-bubble{background:var(--outgoing);border-radius:20px 20px 7px 20px}
 .group-message-row.ai-in{gap:7px;align-items:flex-start}.group-message-row.ai-in>.avatar,.group-message-row.ai-in>.ai-avatar{width:32px;height:32px;flex:0 0 32px;display:grid;place-items:center;border-radius:50%;overflow:hidden;font-size:11px;margin-top:2px}.group-message-row.ai-in>.group-message-bubble{max-width:min(84%,calc(100% - 39px),620px)}
@@ -1435,6 +1436,8 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
  :root[data-theme="dark"] .chat-search-open #chat .chat-head #chat-search-toggle::before{box-shadow:inset 0 2px 3px #102c4e66,0 2px 5px #0005}
  #chat .chat-head :is(#back,#chat-search-toggle,#e2ee-toggle,#chat-menu) svg{width:22px;height:22px}
  #chat .chat-call-actions{position:relative;isolation:isolate;background:transparent;box-shadow:none;overflow:visible}
+ #chat .chat-call-actions,.deep-call-choices .deep-call-choice{color:#545b65}
+ :root[data-theme="dark"] #chat .chat-call-actions,:root[data-theme="dark"] .deep-call-choices .deep-call-choice{color:#dce2e9}
  #chat .chat-call-actions::before{content:"";position:absolute;inset:4px 0;border-radius:999px;background:var(--deep-disc);box-shadow:var(--deep-shadow);z-index:-1;pointer-events:none}
  #chat .chat-call-actions button+button::before{top:14px;bottom:14px}
 }
@@ -1633,3 +1636,20 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
  #composer:not(.recording),#modal.detail-sheet .ai-chat-compose,#modal.detail-sheet .group-chat-compose{border-color:ButtonText;background:Canvas}
  #composer:not(.recording)>#message:focus-visible,#modal.detail-sheet .ai-chat-compose>.ai-chat-field:focus-visible,#modal.detail-sheet .group-chat-compose>.group-chat-field:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
 }
+
+/* The compact header already presents 36px circles; keep the composer's 44px
+   accessible targets/card grid but inset only the visible flat color. */
+#composer:not(.recording)>:is(#attach-media,#record-mode,#voice-record,.send),
+#modal.detail-sheet .ai-chat-compose>:is(.ai-chat-plus,.ai-chat-attach,.ai-chat-send),
+#modal.detail-sheet .group-chat-compose>.group-chat-send{border:0;padding:4px;background-clip:content-box!important;border-radius:50%}
+@media(forced-colors:active){
+ #composer:not(.recording)>:is(#attach-media,#record-mode,#voice-record,.send),
+ #modal.detail-sheet .ai-chat-compose>:is(.ai-chat-plus,.ai-chat-attach,.ai-chat-send),
+ #modal.detail-sheet .group-chat-compose>.group-chat-send{border:1px solid ButtonText;padding:0;background-clip:border-box!important}
+}
+
+/* Existing AI help moves into the title: closed by default, no technical strip. */
+#modal.detail-sheet:has(.ai-chat-screen) #modal-title .ai-chat-profile{min-width:0}
+#modal.detail-sheet:has(.ai-chat-screen) #modal-title .ai-chat-header-info{flex:0 0 44px;width:44px;height:44px;min-width:44px;min-height:44px;margin-left:auto;border:0;padding:4px;background-clip:content-box;border-radius:50%;box-shadow:none}
+#modal.detail-sheet:has(.ai-chat-screen) #modal-title .ai-chat-header-info svg{width:22px;height:22px}
+@media(forced-colors:active){#modal.detail-sheet:has(.ai-chat-screen) #modal-title .ai-chat-header-info{border:1px solid ButtonText;background-clip:border-box;padding:0}}

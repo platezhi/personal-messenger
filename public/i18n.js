@@ -1405,6 +1405,7 @@ const english=Object.freeze({
  "Сначала заверши действие с источником API.": "Finish the API source action first.",
  "Личный чат · без сквозного шифрования · ИИ получает контекст, API может списать средства.": "Private chat · not end-to-end encrypted · AI receives context; API charges may apply.",
  "Личный чат · без сквозного шифрования · API может списать средства.": "Private chat · not end-to-end encrypted · API charges may apply.",
+ "Дневной лимит запросов ИИ исчерпан": "Daily AI request limit reached",
  "Как используется история ИИ": "How AI uses chat history",
  "История диалога ИИ": "AI chat history",
  "Создать файл": "Create file",
