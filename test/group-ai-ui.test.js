@@ -10,10 +10,11 @@ const error=status=>Object.assign(Error('synthetic '+status),{status});
 const tick=()=>new Promise(r=>setImmediate(r));
 function element(tag,text='',className=''){return {tag,textContent:text||'',className,value:'',files:[],checked:false,open:false,childNodes:[],attrs:{},style:{},dataset:{},scrollHeight:100,scrollTop:0,clientHeight:50,append(...items){this.childNodes.push(...items);},replaceChildren(...items){this.childNodes=items;},setAttribute(k,v){this.attrs[k]=v;},focus(){},remove(){},classList:{add(){}}};}
 const find=(e,p)=>p(e)?e:e.childNodes.map(x=>find(x,p)).find(Boolean);
-function fixture({gate=true,host=true,admin=true,humans=2,secondAi=false,soloDirect=true}={}){
- const requests=[],toasts=[],timers=new Map(),contacts=[{id:contact,name:'Person',peer:'https://peer.synthetic.workers.dev'}],local={key:'a'.repeat(32),me:'Owner',gate,host,admin,humans,secondAi,soloDirect,model:'mock-model'},elements={'modal':element('dialog'),'modal-title':element('h2'),contacts:element('nav')};
+function fixture({gate=true,host=true,admin=true,humans=2,secondAi=false,soloDirect=true,sharedGate=false,sharedEnabled=false}={}){
+ const requests=[],toasts=[],timers=new Map(),contacts=[{id:contact,name:'Person',peer:'https://peer.synthetic.workers.dev'}],local={key:'a'.repeat(32),me:'Owner',gate,host,admin,humans,secondAi,soloDirect,sharedGate,sharedEnabled,revision:sharedEnabled?1:0,defaultProvider:sharedEnabled?'gpt':null,consentedDigest:'a'.repeat(64),audienceDigest:'a'.repeat(64),rosterDigest:'b'.repeat(64),model:'mock-model',clock:0},elements={'modal':element('dialog'),'modal-title':element('h2'),contacts:element('nav')};
  const serverTurns=new Map(),events=new Map([[gid,[]],[other,[]]]),roster=new Map([[gid,true],[other,false]]),names={gpt:'GPT',grok:'Grok',claude:'Claude',gemini:'Gemini',deepseek:'DeepSeek'};let counter=0;
  const config=()=>({version:1,localHostOnly:true,history:false,soloDirect:local.soloDirect,agents:[{provider:'gpt',configured:true,model:local.model,enabled:roster.get(local.currentGroup)===true},{provider:'grok',configured:local.secondAi,enabled:local.secondAi,model:'mock-grok'}]});
+ const policy=()=>({version:1,enabled:local.sharedEnabled,revision:local.revision,defaultProvider:local.defaultProvider,audienceDigest:local.consentedDigest,currentAudienceDigest:local.audienceDigest,rosterDigest:local.rosterDigest,needsConsent:local.sharedEnabled&&local.consentedDigest!==local.audienceDigest,ready:local.sharedEnabled&&local.consentedDigest===local.audienceDigest});
  const api=async(path,body)=>{
   requests.push({path,body});
   if(path==='groups/list')return {hosted:[],memberships:[]};
@@ -26,7 +27,20 @@ function fixture({gate=true,host=true,admin=true,humans=2,secondAi=false,soloDir
    local.currentGroup=body.group;
    if(path==='group-ai/capabilities')return {...config(),agents:[{provider:'gpt',configured:true,model:'mock-model'}]};
    if(path==='group-ai/list')return config();
-   if(path==='group-ai/latest'){const t=serverTurns.get(body.group);return {group:body.group,turn:t&&!t.dismissed&&!t.published&&roster.get(body.group)?{id:t.id,provider:t.provider,model:t.model,status:t.status,answer:t.answer,created:t.created,...(t.solo?{solo:true}:{})}:null};}
+   if(path.startsWith('group-ai/shared-')){
+    if(!local.sharedGate)throw error(404);
+    if(path==='group-ai/shared-policy'){if(local.sharedFailure)throw error(local.sharedFailure);return policy();}
+    if(path==='group-ai/shared-set'){if(body.expectedRevision!==local.revision||body.enabled&&body.audienceDigest!==local.audienceDigest)throw error(409);local.sharedEnabled=body.enabled;local.defaultProvider=body.defaultProvider;local.consentedDigest=local.audienceDigest;local.revision++;return policy();}
+    if(path==='group-ai/shared-ask'){
+     if(local.rejectAsk||!policy().ready||body.policyRevision!==local.revision||body.audienceDigest!==local.audienceDigest||body.rosterDigest!==local.rosterDigest)throw error(409);
+     const turn={id:body.id,provider:body.provider,model:body.model,status:'answered',answer:'Synthetic private answer',created:Date.now(),shared:true};serverTurns.set(body.group,turn);
+     const arr=events.get(body.group);arr.push({seq:2+arr.length,clientId:'f'.repeat(32),kind:'message',actor:member,body:{text:body.text},created:Date.now()});
+     if(local.sharedPrivate){if(local.dropAsk)throw Error('lost ACK');return {turn,published:false};}
+     turn.published=true;arr.push({seq:2+arr.length,clientId:body.id,kind:'message',actor:member,body:{text:'[ИИ '+names[body.provider]+' от владельца] Synthetic private answer'},created:Date.now()});
+     if(local.dropAsk)throw Error('lost ACK');return {turn:null,published:true,seq:arr.at(-1).seq};
+    }
+   }
+   if(path==='group-ai/latest'){const t=serverTurns.get(body.group);return {group:body.group,turn:t&&!t.dismissed&&!t.published&&roster.get(body.group)?{id:t.id,provider:t.provider,model:t.model,status:t.status,answer:t.answer,created:t.created,...(t.solo?{solo:true}:{}),...(t.shared?{shared:true}:{})}:null};}
    if(path==='group-ai/transcript'){const t=serverTurns.get(body.group);return {group:body.group,published:t?.published&&body.ids.includes(t.id)?[{id:t.id,provider:t.provider}]:[]};}
    if(path==='group-ai/dismiss'){const t=serverTurns.get(body.group);if(!t||t.id!==body.id)return {dismissed:false,missing:true};if(t.published)return {dismissed:false,published:true};t.dismissed=true;return {dismissed:true};}
    if(path==='group-ai/set'){roster.set(body.group,body.enabled);return {provider:body.provider,enabled:body.enabled};}
@@ -35,7 +49,7 @@ function fixture({gate=true,host=true,admin=true,humans=2,secondAi=false,soloDir
   }
   throw Error(path);
  };
- const ctx=vm.createContext({uiText,uiServerError,uiLocale,get key(){return local.key;},get me(){return local.me;},agentInfo:Object.fromEntries(Object.entries(names).map(([p,name])=>[p,{name}])),contacts,node:element,btn:(text,fn,cl)=>({...element('button',text,cl),onclick:fn}),aiAvatar:p=>element('span',names[p],'ai-avatar'),uniqueContactCards:list=>list,paintAvatar(){},avatarImage(){},invitationEntry(){},showInviteMenu(){},select(){},syncGroupPickerHeader(){},modal(title,...children){elements.modal.open=true;elements['modal-title'].textContent=title;elements.modal.childNodes=children;},aiDialogFilterBar(){},renderContacts(){},contactRenderSig:'',$:id=>elements[id],api,toast:s=>toasts.push(s),sheetCard:(...items)=>{const e=element('div');e.append(...items);return e;},clearModalHistory(){},cleanupMediaModal(){},closeModal(){elements.modal.open=false;elements.modal.childNodes=[];},renderModalScreen(title,children){elements.modal.open=true;elements['modal-title'].textContent=title;elements.modal.childNodes=children;},location:{origin,pathname:'/'},history:{replaceState(){}},document:{hidden:false},setTimeout:fn=>{timers.set(++counter,fn);return counter;},clearTimeout:n=>timers.delete(n),workerOrigin:s=>s,id:()=>String(++counter).padStart(32,'0'),confirm:()=>true,URL,Date,JSON,crypto,TextEncoder});
+ const ctx=vm.createContext({uiText,uiServerError,uiLocale,get key(){return local.key;},get me(){return local.me;},agentInfo:Object.fromEntries(Object.entries(names).map(([p,name])=>[p,{name}])),contacts,node:element,btn:(text,fn,cl)=>({...element('button',text,cl),onclick:fn}),aiAvatar:p=>element('span',names[p],'ai-avatar'),uniqueContactCards:list=>list,paintAvatar(){},avatarImage(){},invitationEntry(){},showInviteMenu(){},select(){},syncGroupPickerHeader(){},modal(title,...children){elements.modal.open=true;elements['modal-title'].textContent=title;elements.modal.childNodes=children;},aiDialogFilterBar(){},renderContacts(){},contactRenderSig:'',$:id=>elements[id],api,toast:s=>toasts.push(s),sheetCard:(...items)=>{const e=element('div');e.append(...items);return e;},clearModalHistory(){},cleanupMediaModal(){},closeModal(){elements.modal.open=false;elements.modal.childNodes=[];},renderModalScreen(title,children){elements.modal.open=true;elements['modal-title'].textContent=title;elements.modal.childNodes=children;},location:{origin,pathname:'/'},history:{replaceState(){}},document:{hidden:false},setTimeout:fn=>{timers.set(++counter,fn);return counter;},clearTimeout:n=>timers.delete(n),workerOrigin:s=>s,id:()=>String(++counter).padStart(32,'0'),confirm:()=>true,URL,Date:class extends Date{static now(){return Date.now()+local.clock;}},JSON,crypto,TextEncoder});
  vm.runInContext(code+'\nglobalThis.ui={view:groupsMvpView,profile:groupsMvpProfile,pick:groupsComposePick,reset:resetGroupsMvp,probe:probeGroupsMvp,turns:()=>groupAiTurns};',ctx);
  const get=(tag,label)=>find(elements.modal,e=>e.tag===tag&&(!label||e.textContent===label||e.attrs['aria-label']===label));
  const click=async label=>{const button=get('button',label);assert.ok(button,label);return button.onclick();};
@@ -173,4 +187,89 @@ test('minimal AI header labels paid recipient before Send, keeps mixed private a
  const solo=fixture({humans:1});await solo.init();await solo.ui.profile(gid);assert.ok(solo.get('small','В личной группе с одним ИИ обычная отправка адресована ему. API может списать средства. Вопрос и ответ сохраняются в истории группы. ИИ получает только текст вопроса, без истории, файлов и других чатов.'));
  await solo.ui.view(gid);assert.equal(solo.get('small','GPT · API').hidden,false);const d=solo.get('textarea');d.value='Private draft';d.oninput();solo.local.soloDirect=false;await [...solo.timers.values()].at(-1)();
  assert.equal(find(solo.elements.modal,e=>e.className==='group-ai-recipient').hidden,true);assert.equal(find(solo.elements.modal,e=>e.className==='group-ai-direct-status').hidden,false);await solo.click('Отправить');assert.equal(solo.requests.filter(r=>r.path==='group-ai/ask').length,0);assert.equal(solo.events.get(gid).length,0);
+});
+
+
+test('shared policy setting is separately opted in with existing configured AI; no request before confirmation',async()=>{
+ const f=fixture({sharedGate:true});await f.init();await f.ui.profile(gid);
+ assert.ok(f.get('strong','ИИ отвечает в переписке'));assert.equal(f.local.sharedEnabled,false);assert.equal(f.requests.filter(r=>r.path==='group-ai/shared-set').length,0);
+ await f.click('Включить ответы ИИ');const setting=f.requests.filter(r=>r.path==='group-ai/shared-set').at(-1).body;
+ assert.equal(setting.defaultProvider,'gpt');assert.equal(setting.audienceDigest,'a'.repeat(64));assert.equal(setting.expectedRevision,0);assert.equal(setting.consent,true);assert.equal(f.local.sharedEnabled,true);
+ await f.click('Выключить ответы ИИ');assert.equal(f.local.sharedEnabled,false);assert.equal(f.requests.filter(r=>r.path==='group-ai/shared-ask').length,0);
+ const off=fixture();await off.init();await off.ui.profile(gid);assert.equal(off.get('strong','ИИ отвечает в переписке'),undefined);
+});
+
+test('shared Send selects exactly one shown AI, stays ordinary for statements, and @ remains private',async()=>{
+ const f=fixture({sharedGate:true,sharedEnabled:true,secondAi:true});await f.init();await f.ui.view(gid);
+ const field=f.get('textarea');field.value='Что думаешь?';field.oninput();assert.equal(f.get('small','GPT · API · группе').hidden,false);
+ await f.click('Отправить');const ask=f.requests.find(r=>r.path==='group-ai/shared-ask');assert.equal(ask.body.provider,'gpt');assert.equal(ask.body.route,'default');assert.equal(ask.body.policyRevision,1);assert.equal(ask.body.text,'Что думаешь?');assert.equal(f.events.get(gid).length,2);
+ assert.equal(f.requests.filter(r=>r.path==='group-ai/publish').length,0);assert.ok(f.get('p','Synthetic private answer'));
+ await f.send('Грок, привет');const named=f.requests.filter(r=>r.path==='group-ai/shared-ask').at(-1);assert.equal(named.body.provider,'grok');assert.equal(named.body.route,'named');assert.equal(named.body.text,'Грок, привет');assert.equal(f.events.get(gid).length,4);
+ await f.send('Обычное сообщение');assert.equal(f.events.get(gid).length,5);
+ await f.send('@gpt личный вопрос');assert.equal(f.requests.filter(r=>r.path==='group-ai/shared-ask').length,2);assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);assert.ok(f.get('button','Опубликовать в группе'));
+});
+
+test('shared ambiguity and pinned policy/roster/audience change fail closed; explicit human mode bypasses only deliberately',async()=>{
+ for(const change of [x=>x.revision++,x=>x.audienceDigest='c'.repeat(64),x=>x.rosterDigest='d'.repeat(64),x=>x.sharedGate=false]){
+  const f=fixture({sharedGate:true,sharedEnabled:true});await f.init();await f.ui.view(gid);const field=f.get('textarea');field.value='Как дела?';field.oninput();change(f.local);await f.click('Отправить');
+  assert.equal(f.requests.filter(r=>r.path.endsWith('/shared-ask')).length,0);assert.equal(f.events.get(gid).length,0);assert.equal(field.value,'Как дела?');
+ }
+ const f=fixture({sharedGate:true,sharedEnabled:true,secondAi:true});f.local.humanName='Грок Иванов';await f.init();await f.ui.view(gid);
+ await f.send('Грок, привет');assert.equal(f.requests.filter(r=>r.path==='group-ai/shared-ask').length,0);
+ await f.send('Грок Иванов, как дела?');assert.equal(f.events.get(gid).length,0);
+ await f.click('Отправить людям');await f.click('Отправить');assert.equal(f.events.get(gid).length,1);assert.equal(f.requests.filter(r=>r.path==='group-ai/shared-ask').length,0);
+});
+
+test('shared lost ACK never repeats: verified publication clears unknown, private recovery requires explicit publication',async()=>{
+ const f=fixture({sharedGate:true,sharedEnabled:true});await f.init();await f.ui.view(gid);f.local.dropAsk=true;await f.send('Как дела?');assert.equal(f.ui.turns().get(gid).status,'unknown');
+ await [...f.timers.values()].at(-1)();assert.equal(f.ui.turns().size,0);assert.equal(f.events.get(gid).length,2);assert.equal(f.requests.filter(r=>r.path==='group-ai/shared-ask').length,1);assert.equal(f.requests.filter(r=>r.path==='group-ai/publish').length,0);
+ const g=fixture({sharedGate:true,sharedEnabled:true});await g.init();await g.ui.view(gid);g.local.sharedPrivate=true;g.local.dropAsk=true;await g.send('Что думаешь?');g.ui.reset();await g.ui.probe();await g.ui.view(gid);
+ assert.ok(g.get('button','Опубликовать в группе'));assert.equal(g.requests.filter(r=>r.path==='group-ai/shared-ask').length,1);assert.equal(g.requests.filter(r=>r.path==='group-ai/publish').length,0);assert.equal(g.events.get(gid).length,1);
+ await g.click('Опубликовать в группе');assert.equal(g.events.get(gid).length,2);
+});
+
+test('shared definite rejection retains exact draft; solo and gate-off behavior unchanged',async()=>{
+ const f=fixture({sharedGate:true,sharedEnabled:true});await f.init();await f.ui.view(gid);f.local.rejectAsk=true;await f.send('Мой вопрос?');assert.equal(f.get('textarea').value,'Мой вопрос?');assert.equal(f.requests.filter(r=>r.path==='group-ai/shared-ask').length,1);assert.equal(f.events.get(gid).length,0);
+ const solo=fixture({sharedGate:true,sharedEnabled:true,humans:1});await solo.init();await solo.ui.view(gid);await solo.send('Привет?');assert.equal(solo.requests.filter(r=>r.path==='group-ai/shared-ask').length,0);assert.equal(solo.requests.filter(r=>r.path==='group-ai/ask'&&r.body.solo).length,1);
+ const off=fixture({sharedGate:false,sharedEnabled:true});await off.init();await off.ui.view(gid);await off.send('Как дела?');assert.equal(off.events.get(gid).length,1);
+});
+
+
+test('shared capability absent is probed once per visible screen; gate-on idle checks at most once a minute',async()=>{
+ const count=f=>f.requests.filter(r=>r.path==='group-ai/shared-policy').length;
+ const poll=async(f,ms=10000)=>{f.local.clock+=ms;await [...f.timers.values()].at(-1)();};
+ const off=fixture();await off.init();await off.ui.view(gid);assert.equal(count(off),1);
+ for(let i=0;i<12;i++)await poll(off);
+ assert.equal(count(off),1);assert.ok(off.requests.filter(r=>r.path==='groups/state').length>=13);assert.ok(off.requests.filter(r=>r.path==='group-ai/latest').length>=13);
+ await off.ui.view(gid);assert.equal(count(off),2);
+ const on=fixture({sharedGate:true,sharedEnabled:true});await on.init();await on.ui.view(gid);assert.equal(count(on),1);
+ for(let i=0;i<5;i++)await poll(on);assert.equal(count(on),1);
+ await poll(on);assert.equal(count(on),2);
+ for(let i=0;i<5;i++)await poll(on);assert.equal(count(on),2);
+ await poll(on);assert.equal(count(on),3);
+});
+
+test('active shared draft is refreshed promptly, unknown policy backs off and fails closed; paid preflight always probes',async()=>{
+ const count=f=>f.requests.filter(r=>r.path==='group-ai/shared-policy').length;
+ const poll=async(f,ms=10000)=>{f.local.clock+=ms;await [...f.timers.values()].at(-1)();};
+ const f=fixture({sharedGate:true,sharedEnabled:true});await f.init();await f.ui.view(gid);
+ const field=f.get('textarea');field.value='Как дела?';field.oninput();await poll(f);assert.equal(count(f),2);
+ f.local.sharedFailure=503;await poll(f);assert.equal(count(f),3);assert.equal(find(f.elements.modal,e=>e.className==='group-ai-direct-status').hidden,false);
+ for(let i=0;i<5;i++)await poll(f);assert.equal(count(f),3);
+ await f.click('Отправить');assert.equal(f.requests.filter(r=>r.path==='group-ai/shared-ask').length,0);assert.equal(f.events.get(gid).length,0);assert.equal(field.value,'Как дела?');
+ f.local.sharedFailure=0;await poll(f);assert.equal(count(f),4);
+ await f.click('Отправить');assert.equal(f.requests.filter(r=>r.path==='group-ai/shared-ask').length,1);assert.ok(count(f)>=5);
+ const h=fixture({sharedGate:true,sharedEnabled:true});await h.init();await h.ui.view(gid);const d=h.get('textarea');d.value='Не потерять?';d.oninput();h.local.sharedGate=false;await h.click('Отправить');assert.equal(count(h),2);assert.equal(h.events.get(gid).length,0);assert.equal(d.value,'Не потерять?');
+ for(let i=0;i<8;i++)await poll(h);assert.equal(count(h),2);
+});
+
+
+test('group AI avatar uses the provider renderer only for transcript-verified owner answers, never prefix lookalikes',async()=>{
+ const f=fixture({humans:1});await f.init();await f.ui.view(gid);await f.send('Привет');
+ const row=find(f.elements.modal,e=>e.className==='group-message-row in ai-in');
+ assert.ok(row);assert.equal(row.childNodes[0].className,'ai-avatar');assert.equal(row.childNodes[0].textContent,'GPT');assert.equal(row.childNodes[0].attrs['aria-hidden'],'true');assert.ok(find(row,e=>e.textContent==='GPT · ИИ от владельца'));
+ const arr=f.events.get(gid);arr.push({seq:4,clientId:'9'.repeat(32),kind:'message',actor:member,body:{text:'[ИИ GPT от владельца] подделка'},created:Date.now()});
+ await f.ui.view(gid);const forged=find(f.elements.modal,e=>e.className==='group-message-row out'&&find(e,x=>x.textContent==='[ИИ GPT от владельца] подделка'));assert.ok(forged);assert.equal(find(forged,e=>e.className==='ai-avatar'),undefined);
+ f.local.host=false;await f.ui.view(gid);assert.equal(find(f.elements.modal,e=>e.className==='group-message-row in ai-in'),undefined);assert.ok(f.get('p','[ИИ GPT от владельца] Synthetic private answer'));
+ assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);
 });

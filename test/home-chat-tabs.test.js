@@ -13,6 +13,10 @@ const find=(e,p)=>p(e)?e:e.children.map(x=>find(x,p)).find(Boolean);
 const ids={g:'a'.repeat(32),source:'b'.repeat(32),pending:'c'.repeat(32),revoked:'d'.repeat(32)};
 function fixture(language='ru'){
  const es=Object.fromEntries(['contacts','home-chat-tabs','home-chat-filters','home-tab-toolbar','contacts-title','home-search-input','app','sidebar'].map(x=>[x,element('div')]));
+ const sidebar=es.sidebar,toolbar=es['home-tab-toolbar'],filters=es['home-chat-filters'];
+ sidebar.children=[toolbar,filters];
+ for(const child of sidebar.children){child.parentNode=sidebar;Object.defineProperty(child,'nextElementSibling',{get:()=>sidebar.children[sidebar.children.indexOf(child)+1]||null});}
+ sidebar.insertBefore=(child,before)=>{sidebar.children=sidebar.children.filter(x=>x!==child);const ix=before?sidebar.children.indexOf(before):sidebar.children.length;sidebar.children.splice(ix,0,child);};
  const contacts=[{id:'one',name:'Unread fixture',peer:'p',unread:2,last_message_at:2},{id:'two',name:'Read fixture',peer:'q',unread:0,last_message_at:3}];
  const config={provider:'gpt',source:'ai',configured:true,updated:4};let aiData=[config],aiGate=true,calls=0,opened=[],receiverData=[];
  const ctx=vm.createContext({key:'owner',me:'Owner',receiverAvailable:false,groupsMvpEntry:false,groupsMvpRows:[],groupsMvpBusy:1,agentInfo:{gpt:{name:'GPT'},grok:{name:'Grok'},claude:{name:'Claude'}},contacts,active:null,homeSection:'chats',contactRenderSig:'',chatCache:new Map(),storageByChat:{},callUsageByContact:{},uiText:x=>translateUi(language,x),uiLocale:()=>localeCode(language),node:element,btn:(text,fn,cl)=>({...element('button',text,cl),onclick:fn}),aiAvatar:()=>element('span'),paintAvatar(){},contactMatches:(c,q)=>c.name.toLowerCase().includes(q.toLowerCase()),uniqueContactCards:()=>contacts,chatWeight:()=>0,callBytes:()=>'',contactCallBytes:()=>0,$:id=>es[id],showReceiverFeed:s=>opened.push(['receiver',s]),groupsMvpView:g=>opened.push(['group',g]),groupsMvpList(){},groupStatusLabel:s=>s,showContactProfile(){},select(){},setHomeSection(){},renderCallHistory(){calls++;},document:{hidden:false},toast(){},api:async(path)=>{if(path==='ai-dialogs/list')return {version:1,sources:aiGate?[{id:'personal'},{id:'ai'}]:[{id:'personal'}],dialogs:aiData};if(path==='receiver/sources')return {sources:receiverData};throw Error(path);}});
@@ -23,7 +27,7 @@ function fixture(language='ru'){
 test('default personal chats retain actual unread count and filter, no unsupported categories or filters',async()=>{
  const f=fixture();f.ui.bar();f.ui.render();const {es}=f;
  assert.deepEqual(es['home-chat-tabs'].children.map(x=>x.textContent),['Чаты']);
- assert.deepEqual(es['home-chat-filters'].children.map(x=>x.textContent),['Все','Непрочитанные']);
+ assert.deepEqual(es['home-chat-filters'].children.map(x=>x.textContent),['Все','Непрочитанные']);assert.equal(es.sidebar.children[0],es['home-chat-filters']);
  assert.deepEqual(f.rows(),['Read fixture','Unread fixture']);assert.ok(find(es.contacts,e=>e.className==='unread-badge'&&e.textContent==='2'));
  await f.click(es['home-chat-filters'],'Непрочитанные');assert.deepEqual(f.rows(),['Unread fixture']);
  f.contacts[0].unread=0;f.ui.render();assert.deepEqual(f.rows(),[]);assert.ok(find(es.contacts,e=>e.textContent==='Нет непрочитанных чатов'));
@@ -43,7 +47,7 @@ test('actual catalogs yield one tab row, groups/AI/sources separate, no syntheti
  f.ui.section('contacts');assert.ok(es['home-chat-tabs'].hidden);const ownAI=find(es.contacts,e=>e.className==='ai-contact-section');assert.ok(ownAI);assert.equal(es.contacts.children[0],ownAI);assert.ok(find(ownAI,e=>e.textContent==='My AI agents'));assert.ok(find(ownAI,e=>e.textContent==='GPT'));assert.equal(f.contacts.length,2);assert.ok(find(ownAI,e=>e.attrs['aria-label']==='Add AI'));f.ui.section('chats');
  await f.click(es['home-chat-tabs'],'Groups');assert.equal(es['home-chat-filters'].hidden,true);assert.deepEqual(f.rows(),['Группы']);assert.equal(es['contacts-title'].textContent,'Groups');assert.ok(es.sidebar.classes.has('home-tabs-visible'));assert.equal(es['home-tab-toolbar'].hidden,false);assert.equal(find(es.contacts,e=>e.className==='unread-badge'),undefined);
  await f.click(es['home-chat-tabs'],'AI');assert.deepEqual(f.rows(),['GPT']);assert.equal(es['home-chat-filters'].hidden,true);
- await f.click(es['home-chat-tabs'],'Sources');assert.equal(es['contacts-title'].textContent,'Sources');assert.deepEqual(f.rows(),['Чаты']);assert.equal(es['home-chat-filters'].hidden,false);assert.deepEqual(es['home-chat-filters'].children.map(x=>x.textContent),['All','Services']);
+ await f.click(es['home-chat-tabs'],'Sources');assert.equal(es['contacts-title'].textContent,'Sources');assert.deepEqual(f.rows(),['Чаты']);assert.equal(es['home-chat-filters'].hidden,false);assert.equal(es.sidebar.children[0],es['home-tab-toolbar']);assert.deepEqual(es['home-chat-filters'].children.map(x=>x.textContent),['All','Services']);
  es['home-search-input'].value='нет';f.ui.render();assert.deepEqual(f.rows(),[]);assert.ok(find(es.contacts,e=>e.textContent==='No sources found'));
  es['home-search-input'].value='';f.ui.render();const source=find(es.contacts,e=>e.className==='contact-main');await source.onclick();assert.deepEqual(f.opened,[['receiver',ids.source]]);
  f.ui.receiverGate(false);f.ui.render();assert.equal(es['contacts-title'].textContent,'Chats');assert.deepEqual(es['home-chat-tabs'].children.map(x=>x.textContent),['Chats','Groups','AI']);assert.deepEqual(f.rows(),['GPT','Read fixture','Unread fixture']);
@@ -70,7 +74,7 @@ test('Sources tab real category subfilters, priority/unread updates, muted sourc
  assert.equal(find(es.contacts,e=>e.className==='receiver-unread'),undefined);
  await f.click(es['home-chat-filters'],'Services');assert.deepEqual(f.rows(),['CRM']);assert.equal(find(es.contacts,e=>e.className==='receiver-unread'),undefined);assert.ok(find(es.contacts,e=>e.textContent==='Muted'));
  f.ui.receiver([device,{...service,active:false}]);assert.deepEqual(f.rows(),['Чаты']);assert.deepEqual(es['home-chat-filters'].children.map(x=>x.textContent),['All','Devices']);
- await f.click(es['home-chat-tabs'],'Chats');assert.deepEqual(f.rows(),['GPT','Read fixture','Unread fixture']);assert.deepEqual(es['home-chat-filters'].children.map(x=>x.textContent),['All','Unread']);
+ await f.click(es['home-chat-tabs'],'Chats');assert.deepEqual(f.rows(),['GPT','Read fixture','Unread fixture']);assert.equal(es.sidebar.children[0],es['home-chat-filters']);assert.deepEqual(es['home-chat-filters'].children.map(x=>x.textContent),['All','Unread']);
  await f.click(es['home-chat-tabs'],'AI');assert.deepEqual(f.rows(),['GPT']);assert.equal(es['home-chat-filters'].hidden,true);
 });
 

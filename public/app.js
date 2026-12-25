@@ -1,4 +1,14 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.65-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.67-i18n1';
+/* composer-clay-preload */
+(function preloadComposerClay(){
+ const root=typeof document!=='undefined'?document.documentElement:null;
+ if(!root?.dataset||typeof Image!=='function')return;
+ const img=new Image();
+ img.onload=()=>{if(img.naturalWidth===432&&img.naturalHeight===144){const ready=()=>{root.dataset.composerClayReady='true';};if(typeof img.decode==='function')Promise.resolve().then(()=>img.decode()).then(ready,()=>{});else ready();}};
+ img.onerror=()=>{};
+ img.src='/composer-clay-user-v1.png';
+})();
+/* end composer-clay-preload */
 let uiLanguage=initialLanguage(localStorage);
 const uiText=source=>translateUi(uiLanguage,source);
 const uiLocale=()=>localeCode(uiLanguage);
@@ -497,11 +507,21 @@ function loadClayAiSprite(){
   const image=new Image();image.onload=()=>resolve(image.naturalWidth===2048&&image.naturalHeight===512);image.onerror=()=>resolve(false);image.src='/ai-clay-sprite-v1.jpeg';
  });return clayAiSpriteReady;
 }
+// Separate versioned Grok asset: do not mark the avatar ready until its own image
+// actually loads and dimensions match. Other providers retain the shared sprite.
+let blackGrokClayReady;
+function loadBlackGrokClay(){
+ if(!blackGrokClayReady)blackGrokClayReady=new Promise(resolve=>{
+  if(typeof document==='undefined'||typeof document.createElement!=='function'||typeof Image!=='function'){resolve(false);return;}
+  const image=new Image();image.onload=()=>resolve(image.naturalWidth===332&&image.naturalHeight===332);image.onerror=()=>resolve(false);image.src='/grok-clay-black-v1.png';
+ });return blackGrokClayReady;
+}
 function paintDefaultAiLogo(a,provider){
  if(!localAiLogoProvider(provider)||!a.dataset)return;
+ if(a.dataset.aiDefaultProvider!==provider)delete a.dataset.aiDefaultReady;
  a.dataset.aiDefaultProvider=provider;
  if(provider==='gemini')return; // independent multicolor spark
- void loadClayAiSprite().then(ready=>{if(ready&&a.dataset.aiDefaultProvider===provider)a.dataset.aiDefaultReady='true';});
+ void (provider==='grok'?loadBlackGrokClay():loadClayAiSprite()).then(ready=>{if(ready&&a.dataset.aiDefaultProvider===provider)a.dataset.aiDefaultReady='true';});
 }
 
 function applyLocalAiLogo(a,provider,data){
@@ -1223,6 +1243,15 @@ function aiDialogFilterBar(){
  tabs.hidden=!visible;filters.hidden=!visible||!(aiDialogFilter==='personal'||sourceChoices.length);const toolbar=$('home-tab-toolbar');if(toolbar)toolbar.hidden=!visible;
  filters.classList.toggle('receiver-category-filters',visible&&sourceChoices.length>0);
  const sidebar=$('sidebar');sidebar?.classList?.toggle('home-nonpersonal',visible&&aiDialogFilter!=='personal');sidebar?.classList?.toggle('home-tabs-visible',visible);
+ // Personal unread controls belong above the folder strip, immediately after
+ // search. Move actual nodes (not CSS order), preserving keyboard traversal,
+ // selected filter state and receiver categories' original position.
+ if(toolbar&&sidebar&&toolbar.parentNode===sidebar&&filters.parentNode===sidebar){
+  if(visible&&aiDialogFilter==='personal'){
+   if(filters.nextElementSibling!==toolbar)sidebar.insertBefore(filters,toolbar);
+  }else if(toolbar.nextElementSibling!==filters)sidebar.insertBefore(filters,toolbar.nextElementSibling);
+ }
+
  if(visible){const label=choices.find(([v])=>v===aiDialogFilter)?.[1]||'Чаты';$('contacts-title').textContent=uiText(label);}
  const signature=JSON.stringify([visible,aiDialogFilter,homePersonalFilter,sourceSelection,sourceChoices,choices.map(([v,label])=>[v,uiText(label)])]);
  if(homeTabSignature===signature)return;homeTabSignature=signature;tabs.replaceChildren();filters.replaceChildren();
@@ -1709,7 +1738,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openNewCompose;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.65';
+const CLIENT_VERSION='1.9.67';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -2998,6 +3027,39 @@ function groupAiSoloTarget(data,agents){
  return enabled.length===1?{provider:enabled[0].provider,model:enabled[0].model}:null;
 }
 function groupAiSameTarget(a,b){return !a&&!b||!!a&&!!b&&a.provider===b.provider&&a.model===b.model;}
+// Shared policy is authenticated, owner-local, and optional. A missing/old
+// endpoint is not permission; never promote legacy @ commands.
+const groupAiDigest=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+function groupAiSharedPolicy(p){
+ if(p?.version!==1||typeof p.enabled!=='boolean'||!Number.isSafeInteger(p.revision)||p.revision<0||!groupAiDigest(p.currentAudienceDigest)||!groupAiDigest(p.rosterDigest)||typeof p.needsConsent!=='boolean'||typeof p.ready!=='boolean'||p.ready&&(!p.enabled||p.needsConsent||p.audienceDigest!==p.currentAudienceDigest)||p.enabled&&(!groupAiProviders.includes(p.defaultProvider)||!groupAiDigest(p.audienceDigest))||!p.enabled&&p.defaultProvider!==null)return null;
+ return {enabled:p.enabled,revision:p.revision,defaultProvider:p.defaultProvider,currentAudienceDigest:p.currentAudienceDigest,rosterDigest:p.rosterDigest,needsConsent:p.needsConsent,ready:p.ready};
+}
+async function groupAiProbeShared(group,epoch,screen){
+ try{const policy=groupAiSharedPolicy(await groupAiCall('shared-policy',{group},epoch,screen));return {policy,state:policy?'available':'unknown'};}
+ catch(e){return {policy:null,state:e.status===404?'absent':'unknown'};}
+}
+async function groupAiReadShared(group,epoch,screen){return (await groupAiProbeShared(group,epoch,screen)).policy;}
+const groupAiSharedEqual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const groupAiSharedWarning='ИИ отвечает в переписке: обычный вопрос владельца со знаком ? передаётся выбранному ИИ; обращение по имени с запятой или двоеточием — этому ИИ. Вопрос виден группе, ответ может появиться в группе сразу. API может списать средства. ИИ получает только этот вопрос, без истории, файлов и чужих сообщений. @имя остаётся личным запросом.';
+const groupAiSharedStale='Настройка ИИ или состав группы изменились. Очисти черновик или явно выбери отправку людям.';
+const groupAiSharedAmbiguous='Неясный адресат. Укажи имя одного ИИ или отправь людям.';
+function groupAiHumanNames(data){return (data?.members||[]).filter(m=>m.id!==data.member).map(m=>String(m.name||'').trim().toLocaleLowerCase('ru-RU')).flatMap(n=>[n,n.split(/\s+/u)[0]]).filter(Boolean);}
+function groupAiWord(text,name){const low=text.toLocaleLowerCase('ru-RU');for(let from=0,i;(i=low.indexOf(name,from))>=0;from=i+name.length){if(!/[\p{L}\p{N}]/u.test(low[i-1]||'')&&!/[\p{L}\p{N}]/u.test(low[i+name.length]||''))return true;}return false;}
+function groupAiSharedRoute(data,agents,policy,text){
+ if(!policy?.enabled||groupAiSoloTarget(data,agents))return null;
+ const clean=String(text||'').trim(),address=groupAiAddress(clean);
+ if(!clean||clean.startsWith('@'))return null;
+ const named=address?.named,question=/[?？]$/u.test(clean);
+ if(!named&&!question)return null;
+ if(!policy.ready)return {blocked:true};
+ const leading=clean.match(/^([\p{L}]+)(?:[\s,:]|$)/u)?.[1]?.toLocaleLowerCase('ru-RU'),people=groupAiHumanNames(data);
+ if(named){
+  if(!address.prompt||people.some(n=>groupAiAliases[n]===address.provider)||/^[\p{L}]+[,:]/u.test(address.prompt)&&groupAiAddress(address.prompt)||Object.keys(groupAiAliases).some(n=>groupAiAliases[n]!==address.provider&&groupAiWord(address.prompt,n)))return {blocked:true};
+ } else if(/^[\p{L}\p{N}_.-]+[,:]/u.test(clean)||leading&&Object.hasOwn(groupAiAliases,leading)||people.some(n=>groupAiWord(clean,n))||Object.keys(groupAiAliases).some(n=>groupAiWord(clean,n)))return {blocked:true};
+ const provider=named?address.provider:policy.defaultProvider,agent=agents?.find(a=>a.enabled&&a.provider===provider);
+ return agent?{provider,model:agent.model,route:named?'named':'default'}:{blocked:true};
+}
+
 
 function groupAiResultValid(turn,request){return turn&&turn.id===request.id&&turn.provider===request.provider&&turn.model===request.model&&['answered','pending','error'].includes(turn.status)&&(turn.status!=='answered'||typeof turn.answer==='string'&&turn.answer.trim()&&turn.answer.length<=1800);}
 async function groupAiRecover(group,epoch,screen){
@@ -3016,8 +3078,8 @@ async function groupAiRecover(group,epoch,screen){
    return true;
   }
   if(!/^[a-f0-9]{32}$/.test(t.id||'')||!groupAiProviders.includes(t.provider)||typeof t.model!=='string'||!t.model||t.model.length>160||!Number.isFinite(t.created)||t.created<=0||!groupAiResultValid(t,t))throw Error('invalid recovery');
-  const restored={id:t.id,provider:t.provider,model:t.model,status:t.status==='pending'?'unknown':t.status,solo:t.solo===true,...(t.status==='answered'?{answer:t.answer}:{})};
-  if(!prior||prior.id!==restored.id||prior.provider!==restored.provider||prior.model!==restored.model||prior.status!==restored.status||prior.answer!==restored.answer||prior.solo!==restored.solo)groupAiTurns.set(group,restored);
+  const restored={id:t.id,provider:t.provider,model:t.model,status:t.status==='pending'?'unknown':t.status,solo:t.solo===true,shared:t.shared===true,...(t.status==='answered'?{answer:t.answer}:{})};
+  if(!prior||prior.id!==restored.id||prior.provider!==restored.provider||prior.model!==restored.model||prior.status!==restored.status||prior.answer!==restored.answer||prior.solo!==restored.solo||prior.shared!==restored.shared)groupAiTurns.set(group,restored);
   return true;
  }catch(e){if([403,404].includes(e.status)&&groupsMvpCurrent(epoch,screen)){groupAiTurns.delete(group);return false;}return true;}
 }
@@ -3147,6 +3209,36 @@ async function groupsMvpProfile(group){
      },'secondary');row.append(groupAiAvatar(a.provider),label,toggle);roster.append(row);
     }
     children.push(roster);
+    const shared=await groupAiReadShared(group,epoch,screen);
+    if(!groupsMvpCurrent(epoch,screen))return;
+    if(shared){
+     const enabled=agents.filter(a=>a.enabled),box=node('section',undefined,'group-ai-roster'),select=node('select');
+     box.append(node('strong',uiText('ИИ отвечает в переписке')),node('small',uiText(groupAiSharedWarning)));
+     box.append(node('small',uiText('Участники · ')+data.members.map(m=>m.name).join(', ')));
+     select.setAttribute('aria-label',uiText('ИИ для общих вопросов'));for(const a of enabled){const o=node('option',groupAiName(a.provider));o.value=a.provider;select.append(o);}
+     select.value=enabled.some(a=>a.provider===shared.defaultProvider)?shared.defaultProvider:enabled[0]?.provider||'';
+     box.append(node('small',uiText(shared.ready?'Включено':shared.enabled?'Требуется повторное согласие':'Выключено')),select);
+     const save=btn(uiText(shared.enabled?'Подтвердить настройку ИИ':'Включить ответы ИИ'),async()=>{
+      if(!select.value||save.disabled||!groupsMvpCurrent(epoch,screen))return;
+      const selected=select.value;if(!enabled.some(a=>a.provider===selected))return;
+      if(!confirm(uiText(groupAiSharedWarning)+'\n'+uiText('ИИ для общих вопросов')+': '+groupAiName(selected)+'\n'+uiText('Участники · ')+data.members.map(m=>m.name).join(', ')))return;
+      save.disabled=true;
+      try{
+       const fresh=await groupsMvpCall('state',{group,after:0},epoch,screen),policy=await groupAiReadShared(group,epoch,screen);
+       if(!groupsMvpCurrent(epoch,screen)||!groupAiOwner(fresh)||JSON.stringify(fresh.members)!==JSON.stringify(data.members)||!groupAiSharedEqual(shared,policy))throw Error(uiText(groupAiSharedStale));
+       const result=groupAiSharedPolicy(await groupAiCall('shared-set',{group,enabled:true,defaultProvider:selected,expectedRevision:shared.revision,audienceDigest:shared.currentAudienceDigest,consent:true},epoch,screen));
+       if(!result?.ready||result.defaultProvider!==selected)throw Error(uiText('Настройка ИИ не подтверждена'));
+      }catch{if(groupsMvpCurrent(epoch,screen))toast(uiText('Настройка ИИ не подтверждена'));}
+      finally{save.disabled=false;if(groupsMvpCurrent(epoch,screen)&&groupsMvpOpen())await groupsMvpProfile(group);}
+     },'secondary');save.disabled=!enabled.length;box.append(save);
+     if(shared.enabled)box.append(btn(uiText('Выключить ответы ИИ'),async()=>{
+      if(!confirm(uiText('Выключить ответы ИИ'))||!groupsMvpCurrent(epoch,screen))return;
+      try{const result=groupAiSharedPolicy(await groupAiCall('shared-set',{group,enabled:false,defaultProvider:null,expectedRevision:shared.revision,consent:true},epoch,screen));if(!result||result.enabled)throw Error();}
+      catch{if(groupsMvpCurrent(epoch,screen))toast(uiText('Настройка ИИ не подтверждена'));}
+      finally{if(groupsMvpCurrent(epoch,screen)&&groupsMvpOpen())await groupsMvpProfile(group);}
+     },'secondary'));
+     children.push(box);
+    }
    }
   }
   if(data.hosted){children.push(btn(uiText('Пригласить участника'),()=>groupsMvpInviteScreen(group)));if(data.invitations?.length)children.push(btn(uiText('Приглашения · ')+data.invitations.length,()=>groupsMvpPendingInvites(group)));}
@@ -3172,6 +3264,7 @@ async function groupsMvpView(group,after=null){
  let aiAgents=groupAiOwner(data)?await groupAiRead('list',{group},epoch,screen):null;
  if(!groupsMvpCurrent(epoch,screen))return;
  if(!aiAgents)groupAiTurns.delete(group);else{groupAiKnown.add(group);if(!await groupAiRecover(group,epoch,screen))aiAgents=null;}
+ let sharedProbe=aiAgents?await groupAiProbeShared(group,epoch,screen):{policy:null,state:'absent'},sharedPolicy=sharedProbe.policy,sharedCheckedAt=Date.now();
  if(!groupsMvpCurrent(epoch,screen))return;
  groupsMvpBackGroup=null;
  const body=node('section',undefined,'group-chat-screen'),header=btn('',()=>groupsMvpProfile(group),'group-chat-profile');
@@ -3185,6 +3278,7 @@ async function groupsMvpView(group,after=null){
   try{const result=await groupAiCall('transcript',{group,ids},epoch,screen);if(result?.group!==group||!Array.isArray(result.published))return new Map();return new Map(result.published.filter(x=>ids.includes(x.id)&&groupAiProviders.includes(x.provider)).map(x=>[x.id,x.provider]));}catch{return new Map();}
  }
  publishedAi=await readAiTranscript(data);if(!groupsMvpCurrent(epoch,screen))return;
+ const priorShared=groupAiTurns.get(group);if(priorShared?.shared&&priorShared.status==='unknown'&&publishedAi.get(priorShared.id)===priorShared.provider)groupAiTurns.delete(group);
  const eventBox=node('div',undefined,'group-chat-history'),paging=node('div',undefined,'group-chat-pages'),events=node('div',undefined,'group-chat-events'),pendingStatus=node('small',undefined,'group-chat-pending');
  eventBox.setAttribute('role','log');eventBox.append(paging,events);pendingStatus.setAttribute('role','status');
  function paintPage(page,start){
@@ -3195,7 +3289,8 @@ async function groupsMvpView(group,after=null){
    const ai=publishedAi.get(e.clientId),prefix=ai?'[ИИ '+groupAiName(ai)+' от владельца] ':'',verified=!!ai&&e.body.text.startsWith(prefix);
    const outgoing=e.actor===page.member&&!verified,author=verified?groupAiName(ai)+' · '+uiText('ИИ от владельца'):(page.members.find(m=>m.id===e.actor)?.name||uiText('Участник')),stamp=new Date(e.created);
    const label=stamp.toLocaleDateString(uiLocale(),{day:'numeric',month:'long',year:'numeric'});if(label!==day){day=label;events.append(node('div',day,'day'));}
-   const row=node('div',undefined,'group-message-row '+(outgoing?'out':'in')),bubble=node('div',undefined,'group-message-bubble');
+   const row=node('div',undefined,'group-message-row '+(outgoing?'out':verified?'in ai-in':'in')),bubble=node('div',undefined,'group-message-bubble');
+   if(verified){const avatar=groupAiAvatar(ai);avatar.setAttribute('aria-hidden','true');row.append(avatar);}
    if(!outgoing)bubble.append(node('small',author,'group-message-author'));
    bubble.append(node('p',verified?e.body.text.slice(prefix.length):e.body.text,'group-message-text'),node('small',stamp.toLocaleTimeString(uiLocale(),{hour:'2-digit',minute:'2-digit'}),'group-message-time'));row.append(bubble);events.append(row);
   }
@@ -3210,19 +3305,44 @@ async function groupsMvpView(group,after=null){
  paintPage(data,snapshot.offset);body.append(header,eventBox,pendingStatus);
  const aiArea=node('div',undefined,'group-ai-local');
  const aiRecipient=node('small',undefined,'group-ai-recipient');aiRecipient.hidden=true;aiRecipient.setAttribute('role','status');titleLine.append(aiRecipient);
- let message=null,draftPinned=false,draftTarget=null,sendChecking=false;
+ let message=null,draftPinned=false,draftTarget=null,draftPolicy=null,draftHuman=false,humanChoice=null,sendChecking=false;
  const directStatus=node('small',undefined,'group-ai-direct-status');directStatus.setAttribute('role','status');directStatus.hidden=true;
  const directChanged='Получатель изменился. Очисти черновик или укажи @имя ИИ.';
  function directTarget(){return groupAiSoloTarget(data,aiAgents);}
+ function sharedRoute(text){
+  // A transient failure is not evidence the capability is disabled. Keep
+  // existing solo/@ workflows, but require deliberate People selection if a
+  // possible shared question has no verified routing policy.
+  const clean=String(text||'').trim();
+  if(sharedProbe.state==='unknown'&&aiAgents&&!groupAiSoloTarget(data,aiAgents)&&!clean.startsWith('@')&&(groupAiAddress(clean)?.named||/[?？]$/u.test(clean)))return {blocked:true,unavailable:true};
+  return groupAiSharedRoute(data,aiAgents,sharedPolicy,text);
+ }
+ function rememberSharedProbe(probe){sharedProbe=probe;sharedPolicy=probe.policy;sharedCheckedAt=Date.now();}
+ function sharedPollDue(){
+  if(sharedProbe.state==='absent')return false;
+  const active=sharedProbe.state==='available'&&(!!sharedRoute(message?.value)||!!groupAiTurns.get(group)?.shared);
+  return Date.now()-sharedCheckedAt>=(active?10000:60000);
+ }
+
+ function sharedDraftChanged(text){
+  if(!draftPinned||String(text||'').trimStart().startsWith('@')||draftHuman)return false;
+  const current=sharedRoute(text),prior=groupAiSharedRoute(data,aiAgents,draftPolicy,text);
+  return !!(current||prior||draftPolicy?.enabled&&(groupAiAddress(text)?.named||/[?？]$/u.test(text.trim())))&&!groupAiSharedEqual(draftPolicy,sharedPolicy);
+ }
+
  function syncDirectTarget(){
   if(!message)return;
   const target=directTarget(),address=groupAiAddress(message.value),explicit=!!address,addressed=address?.provider,soloMode=!!target&&(!explicit||addressed===target.provider),stale=!explicit&&draftPinned&&!groupAiSameTarget(draftTarget,target);
   const explicitAgent=explicit&&aiAgents?.find(a=>a.enabled&&a.provider===addressed)&&!(address.named&&groupAiNameConflict(data,addressed));
-  const recipient=!stale&&(soloMode&&(!explicit||explicitAgent)?target.provider:explicitAgent?addressed:null);
+  const route=sharedRoute(message.value),sharedStale=sharedDraftChanged(message.value),sharedBlocked=!!route?.blocked&&!draftHuman,sharedChosen=route&&!route.blocked&&!sharedStale&&!draftHuman;
+  const recipient=!stale&&!sharedStale&&!sharedBlocked&&!draftHuman&&(sharedChosen?route.provider:soloMode&&(!explicit||explicitAgent)?target.provider:explicitAgent?addressed:null);
   message.placeholder=stale?uiText(directChanged):soloMode?uiText('Сообщение для ')+groupAiName(target.provider):uiText('Сообщение…');
   message.setAttribute('aria-label',soloMode&&!stale?uiText('Сообщение для ')+groupAiName(target.provider):uiText('Сообщение в группу'));
   directStatus.hidden=!stale;directStatus.textContent=stale?uiText(directChanged):'';
-  aiRecipient.hidden=!recipient;aiRecipient.textContent=recipient?groupAiName(recipient)+uiText(soloMode?' · API':' · API · только тебе'):'';
+  aiRecipient.hidden=!recipient&&!draftHuman;aiRecipient.textContent=draftHuman?uiText('Людям'):recipient?groupAiName(recipient)+uiText(sharedChosen?' · API · группе':soloMode?' · API':' · API · только тебе'):'';
+  if(sharedStale||sharedBlocked){directStatus.hidden=false;directStatus.textContent=uiText(sharedStale||route?.unavailable?groupAiSharedStale:groupAiSharedAmbiguous);}
+  if(sharedChosen){message.placeholder=uiText('Сообщение для ')+groupAiName(route.provider);message.setAttribute('aria-label',uiText('Сообщение для ')+groupAiName(route.provider));}
+  if(humanChoice){humanChoice.hidden=!(route||sharedStale||draftHuman);humanChoice.textContent=uiText(draftHuman?'ИИ':'Людям');humanChoice.setAttribute('aria-label',uiText(draftHuman?'Вернуть выбор ИИ':'Отправить людям'));}
  }
  async function freshAiTarget(provider,model,solo,named=false){
   try{
@@ -3257,7 +3377,7 @@ async function groupsMvpView(group,after=null){
 
  function paintAi(){
   syncDirectTarget();aiArea.replaceChildren();const turn=groupAiTurns.get(group);aiArea.hidden=!aiAgents||!turn;if(aiArea.hidden)return;
-  const result=node('div',undefined,'group-ai-local-result');result.append(node('small',groupAiName(turn.provider)+' · '+uiText('ИИ · только тебе')));
+  const result=node('div',undefined,'group-ai-local-result');result.append(node('small',groupAiName(turn.provider)+' · '+uiText(turn.shared?'Ответ ИИ · только тебе, вопрос может быть в группе':'ИИ · только тебе')));
   if(typeof turn.answer==='string')result.append(node('p',turn.answer,'group-message-text'));
   const text={pending:'ИИ отвечает…',unknown:'Запрос не подтверждён. Возможно, он был оплачен. Автоповтора нет.',error:'Ответ не получен. Запрос мог быть оплачен.',publishing:'Публикуем…',publishUnknown:'Публикация не подтверждена. Проверь историю группы. Автоповтора нет.',dismissing:'Закрываем…',dismissUnknown:'Закрытие не подтверждено. Проверь результат после обновления.'}[turn.status];
   if(text)result.append(node('small',uiText(text)));
@@ -3319,14 +3439,53 @@ async function groupsMvpView(group,after=null){
   finally{if(aiCurrent())paintAi();}
   return true;
  }
+ async function askShared(route,text,policy){
+  if(!aiCurrent()||!aiAgents||groupAiTurns.has(group)){toast(uiText('Сначала закрой или опубликуй прежний результат ИИ'));return;}
+  if(new TextEncoder().encode(text.trim()).length>2000||text.includes('\uFFFC')||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(text)){toast(uiText('Вопрос ИИ в этом чате должен быть до 2000 байт'));return;}
+  const originalDraft=groupsMvpDraft,originalPolicy=draftPolicy,originalTarget=draftTarget,turn={id:id(),provider:route.provider,model:route.model,status:'pending',shared:true};groupAiTurns.set(group,turn);
+  groupsMvpDraft=null;message.value='';message.oninput();paintAi();
+  try{
+   const result=await groupAiCall('shared-ask',{group,provider:route.provider,id:turn.id,model:route.model,text,route:route.route,policyRevision:policy.revision,audienceDigest:policy.currentAudienceDigest,rosterDigest:policy.rosterDigest,consent:true},epoch,screen);
+   if(result?.turn===null&&result.published===true&&Number.isSafeInteger(result.seq)){
+    if(groupsMvpEpoch===epoch&&groupAiTurns.get(group)===turn)groupAiTurns.delete(group);
+    if(aiCurrent())await groupsMvpView(group);return;
+   }
+   if(!groupAiResultValid(result?.turn,turn))throw Error('unconfirmed');
+   if(groupsMvpEpoch===epoch&&groupAiTurns.get(group)===turn){turn.status=result.turn.status==='pending'?'unknown':result.turn.status;if(turn.status==='answered')turn.answer=result.turn.answer;}
+  }catch(e){
+   if(groupsMvpEpoch===epoch&&groupAiTurns.get(group)===turn){
+    if([400,401,403,404,409,429,503].includes(e.status)){
+     groupAiTurns.delete(group);
+     if(aiCurrent()&&!message.value.trim()){draftPinned=true;draftPolicy=originalPolicy;draftTarget=originalTarget;message.value=text;groupsMvpDraft=originalDraft||{group,text,id:id(),aiDirect:originalTarget,aiShared:originalPolicy};message.oninput();toast(e.message||uiText(groupAiSharedStale));}
+     if([404,503].includes(e.status))rememberSharedProbe({policy:null,state:e.status===404?'absent':'unknown'});
+     if(e.status===429&&aiCurrent())await groupAiRecover(group,epoch,screen);
+    }else turn.status='unknown';
+   }
+  }finally{if(aiCurrent())paintAi();}
+ }
  body.append(aiArea,directStatus);
  if(!canSend)body.append(node('small',state.archived?uiText('Архив · только для чтения'):groupStatusLabel(data.status),'group-chat-pending'));
  if(canSend){
-  message=node('textarea',undefined,'group-chat-field');message.rows=1;message.setAttribute('aria-label',uiText('Сообщение в группу'));message.placeholder=uiText('Сообщение…');message.maxLength=2000;message.value=groupsMvpDraft?.group===group?groupsMvpDraft.text:'';if(message.value.trim()){draftPinned=true;draftTarget=groupsMvpDraft.aiDirect||null;}
+  message=node('textarea',undefined,'group-chat-field');message.rows=1;message.setAttribute('aria-label',uiText('Сообщение в группу'));message.placeholder=uiText('Сообщение…');message.maxLength=2000;message.value=groupsMvpDraft?.group===group?groupsMvpDraft.text:'';if(message.value.trim()){draftPinned=true;draftTarget=groupsMvpDraft.aiDirect||null;draftPolicy=groupsMvpDraft.aiShared||null;draftHuman=groupsMvpDraft.aiHuman===true;}
   const compose=node('form',undefined,'group-chat-compose');
   const send=btn(uiText('Отправить'),async()=>{
    const text=message.value;if(!text.trim()||sendChecking||!groupsMvpCurrent(epoch,screen)||!groupsMvpOpen())return;
-   const address=groupAiAddress(text),mention=!!address,provider=groupAiMention(text),target=directTarget(),pinned=draftPinned?draftTarget:target;
+   const route=sharedRoute(text),sharedStale=sharedDraftChanged(text);
+   if(!draftHuman&&(route||sharedStale)){
+    if(sharedStale||route.blocked){toast(uiText(sharedStale||route.unavailable?groupAiSharedStale:groupAiSharedAmbiguous));return;}
+    const policy=sharedPolicy;sendChecking=true;send.disabled=true;
+    try{
+     const current=await request(0),agents=await groupAiRead('list',{group},epoch,screen),probe=await groupAiProbeShared(group,epoch,screen),fresh=probe.policy;
+     if(!aiCurrent())return;
+     rememberSharedProbe(probe);syncDirectTarget();
+     const selected=groupAiSharedRoute(current,agents,fresh,text);
+     if(!aiCurrent()||message.value!==text||!groupAiOwner(current)||!groupAiSharedEqual(policy,fresh)||JSON.stringify(selected)!==JSON.stringify(route)){directStatus.hidden=false;directStatus.textContent=uiText(groupAiSharedStale);toast(uiText(groupAiSharedStale));return;}
+     await askShared(route,text,policy);
+    }catch{if(aiCurrent())toast(uiText(groupAiSharedStale));}
+    finally{sendChecking=false;send.disabled=false;}
+    return;
+   }
+   const address=draftHuman?null:groupAiAddress(text),mention=!!address,provider=mention?groupAiMention(text):null,target=draftHuman?null:directTarget(),pinned=draftHuman?null:draftPinned?draftTarget:target;
    if(address?.named&&groupAiNameConflict(data,address.provider)){toast(uiText('Имя совпадает с участником. Для ИИ явно укажи @имя.'));return;}
    if(mention||pinned||target){
     if(mention&&!provider){toast(uiText('Напиши вопрос после @имени ИИ'));return;}
@@ -3347,11 +3506,13 @@ async function groupsMvpView(group,after=null){
   send.setAttribute('aria-label',uiText('Отправить'));send.textContent='↑';send.title=uiText('Отправить');compose.onsubmit=e=>{e.preventDefault();if(!send.disabled)void send.onclick();};
   const resize=()=>{if(message.style){message.style.height='auto';message.style.height=Math.min(120,Math.max(46,message.scrollHeight||46))+'px';}};
   message.oninput=()=>{
-   if(!message.value.trim()){groupsMvpDraft=null;draftPinned=false;draftTarget=null;}
-   else{if(!draftPinned){draftPinned=true;draftTarget=groupAiCommand(message.value)?null:directTarget();}if(!groupsMvpDraft||groupsMvpDraft.group!==group||groupsMvpDraft.text!==message.value)groupsMvpDraft={group,text:message.value,id:id(),aiDirect:draftTarget};}
+   if(message.value.trimStart().startsWith('@'))draftHuman=false;
+   if(!message.value.trim()){groupsMvpDraft=null;draftPinned=false;draftTarget=null;draftPolicy=null;draftHuman=false;}
+   else{if(!draftPinned){draftPinned=true;draftTarget=groupAiCommand(message.value)?null:directTarget();draftPolicy=sharedPolicy;}if(!groupsMvpDraft||groupsMvpDraft.group!==group||groupsMvpDraft.text!==message.value)groupsMvpDraft={group,text:message.value,id:id(),aiDirect:draftTarget,aiShared:draftPolicy,aiHuman:draftHuman};}
    resize();syncDirectTarget();
   };
-  compose.append(message,send);body.append(compose);
+  humanChoice=btn(uiText('Людям'),()=>{if(sendChecking||!message.value.trim()||!aiCurrent())return;draftHuman=!draftHuman;groupsMvpDraft={group,text:message.value,id:id(),aiDirect:draftTarget,aiShared:draftPolicy,aiHuman:draftHuman};syncDirectTarget();},'group-ai-human-choice');humanChoice.hidden=true;humanChoice.type='button';
+  compose.append(message,humanChoice,send);body.append(compose);
  }
  groupsMvpDialog(uiText('Группы · чат'),body);paintAi();
  const recovered=groupAiTurns.get(group);if(recovered?.solo&&recovered.status==='answered')await autoPublishSolo(recovered);
@@ -3368,13 +3529,16 @@ async function groupsMvpView(group,after=null){
    const next=await readPage(latest?null:snapshot.offset);
    if(groupsMvpBusy||!groupsMvpOpen())return;
    if(metadata(next.page)!==metadata(data)){
-    if(message?.value.trim()&&(!groupsMvpDraft||groupsMvpDraft.group!==group||groupsMvpDraft.text!==message.value))groupsMvpDraft={group,text:message.value,id:id(),aiDirect:draftPinned?draftTarget:directTarget()};
+    if(message?.value.trim()&&(!groupsMvpDraft||groupsMvpDraft.group!==group||groupsMvpDraft.text!==message.value))groupsMvpDraft={group,text:message.value,id:id(),aiDirect:draftPinned?draftTarget:directTarget(),aiShared:draftPolicy,aiHuman:draftHuman};
     await groupsMvpView(group,latest?null:snapshot.offset);return;
    }
-   if(JSON.stringify(next)!==JSON.stringify(snapshot)){snapshot=next;data=next.page;publishedAi=await readAiTranscript(data);if(!groupsMvpCurrent(epoch,screen)||!groupsMvpOpen())return;paintPage(data,snapshot.offset);}
+   if(JSON.stringify(next)!==JSON.stringify(snapshot)){snapshot=next;data=next.page;publishedAi=await readAiTranscript(data);if(!groupsMvpCurrent(epoch,screen)||!groupsMvpOpen())return;paintPage(data,snapshot.offset);const uncertain=groupAiTurns.get(group);if(uncertain?.shared&&uncertain.status==='unknown'&&publishedAi.get(uncertain.id)===uncertain.provider){groupAiTurns.delete(group);paintAi();}}
    if(groupAiOwner(data)&&aiAgents!==null){
     const fresh=await groupAiRead('list',{group},epoch,screen);if(!groupsMvpCurrent(epoch,screen)||!groupsMvpOpen())return;
-    if(fresh?.soloDirect!==aiAgents?.soloDirect||JSON.stringify(fresh)!==JSON.stringify(aiAgents)){aiAgents=fresh;if(!fresh)groupAiTurns.delete(group);paintAi();}
+    const previousPolicy=sharedPolicy,previousProbeState=sharedProbe.state;
+    if(!fresh)rememberSharedProbe({policy:null,state:'unknown'});
+    else if(sharedPollDue()){const probe=await groupAiProbeShared(group,epoch,screen);if(!groupsMvpCurrent(epoch,screen)||!groupsMvpOpen())return;rememberSharedProbe(probe);}
+    if(fresh?.soloDirect!==aiAgents?.soloDirect||JSON.stringify(fresh)!==JSON.stringify(aiAgents)||!groupAiSharedEqual(previousPolicy,sharedPolicy)||previousProbeState!==sharedProbe.state){aiAgents=fresh;if(!fresh)groupAiTurns.delete(group);paintAi();}
     const prior=groupAiTurns.get(group);
     if(aiAgents&&(!prior||['unknown','publishUnknown','dismissUnknown','answered','error'].includes(prior.status))){
      if(!await groupAiRecover(group,epoch,screen))aiAgents=null;
