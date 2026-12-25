@@ -1492,3 +1492,72 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 #modal .profile-photo-remove:focus-visible{outline:2px solid var(--link);outline-offset:2px}
 :root[data-theme="dark"] #modal .profile-photo-remove .profile-recess-lip{flood-opacity:.25}
 @media(forced-colors:active){#modal .profile-photo-remove{color:ButtonText}#modal .profile-photo-remove::before{background:ButtonFace;border:1px solid ButtonText;box-shadow:none}#modal .profile-photo-remove svg>g[filter]{filter:none}}
+
+/* Entry pages use the same local mascot and action materials as authenticated
+   screens. Keep their native forms, labels, input semantics and callbacks. */
+.login{
+ min-height:100dvh;min-height:var(--app-vh,100dvh);height:auto;
+ padding:max(14px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(18px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+ align-items:center;align-items:safe center;justify-items:center
+}
+.login-card{
+ width:min(420px,100%);min-width:0;padding:clamp(18px,5vw,28px);gap:12px;
+ border:0;border-radius:28px;background:var(--panel);box-shadow:var(--shadow)
+}
+.login-card>.logo.brand-cloud{
+ justify-self:center;width:min(158px,42vw);height:auto;aspect-ratio:3 / 2;
+ margin:0 auto;background-image:var(--mascot-3d);background-repeat:no-repeat;background-position:center;background-size:contain;
+ box-shadow:none;border:0;filter:none
+}
+.login-card>.logo.brand-cloud .brand-cloud-svg{visibility:hidden}
+.login-card>h1{margin:0;text-align:center;font-size:28px;line-height:1.2;letter-spacing:-.65px}
+.login-card>p:not(.error){margin:0;text-align:center;color:var(--muted);line-height:1.45;font-size:15px}
+.login-card form{gap:10px;min-width:0}
+.login-card form>label{font-size:13px;font-weight:600;color:var(--muted);padding-inline:3px}
+.login-card form>input{width:100%;min-width:0;min-height:48px;font-size:16px;border-radius:17px;border:1px solid var(--line);background:var(--panel);box-shadow:inset 0 1px 3px #23364b12}
+.login-card form>input:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.login-card .error{margin:0;overflow-wrap:anywhere}
+.login-card .error:empty{min-height:0}
+:root{--entry-primary-surface:linear-gradient(155deg,#388bd6 0%,#286eb9 45%,#1d5a9d 100%);--entry-primary-shadow:inset 0 1px 2px #ffffff55,0 3px 6px #152b4030}
+:root[data-theme="dark"]{--entry-primary-shadow:inset 0 1px 2px #ffffff40,0 3px 6px #0006}
+.login-card form>button.primary,.invite-onboarding .onboard-primary{
+ width:100%;min-width:0;min-height:48px;border:0;border-radius:18px;padding:10px 16px;
+ background:var(--entry-primary-surface);color:#fff;box-shadow:var(--entry-primary-shadow);
+ font-size:16px;font-weight:650;line-height:1.3;text-align:center
+}
+.invite-onboarding a.onboard-primary{display:grid;place-items:center;text-decoration:none}
+.login-card>button:is(.secondary,.older),.invite-onboarding .onboard-text-action{
+ width:100%;min-width:0;min-height:44px;border:0;border-radius:18px;padding:9px 14px;
+ background:var(--deep-disc);color:var(--deep-ink);box-shadow:var(--deep-shadow);
+ font-size:15px;font-weight:600;line-height:1.35;text-align:center;white-space:normal
+}
+.invite-onboarding .onboard-choice{
+ min-height:86px;border:0;border-radius:20px;background:var(--deep-disc);color:var(--text);
+ box-shadow:var(--deep-shadow)
+}
+.invite-onboarding .onboard-choice .settings-icon{
+ border:0;border-radius:50%;background:var(--deep-disc);color:var(--deep-ink);box-shadow:var(--deep-shadow)
+}
+.invite-onboarding .onboard-choice .settings-icon svg{stroke-width:2.4}
+.invite-onboarding .onboard-choice:is(:hover,:active){background:var(--deep-disc)}
+.invite-onboarding :is(.onboard-guide,.onboard-address)>summary{min-height:44px;display:list-item;align-content:center}
+:is(.login-card form>button.primary,.login-card>button:is(.secondary,.older),.invite-onboarding :is(.onboard-primary,.onboard-text-action,.onboard-choice)):focus-visible{
+ outline:2px solid var(--link);outline-offset:2px
+}
+:is(.login-card form>button.primary,.login-card>button:is(.secondary,.older),.invite-onboarding :is(.onboard-primary,.onboard-text-action,.onboard-choice)):disabled{opacity:.55;box-shadow:none;cursor:default}
+@media(hover:hover) and (pointer:fine){
+ :is(.login-card form>button.primary,.login-card>button:is(.secondary,.older),.invite-onboarding :is(.onboard-primary,.onboard-text-action,.onboard-choice)):hover:not(:disabled){filter:brightness(1.04)}
+}
+@media(max-height:540px){
+ .login{align-items:start;padding-top:max(10px,env(safe-area-inset-top,0px));padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
+ .login-card{gap:9px;padding:16px}
+ .login-card>.logo.brand-cloud{width:108px}
+ .login-card>h1{font-size:23px}
+}
+@media(forced-colors:active){
+ .login-card>.logo.brand-cloud{background-image:none}
+ .login-card>.logo.brand-cloud .brand-cloud-svg{visibility:visible}
+ :is(.login-card form>button.primary,.login-card>button:is(.secondary,.older),.invite-onboarding :is(.onboard-primary,.onboard-text-action,.onboard-choice,.onboard-choice .settings-icon)){
+  background:ButtonFace;color:ButtonText;border:1px solid ButtonText;box-shadow:none;filter:none
+ }
+}

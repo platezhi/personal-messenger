@@ -1,0 +1,40 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
+const entry=css.slice(css.indexOf('/* Entry pages use the same local mascot'));
+test('login/setup reuse the exact existing molded mascot and keep native fallback',()=>{
+ const mascot=css.match(/--mascot-3d:url\(data:image\/webp;base64,([^)]+)\)/);
+ assert.ok(mascot);assert.equal(Buffer.from(mascot[1],'base64').subarray(8,12).toString(),'WEBP');
+ assert.match(entry,/\.login-card>\.logo\.brand-cloud\{[\s\S]*?background-image:var\(--mascot-3d\)/);
+ assert.match(entry,/\.login-card>\.logo\.brand-cloud \.brand-cloud-svg\{visibility:hidden\}/);
+ assert.match(entry,/@media\(forced-colors:active\)[\s\S]*\.brand-cloud-svg\{visibility:visible\}/);
+ assert.equal((html.match(/<section id="(?:login|setup)" class="login"/g)||[]).length,2);
+ assert.match(css,/\.logo\.invite-cloud,\.empty \.logo\.big\.brand-cloud\{background-image:var\(--mascot-3d\)/);
+});
+test('entry primary, invitation/help, onboarding preserve text/handlers and 44px native touch targets',()=>{
+ assert.match(entry,/\.login-card form>button\.primary,\.invite-onboarding \.onboard-primary\{[\s\S]*min-height:48px/);
+ assert.match(entry,/background:var\(--entry-primary-surface\);color:#fff;box-shadow:var\(--entry-primary-shadow\)/);
+ assert.match(entry,/\.login-card>button:is\(\.secondary,\.older\),\.invite-onboarding \.onboard-text-action\{[\s\S]*min-height:44px/);
+ assert.match(entry,/background:var\(--deep-disc\);color:var\(--deep-ink\);box-shadow:var\(--deep-shadow\)/);
+ assert.match(entry,/\.invite-onboarding \.onboard-choice\{[\s\S]*min-height:86px/);
+ assert.match(entry,/:disabled\{opacity:\.55;box-shadow:none;cursor:default\}/);
+ assert.match(entry,/:focus-visible\{\s*outline:2px solid var\(--link\)/);
+ assert.match(html,/<form id="login-form"><label for="key">Личный ключ<\/label><input id="key" type="password" autocomplete="current-password" required/);
+ assert.match(html,/<button class="primary">Войти<\/button><\/form>/);
+ assert.match(html,/<button class="primary">Продолжить<\/button><\/form>/);
+ assert.match(app,/const loginAboutButton=btn\(uiText\('Как это работает'\),showAbout,'older'\)/);
+ assert.match(app,/const loginInviteButton=btn\(uiText\('У меня есть приглашение'\),\(\)=>invitationEntry\(true\),'secondary'\)/);
+ assert.match(app,/\$\('login-form'\)\.onsubmit=e=>\{e.preventDefault\(\);\$\('login-error'\)\.textContent='';login\(\$\('key'\)\.value.trim\(\)\);\}/);
+});
+test('entry layout stays scrollable for mobile landscape/keyboard without fixed clipping or new viewport logic',()=>{
+ assert.match(entry,/\.login\{\s*min-height:100dvh;min-height:var\(--app-vh,100dvh\);height:auto/);
+ assert.match(entry,/env\(safe-area-inset-top,0px\)/);assert.match(entry,/env\(safe-area-inset-bottom,0px\)/);
+ assert.match(entry,/\.login-card form>input\{[^}]*min-height:48px;font-size:16px/);
+ assert.match(entry,/@media\(max-height:540px\)\{[\s\S]*\.login\{align-items:start/);
+ assert.doesNotMatch(entry,/overflow:hidden|position:fixed|height:100vh/);
+ assert.match(app,/window.addEventListener\('orientationchange',settleViewport/);
+ assert.match(entry,/@media\(hover:hover\) and \(pointer:fine\)/);
+});
