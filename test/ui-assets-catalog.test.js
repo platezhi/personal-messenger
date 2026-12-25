@@ -32,7 +32,7 @@ test('catalog clones existing shapes independently; molded filter IDs unique and
  for(const path of Object.values(UI_ASSET_FILES))assert.ok(fs.existsSync(new URL('../public/'+path.slice(1),import.meta.url)),path);
  assert.ok(Object.isFrozen(UI_ICON_SPECS));assert.ok(Object.isFrozen(UI_ICON_SPECS['action.phone'].children[0].attrs));assert.ok(Object.keys(UI_ICON_SPECS).length>=50);assert.ok(UI_COMPONENTS.composer.keys.includes('send'));
  const a=createUiGlyph('action.close',23,document),b=createUiGlyph('action.close',28,document);assert.notEqual(a,b);assert.equal(a.attrs.width,'23');assert.equal(b.attrs.width,'28');a.children[0].setAttribute('d','changed');assert.notEqual(b.children[0].attrs.d,'changed');assert.equal(createUiGlyph('invented',23,document),null);
- for(const name of ['install','storage']){const one=createUiGlyph('settings.molded.'+name,30,document),two=createUiGlyph('settings.molded.'+name,30,document),ids=e=>new Set(e.querySelectorAll('*').map(x=>x.getAttribute('id')).filter(Boolean));const i=ids(one),j=ids(two);assert.ok(i.size>=2);assert.ok([...i].every(x=>!j.has(x)));for(const x of one.querySelectorAll('*'))for(const attr of x.attributes)for(const m of attr.value.matchAll(/url\(#([^)]*)\)/g))assert.ok(i.has(m[1]));}
+ for(const name of ['install','storage','lock']){const one=createUiGlyph('settings.molded.'+name,30,document),two=createUiGlyph('settings.molded.'+name,30,document),ids=e=>new Set(e.querySelectorAll('*').map(x=>x.getAttribute('id')).filter(Boolean));const i=ids(one),j=ids(two);assert.ok(i.size>=2);assert.ok([...i].every(x=>!j.has(x)));for(const x of one.querySelectorAll('*'))for(const attr of x.attributes)for(const m of attr.value.matchAll(/url\(#([^)]*)\)/g))assert.ok(i.has(m[1]));}
 });
 test('actual profile phone/chat share nav contour, fill, stroke and SourceAlpha shadow parameters; no key mutation',()=>{
  for(const [action,shell] of [['phone','nav-calls'],['chat','nav-chats']])assert.deepEqual(UI_ICON_SPECS['action.'+action].children,UI_ICON_SPECS['shell.'+shell].children[0].children);
@@ -48,4 +48,18 @@ test('real node/avatarImage path marks only local initials, real photo and provi
  ctx.avatarImage(a,'photo','Ё');assert.equal(a.dataset.uiInitial,undefined);assert.equal(a.children[0].tag,'img');ctx.avatarImage(a,null,'Ё');assert.equal(a.dataset.uiInitial,UI_AVATAR_INITIALS['Ё']);assert.equal(a.dataset.clayTone,tone);
  for(const [name,cl] of [['GPT','avatar ai-avatar'],['?','brand-cloud logo'],['+','avatar']])assert.equal(ctx.node('span',name,cl).dataset.uiInitial,undefined);
  const other=ctx.node('span','é','avatar');assert.equal(other.dataset.uiInitial,UI_AVATAR_INITIALS['?']);
+});
+
+test('personal key row uses one reusable standalone molded lock with original action and forced-colors outline',()=>{
+ const lock=UI_ICON_SPECS['settings.molded.lock'],storage=UI_ICON_SPECS['settings.molded.storage'];
+ assert.deepEqual(lock.children[0],storage.children[0]);assert.equal(lock.attrs.class,'settings-molded-icon');
+ assert.equal(lock.children[1].children[0].tag,'path');assert.equal(lock.children[1].children[1].tag,'rect');assert.equal(lock.children[1].children[1].attrs.rx,'5.8');assert.equal(lock.children[1].children[2].tag,'path');
+ assert.ok(UI_COMPONENTS.settingsMolded.keys.includes('lock'));
+ const ctx=vm.createContext({document,createUiGlyph:(key,size)=>createUiGlyph(key,size,document),node:element,btn:(text,fn,cl)=>Object.assign(element('button',text,cl),{onclick:fn})});
+ vm.runInContext(app.slice(app.indexOf('function settingsIcon('),app.indexOf('async function showVersionInfo(')),ctx);
+ let clicks=0;const row=ctx.settingsRow('Personal key','lock','blue',()=>clicks++),tile=row.children[0];
+ assert.equal(tile.dataset.settingsClayKind,'lock');assert.equal(tile.dataset.settingsMolded,'true');assert.equal(tile.children.length,2);
+ assert.equal(tile.children[0].attrs['aria-hidden'],'true');assert.equal(tile.children[1].attrs.class,'settings-molded-icon');assert.equal(tile.children[1].attrs.width,'30');
+ assert.equal(row.children[1].textContent,'Personal key');row.onclick();assert.equal(clicks,1);
+ assert.match(css,/@media\(forced-colors:active\)\{[\s\S]*?\[data-settings-molded="true"\]>svg:not\(\.settings-molded-icon\)\{display:block\}[\s\S]*?\[data-settings-molded="true"\]>\.settings-molded-icon\{display:none\}/);
 });
