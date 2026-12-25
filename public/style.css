@@ -842,12 +842,10 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 /* Separate compact history tab (not chat/contacts styling). */
 .bottom-nav{grid-template-columns:repeat(3,minmax(0,1fr))}
 #sidebar.calls-section #unread-total{display:none!important}
-#call-history-panel{display:flex;flex:1 1 0;min-height:0;flex-direction:column;gap:9px}
-.call-history-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:3px;margin:0 16px;border-radius:999px;background:var(--surface)}
-.call-history-filters button{border-radius:999px;min-height:34px;padding:4px 8px;background:transparent;color:var(--text);font-size:13px;font-weight:550}
-.call-history-filters button[aria-pressed="true"]{background:var(--panel);color:var(--button-link,var(--link));font-weight:650}
-.call-history-new{margin:0 16px;padding:8px 12px;min-height:38px;border-radius:17px}
+#call-history-panel{display:flex;flex:1 1 0;min-height:0;flex-direction:column;gap:0}
+.call-history-filters{display:flex;align-items:center;gap:0;height:44px;flex:0 0 44px;margin:6px 16px 0}
 #call-history-list{padding-inline:16px;flex:1;min-height:0;overflow:auto}
+@media(max-width:350px){.call-history-filters{margin-inline:12px}#call-history-list{padding-inline:12px}}
 .call-history-row{background:var(--panel);position:relative}
 .call-history-row:first-of-type{border-top-left-radius:19px;border-top-right-radius:19px}
 .call-history-row:last-of-type{border-bottom-left-radius:19px;border-bottom-right-radius:19px}
@@ -948,7 +946,7 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 #sidebar .home-search-row>#home-search{margin:0;flex:1 1 0;min-width:0}
 #sidebar .home-search-row>#new-compose{margin:0;align-self:center;flex-shrink:0}
 #sidebar .home-search-row>#unread-total{margin-left:0;align-self:center}
-#sidebar:not(.home-tabs-visible):not(.contacts-section) .home-search-row>#new-compose{display:none}
+#sidebar:not(.home-tabs-visible):not(.contacts-section):not(.calls-section) .home-search-row>#new-compose{display:none}
 @media(max-width:350px){#sidebar .home-search-row{margin-inline:12px;gap:6px}#sidebar .home-search-row>#home-search{padding-inline:10px}}
 
 /* The 8px panel-coloured bottom padding belongs to the inert toolbar,
@@ -1176,7 +1174,7 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 @media(forced-colors:active){#modal.detail-sheet .ai-chat-field:focus-visible{outline:2px solid Highlight;outline-offset:1px}}
 
 /* New-message picker shares existing panel, avatar and action colors. */
-#sidebar.calls-section #new-compose{display:none!important}
+#sidebar.calls-section>.list-title{display:none}
 .new-compose-action{margin-left:8px;flex-shrink:0}
 .new-compose-list{display:grid;gap:1px;overflow:hidden;border-radius:20px;background:var(--panel)}
 #modal .new-compose-contact,#modal .new-compose-choice{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 13px;min-height:52px;width:100%;border:0;border-radius:0;background:transparent;color:var(--text);font-weight:500}

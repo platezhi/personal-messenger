@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.93-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.95-i18n1';
 /* composer-clay-preload */
 (function preloadComposerClay(){
  const root=typeof document!=='undefined'?document.documentElement:null;
@@ -1179,23 +1179,26 @@ async function refreshCallHistory(force=false){
  }catch{if(key===session&&epoch===syncSession&&sequence===callHistorySequence)callHistoryError=true;}
  finally{if(sequence===callHistorySequence){callHistoryLoading=false;if(homeSection==='calls')renderCallHistory();}}
 }
+function callHistoryCurrent(session,epoch){return !!key&&!!me&&key===session&&syncSession===epoch&&homeSection==='calls';}
 function chooseHistoryCallContact(id){
+ const session=key,epoch=syncSession,title=uiText('Тип звонка');if(!callHistoryCurrent(session,epoch))return;
  const c=contacts.find(x=>x.id===id);if(!c?.peer||c.archived){toast(uiText('Контакт больше недоступен для звонка'));return;}
- const dial=mode=>{const fresh=contacts.find(x=>x.id===id);if(!fresh?.peer||fresh.archived){toast(uiText('Контакт больше недоступен для звонка'));return;}if(currentCall){toast(uiText('Звонок уже идёт'));return;}return startCall(fresh,mode);};
+ const dial=mode=>{if(!callHistoryCurrent(session,epoch)||!$('modal')?.open||$('modal-title')?.textContent!==title)return;const fresh=contacts.find(x=>x.id===id);if(!fresh?.peer||fresh.archived){toast(uiText('Контакт больше недоступен для звонка'));return;}if(currentCall){toast(uiText('Звонок уже идёт'));return;}return startCall(fresh,mode);};
  const action=(icon,label,mode)=>{const b=btn('',()=>dial(mode),'deep-call-choice');b.setAttribute('aria-label',label);b.title=label;b.append(typeof profileRecessIcon==='function'?profileRecessIcon(icon):uiIcon(icon));return b;};
  const choices=node('div',undefined,'deep-call-choices');choices.append(action('phone',uiText('Аудиозвонок'),'audio'),action('video',uiText('Видеозвонок'),'video'));
- modal(uiText('Тип звонка'),node('p',c.name||uiText('Контакт')),choices);
+ modal(title,node('p',c.name||uiText('Контакт')),choices);
 }
 function showNewCall(){
+ const session=key,epoch=syncSession,title=uiText('Новый звонок');if(!callHistoryCurrent(session,epoch))return;
  if(currentCall){toast(uiText('Звонок уже идёт'));return;}
  const list=node('div',undefined,'settings-group'),eligible=uniqueContactCards(contacts.filter(c=>c.peer&&!c.archived),'',()=>true).sort((a,b)=>(a.name||'').localeCompare(b.name||'',uiLocale()));
- for(const c of eligible){const row=btn('',()=>chooseHistoryCallContact(c.id),'call-history-picker');const avatar=node('span',undefined,'avatar');paintAvatar(avatar,(c.name||'?').slice(0,1).toUpperCase(),c.id,c.profile_version,!!c.avatar_present);row.append(avatar,node('span',c.name||uiText('Контакт')));list.append(row);}
- modal(uiText('Новый звонок'),...(eligible.length?[list]:[node('p',uiText('Нет подключённых контактов для звонка'))]));
+ for(const c of eligible){const row=btn('',()=>{if(callHistoryCurrent(session,epoch)&&$('modal')?.open&&$('modal-title')?.textContent===title)return chooseHistoryCallContact(c.id);},'call-history-picker');const avatar=node('span',undefined,'avatar');paintAvatar(avatar,(c.name||'?').slice(0,1).toUpperCase(),c.id,c.profile_version,!!c.avatar_present);row.append(avatar,node('span',c.name||uiText('Контакт')));list.append(row);}
+ modal(title,...(eligible.length?[list]:[node('p',uiText('Нет подключённых контактов для звонка'))]));
 }
 function renderCallHistory(){
  if(homeSection!=='calls')return;
  const list=$('call-history-list'),q=$('home-search-input').value.trim().toLocaleLowerCase('ru-RU');
- $('call-history-all').setAttribute('aria-pressed',String(callHistoryFilter==='all'));$('call-history-missed').setAttribute('aria-pressed',String(callHistoryFilter==='missed'));$('call-history-clear').hidden=!callHistoryRows.length;
+ for(const [value,label] of [['all','Все'],['missed','Пропущенные']]){const filter=$('call-history-'+value);filter.setAttribute('aria-pressed',String(callHistoryFilter===value));filter.setAttribute('aria-label',uiText(label));filter.title=uiText(label);}$('call-history-clear').hidden=!callHistoryRows.length;
  const visible=callHistoryRows.filter(r=>(callHistoryFilter!=='missed'||missedHistoryCall(r))&&(!q||(contacts.find(c=>c.id===r.contact)?.name||'').toLocaleLowerCase('ru-RU').includes(q)));
  const sig=JSON.stringify([callHistoryFilter,q,callHistoryLoaded,callHistoryError,callHistoryLoading,visible,visible.map(r=>{const c=contacts.find(c=>c.id===r.contact);return [c?.name,c?.archived,c?.profile_version,c?.avatar_present,c?.peer];})]);
  if(callHistorySignature===sig)return;callHistorySignature=sig;const scroll=list.scrollTop;list.replaceChildren();
@@ -1203,7 +1206,7 @@ function renderCallHistory(){
  if(!visible.length){if(!callHistoryError)list.append(node('p',!callHistoryLoaded&&callHistoryLoading?uiText('Загружаем звонки…'):q?uiText('Звонки не найдены'):callHistoryFilter==='missed'?uiText('Нет подтверждённых пропущенных звонков'):uiText('Пока нет звонков'),'pending'));return;}
  for(const r of visible){
   const c=contacts.find(x=>x.id===r.contact),name=c?.name||uiText('Контакт'),row=node('div',undefined,'call-history-row');
-  const button=btn('',()=>chooseHistoryCallContact(r.contact),'call-history-main');button.disabled=!c?.peer||!!c.archived;
+  const session=key,epoch=syncSession,button=btn('',()=>{if(callHistoryCurrent(session,epoch))return chooseHistoryCallContact(r.contact);},'call-history-main');button.disabled=!c?.peer||!!c.archived;
   const avatar=node('span',undefined,'avatar');paintAvatar(avatar,(name||'?').slice(0,1).toUpperCase(),r.contact,c?.profile_version,!!c?.avatar_present);
   const desc=node('span',undefined,'call-history-desc'),detail=node('small',undefined,missedHistoryCall(r)?'call-history-missed-label':'');
   detail.append(uiIcon(r.mode==='video'?'video':'phone',14),node('span',callHistoryLabel(r)));desc.append(node('strong',name),detail);
@@ -1220,7 +1223,7 @@ function confirmClearCallHistory(){
   callHistorySequence++;callHistoryRows=[];callHistoryLoaded=true;callHistoryLoading=false;callHistoryError=false;callHistorySignature='';closeModal();renderCallHistory();void refreshCallHistory(true);toast(uiText('Журнал звонков очищен'));
  },'danger'));
 }
-$('call-history-all').onclick=()=>setCallHistoryFilter('all');$('call-history-missed').onclick=()=>setCallHistoryFilter('missed');$('new-call').onclick=showNewCall;$('call-history-clear').onclick=confirmClearCallHistory;
+$('call-history-all').onclick=()=>setCallHistoryFilter('all');$('call-history-missed').onclick=()=>setCallHistoryFilter('missed');$('call-history-clear').onclick=confirmClearCallHistory;
 // One address = one contact card. Distinct federation IDs remain independent conversations.
 function contactConnections(list,peer){return list.filter(c=>c.peer===peer).sort((a,b)=>Number(!!a.archived)-Number(!!b.archived)||(Number(b.last_message_at)||0)-(Number(a.last_message_at)||0)||Number(!!b.e2ee_secure)-Number(!!a.e2ee_secure)||(Number(b.profile_version)||0)-(Number(a.profile_version)||0)||(Number(b.created)||0)-(Number(a.created)||0)||String(a.id).localeCompare(String(b.id)));}
 function uniqueContactCards(list,q,matches){const peers=new Set(list.filter(c=>c.peer).map(c=>c.peer)),cards=[];for(const peer of peers){const links=contactConnections(list,peer);if(links.some(c=>matches(c,q)))cards.push(links[0]);}return cards;}
@@ -1370,8 +1373,8 @@ function setHomeChatCategory(value){
 // Reuse the single search-row plus, rather than a second control in AI cards.
 function syncHomePlusAction(){
  const button=$('new-compose');if(!button)return;
- const directory=homeSection==='contacts',visible=!!key&&!!me&&(homeSection==='chats'||directory);
- button.hidden=!visible;const label=uiText(directory?'Добавить':'Написать сообщение');button.setAttribute('aria-label',label);button.setAttribute('aria-haspopup','dialog');button.title=label;button.onclick=openHomePlus;
+ const directory=homeSection==='contacts',calls=homeSection==='calls',visible=!!key&&!!me&&(homeSection==='chats'||directory||calls);
+ button.hidden=!visible;const label=uiText(directory?'Добавить':calls?'Новый звонок':'Написать сообщение');button.setAttribute('aria-label',label);button.setAttribute('aria-haspopup','dialog');button.title=label;button.onclick=openHomePlus;
 }
 function openContactActions(){
  if(!key||!me||homeSection!=='contacts')return;
@@ -1387,6 +1390,7 @@ function openContactActions(){
 async function openHomePlus(){
  if(!key||!me)return;
  if(homeSection==='contacts')return openContactActions();
+ if(homeSection==='calls')return showNewCall();
  if(homeSection==='chats')return openNewCompose();
 }
 function aiDialogFilterBar(){
@@ -1911,7 +1915,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.93';
+const CLIENT_VERSION='1.9.95';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}

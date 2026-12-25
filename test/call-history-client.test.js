@@ -12,12 +12,12 @@ function el(tag,text,cl){return {tag,textContent:text??'',cl,hidden:false,childr
 function harness(rows=[]){
  let screen,requests=[],dials=[],toasts=[],closed=0,queryHook=null;
  const contacts=[a,b,c,d,{...a,id:'e'.repeat(32),name:'Дубликат',archived:1}].map(x=>({...x}));
- const elements=Object.fromEntries(['call-history-list','home-search-input','call-history-all','call-history-missed','new-call','call-history-clear'].map(id=>[id,el('div')]));
+ const elements=Object.fromEntries(['call-history-list','home-search-input','call-history-all','call-history-missed','call-history-clear','modal','modal-title'].map(id=>[id,el('div')]));
  const btn=(t,fn,cl)=>Object.assign(el('button',t,cl),{onclick:fn});
- const modal=(title,...children)=>screen={title,children};
+ const modal=(title,...children)=>{elements.modal.open=true;elements['modal-title'].textContent=title;screen={title,children};};
  const api=async(path,body)=>{requests.push({path,body});if(path==='call-history-clear'){rows=[];return {ok:true};}if(queryHook)return queryHook();return {calls:rows};};
  const client=new Function('$','node','btn','modal','api','contacts','paintAvatar','uiIcon','startCall','currentCall','toast','closeModal','homeSection','key','me','syncTransition','syncSession','document',contactsCode+code+'\nreturn {refreshCallHistory,renderCallHistory,setCallHistoryFilter,callHistoryLabel,showNewCall,resetCallHistory,setSection:v=>homeSection=v,setSession:v=>{key=v;syncSession++;},setCurrent:v=>currentCall=v};')(
-  k=>elements[k],el,btn,modal,api,contacts,()=>{},(icon)=>el('svg',icon),(...args)=>dials.push(args),null,t=>toasts.push(t),()=>{closed++;},'calls','owner','owner',false,0,{hidden:false});
+  k=>elements[k],el,btn,modal,api,contacts,()=>{},(icon)=>el('svg',icon),(...args)=>dials.push(args),null,t=>toasts.push(t),()=>{closed++;elements.modal.open=false;},'calls','owner','owner',false,0,{hidden:false});
  return {client,elements,requests,dials,toasts,screen:()=>screen,closed:()=>closed,setHook:v=>queryHook=v,contacts};
 }
 const buttons=h=>h.elements['call-history-list'].children.filter(r=>r.cl==='call-history-row').map(r=>r.children[0]);
@@ -34,8 +34,8 @@ test('historical row descriptions are evidence-based; duration only when connect
  const rows=[row(1,{outcome:'missed',ended_at:1700000001000}),row(2,{direction:'out',connected_at:1700000001000,connected_ms:65000,ended_at:1700000066000,mode:'video'}),row(3,{outcome:'declined'}),row(4,{direction:'out',outcome:'unanswered'}),row(5,{direction:'out',outcome:'cancelled'}),row(6,{ended_at:1700000001000}),row(7,{outcome:'failed'}),row(8,{outcome:'missed',answered_at:1700000001000})];
  const h=harness(rows);await h.client.refreshCallHistory(true);
  assert.deepEqual(buttons(h).map(label),['Пропущенный','Исходящий (1:05)','Входящий · Отклонён','Исходящий · Без ответа','Исходящий · Отменён','Входящий · Завершён, соединение не подтверждено','Входящий · Сбой','Входящий · Ответ отправлен']);
- assert.ok(buttons(h)[0].children[2].dateTime);h.client.setCallHistoryFilter('missed');assert.deepEqual(buttons(h).map(label),['Пропущенный']);
- h.client.setCallHistoryFilter('all');h.elements['home-search-input'].value='отсутствует';h.client.renderCallHistory();assert.equal(buttons(h).length,0);assert.equal(h.dials.length,0);
+ assert.ok(buttons(h)[0].children[2].dateTime);h.elements['call-history-missed'].onclick();assert.equal(h.elements['call-history-missed'].attrs['aria-pressed'],'true');assert.equal(h.elements['call-history-missed'].attrs['aria-label'],'Пропущенные');assert.equal(h.elements['call-history-all'].attrs['aria-pressed'],'false');assert.deepEqual(buttons(h).map(label),['Пропущенный']);
+ h.elements['call-history-all'].onclick();h.elements['home-search-input'].value='отсутствует';h.client.renderCallHistory();assert.equal(buttons(h).length,0);assert.equal(h.dials.length,0);
 });
 test('new call selection requires explicit type, filters pending/archived, and tapping history never directly dials',async()=>{
  const h=harness([row(1),row(2,{contact:b.id})]);await h.client.refreshCallHistory(true);
@@ -64,4 +64,13 @@ test('current groups gate and personal composer/compact contacts remain isolated
  assert.match(css,/#sidebar\.contacts-section #contacts\{--chat-list-avatar:42px/);
  assert.match(css,/#composer #message\{max-height:none;[^}]*overflow-wrap:anywhere/);
  assert.match(app,/if\(open\)\$\('app'\)\.classList\.add\('chat-open'\);resizeComposerInput\(\)/);
+});
+
+
+test('Calls uses icon-only all/missed filters, no duplicated new-call row, stale owner or section chooser cannot dial',async()=>{
+ assert.match(html,/id="call-history-all"[^>]+class="home-unread-filter"[^>]+aria-label="Все"[^>]*><span class="home-unread-sphere green" aria-hidden="true"><\/span><\/button>/);
+ assert.match(html,/id="call-history-missed"[^>]+aria-label="Пропущенные"[^>]*><span class="home-unread-sphere red" aria-hidden="true"><\/span><\/button>/);
+ assert.doesNotMatch(html,/id="new-call"/);assert.match(css,/\.call-history-filters\{display:flex;align-items:center;gap:0;height:44px;flex:0 0 44px/);assert.match(css,/#sidebar.calls-section>\.list-title\{display:none\}/);assert.match(css,/#call-history-list\{padding-inline:16px[^}]+\}\s*@media\(max-width:350px\)\{\.call-history-filters\{margin-inline:12px\}#call-history-list\{padding-inline:12px\}/);
+ const h=harness([row(1)]);await h.client.refreshCallHistory(true);h.client.showNewCall();const old=h.screen().children[0].children[0];h.client.setSection('contacts');await old.onclick();assert.equal(h.screen().title,'Новый звонок');assert.equal(h.dials.length,0);
+ h.client.setSection('calls');h.client.showNewCall();await h.screen().children[0].children[0].onclick();const action=h.screen().children.find(n=>n.cl==='deep-call-choices').children[0];h.client.setSession('other');await action.onclick();assert.equal(h.dials.length,0);
 });
