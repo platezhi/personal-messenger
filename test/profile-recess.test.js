@@ -1,0 +1,60 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8'),app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const section=app.slice(app.indexOf('let profileRecessSerial=0;'),app.indexOf('function confirmRemoveContact('));
+const iconCode=app.slice(app.indexOf('function uiIcon('),app.indexOf('\n',app.indexOf('function uiIcon(')));
+const make=(tag,text='',cl='')=>({tag,textContent:text,cl,attrs:{},children:[],setAttribute(k,v){this.attrs[k]=v;},append(...nodes){for(const x of nodes){if(x.parentNode)x.parentNode.children=x.parentNode.children.filter(y=>y!==x);x.parentNode=this;this.children.push(x);}}});
+const find=(x,p)=>p(x)?x:x.children.map(c=>find(c,p)).find(Boolean);
+function fixture(archived=false){
+ const c={id:'a',peer:'https://example.invalid',name:'Fixture',archived},actions=[],events=[];
+ const ctx=vm.createContext({document:{createElementNS:(_,tag)=>make(tag)},contacts:[c],node:make,uiText:x=>x,contactProfileAvatar:()=>make('span'),btn:(text,fn,cl)=>Object.assign(make('button',text,cl),{onclick:fn}),currentCall:null,startCall:(contact,mode)=>events.push(['call',contact.id,mode]),closeModal:()=>events.push(['close']),select:(contact,open)=>events.push(['chat',contact.id,open]),callUsageByContact:{},callBytes:()=>'',contactCallBytes:()=>0,lastCallDiagnostic:null,contactConnections:()=>[c],active:null,modal:(title,...children)=>{actions.push(children.find(x=>x.cl==='contact-profile-actions'));},toast:t=>events.push(['toast',t])});
+ vm.runInContext(iconCode+'\n'+section+'\nglobalThis.showProfile=showContactProfile;globalThis.icon=profileRecessIcon;',ctx);
+ ctx.showProfile(c);return {ctx,actions:actions[0],events,c};
+}
+test('profile action row keeps three existing accessible outline buttons and exact Chat/Call/Video actions',()=>{
+ const f=fixture(),buttons=f.actions.children;
+ assert.equal(buttons.length,3);assert.deepEqual(buttons.map(b=>b.children[1].textContent),['Чат','Звонок','Видео']);
+ for(const b of buttons){const svg=b.children[0].children[0];assert.equal(b.tag,'button');assert.equal(svg.attrs['aria-hidden'],'true');assert.equal(svg.attrs.fill,'none');assert.equal(svg.attrs.stroke,'currentColor');}
+ buttons[0].onclick();buttons[1].onclick();buttons[2].onclick();
+ assert.deepEqual(f.events,[['close'],['chat','a',true],['call','a','audio'],['call','a','video']]);
+ f.ctx.currentCall={};buttons[1].onclick();assert.deepEqual(f.events.at(-1),['toast','Звонок уже идёт']);
+ const archived=fixture(true);assert.equal(archived.actions.children.length,1);assert.equal(archived.actions.children[0].children[1].textContent,'Архив');
+ assert.match(section,/if\(!c.archived\)actions.append\(action\('phone'/);
+ assert.equal([...app.matchAll(/'contact-profile-actions'/g)].length,1);
+ assert.match(app,/function btn\([^\n]+b.disabled=true;[\s\S]*?finally\{b.disabled=false;\}/);
+});
+test('each glyph has unique local SourceAlpha masks and no changed shape/solid phone',()=>{
+ const f=fixture(),svg=f.actions.children.map(b=>b.children[0].children[0]);const ids=[];
+ for(const icon of svg){
+  const filter=find(icon,x=>x.tag==='filter'),group=find(icon,x=>x.tag==='g');ids.push(filter.attrs.id);
+  assert.equal(group.attrs.filter,'url(#'+filter.attrs.id+')');assert.equal(filter.attrs.filterUnits,'userSpaceOnUse');
+  const composites=filter.children.filter(x=>x.tag==='feComposite');
+  assert.equal(composites.length,4);
+  for(const name of ['Shade','Light']){
+   const out=composites.find(x=>x.attrs.result===name+'Mask'),inside=composites.find(x=>x.attrs.result==='inner'+name);
+   assert.equal(out.attrs.in,'SourceAlpha');assert.equal(out.attrs.in2,name+'Blur');assert.equal(out.attrs.operator,'out');
+   assert.equal(inside.attrs.in2,name+'Mask');assert.equal(inside.attrs.operator,'in');
+  }
+  assert.equal(find(filter,x=>x.tag==='feMerge').children.map(x=>x.attrs.in).join(','),'SourceGraphic,innerShade,innerLight');
+  assert.ok(group.children.every(x=>['path','rect','circle'].includes(x.tag)));
+ }
+ const second=f.ctx.icon('phone');ids.push(find(second,x=>x.tag==='filter').attrs.id);assert.equal(new Set(ids).size,4);
+ const phone=find(svg[1],x=>x.tag==='path');assert.match(phone.attrs.d,/^M22 16.9/);assert.equal(phone.attrs.fill,undefined);
+ assert.equal(find(svg[2],x=>x.tag==='rect').attrs.width,'13');
+});
+test('continuous pill has no individual cards, 44+ hit targets, keyboard, narrow and dark/forced colors',()=>{
+ const block=css.slice(css.indexOf('/* One porcelain action capsule'),css.indexOf('#modal.detail-sheet .contact-profile-info'));
+ assert.match(block,/\.contact-profile-actions\{\s*gap:2px;padding:4px 6px;border:0;border-radius:999px;\s*background:linear-gradient/);
+ assert.match(block,/\.contact-profile-actions>.profile-action\{\s*padding:10px 4px;background:transparent;border:0;border-radius:999px;[\s\S]*?min-width:44px;min-height:68px/);
+ assert.match(block,/\.contact-profile-actions:has\(>\.profile-action:only-child\)\{grid-template-columns:minmax\(0,1fr\)\}/);
+ assert.match(block,/\.profile-action-icon svg\{color:#545b65;stroke-width:2.35;fill:none\}/);
+ assert.match(block,/\.profile-action:disabled\{opacity:\.55;cursor:default\}/);
+ assert.match(block,/\.profile-action:focus-visible\{outline:2px solid var\(--link\)/);
+ assert.match(block,/:root\[data-theme="dark"\][\s\S]*?color:#dce2e9/);
+ assert.match(block,/@media\(forced-colors:active\)[\s\S]*?svg>g\[filter\]\{filter:none\}/);
+ assert.match(block,/@media\(max-width:350px\)/);assert.ok((320-32-8-2)/3>=44);
+ assert.doesNotMatch(block,/drop-shadow\(|vibrate\(|border:1px solid/);
+ assert.match(css,/\.profile-action\{display:flex;flex-direction:column;align-items:center/);
+});

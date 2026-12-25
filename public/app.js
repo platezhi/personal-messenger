@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.69-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.71-i18n1';
 /* composer-clay-preload */
 (function preloadComposerClay(){
  const root=typeof document!=='undefined'?document.documentElement:null;
@@ -731,11 +731,30 @@ async function showRepairConnection(c,oldLink){
  const explain=uiText('Обе стороны должны подтвердить восстановление. Старая переписка и её ключи останутся в архиве только для чтения. Будет создан отдельный чат; защищённый чат потребует новой сверки ключей.');
  modal(title,node('p',evidence),node('small',explain),oldField,btn(uiText('Проверить старую ссылку'),()=>{const link=validInvite(oldField.value.trim());if(!link||new URL(link).origin!==c.peer)throw Error(uiText('Нужна старая ссылка этого собеседника'));return showRepairConnection(c,link);}),btn(uiText('Создать новую ссылку восстановления'),()=>modal(uiText('Подтвердить создание ссылки'),node('p',explain),node('p',uiText('Передайте ссылку вручную этому собеседнику. Создание ссылки само по себе не архивирует чат.')),btn(uiText('Подтверждаю создание'),async()=>{const r=await api('reconnect-invite',{contact:c.id,confirm:true});modal(uiText('Ссылка восстановления'),node('p',uiText('Передай эту ссылку только выбранному собеседнику. Он должен открыть старый чат → «Профиль контакта» → «Проверить и восстановить», вставить ссылку и подтвердить восстановление.')),...linkBox(r.link));await refresh();},'primary'),btn(uiText('Отмена'),modalBack)),'primary'),fresh,btn(uiText('Принять новую ссылку восстановления'),()=>{const link=validInvite(fresh.value.trim());if(!link||new URL(link).origin!==c.peer)throw Error(uiText('Нужна новая ссылка этого собеседника'));modal(uiText('Подтвердить восстановление'),node('p',explain),btn(uiText('Подтверждаю восстановление'),async()=>{const r=await api('reconnect-accept',{contact:c.id,link,confirm:true});closeModal();await refresh();const next=contacts.find(x=>x.id===r.id);if(next)select(next,true);toast(uiText('Связь восстановлена; старый чат сохранён в архиве'));},'primary'),btn(uiText('Отмена'),modalBack));},'primary'),btn(uiText('Назад'),modalBack));
 }
+// Profile action glyphs use the existing outline paths; the filter's two masks
+// are restricted to SourceAlpha, so both shadows stay inside the glyphs. Each
+// icon has its own ID (including retained modal history), no hidden SVG dependency.
+let profileRecessSerial=0;
+function profileRecessIcon(name){
+ const svg=uiIcon(name,23),ns='http://www.w3.org/2000/svg',fid='profile-recess-'+(++profileRecessSerial);
+ const make=(tag,attrs={})=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;};
+ const defs=make('defs'),filter=make('filter',{id:fid,x:0,y:0,width:24,height:24,filterUnits:'userSpaceOnUse',primitiveUnits:'userSpaceOnUse','color-interpolation-filters':'sRGB'});
+ const inner=(key,dx,dy,blur,color,opacity)=>{
+  filter.append(make('feOffset',{in:'SourceAlpha',dx,dy,result:key+'Offset'}),
+    make('feGaussianBlur',{in:key+'Offset',stdDeviation:blur,result:key+'Blur'}),
+    make('feComposite',{in:'SourceAlpha',in2:key+'Blur',operator:'out',result:key+'Mask'}),
+    make('feFlood',{'flood-color':color,'flood-opacity':opacity,result:key+'Color'}),
+    make('feComposite',{in:key+'Color',in2:key+'Mask',operator:'in',result:'inner'+key}));
+ };
+ inner('Shade',.75,.9,.55,'#15191f',.88);inner('Light',-.55,-.65,.5,'#e4e9f0',.30);
+ const merge=make('feMerge');for(const inName of ['SourceGraphic','innerShade','innerLight'])merge.append(make('feMergeNode',{in:inName}));filter.append(merge);defs.append(filter);
+ const glyph=make('g',{filter:'url(#'+fid+')'});glyph.append(...svg.children);svg.append(defs,glyph);return svg;
+}
 function showContactProfile(c){
  c=contacts.find(x=>x.id===c.id)||c;if(!c.peer)return;
  const hero=node('div',undefined,'contact-profile-hero');hero.append(contactProfileAvatar(c),node('h2',c.name||uiText('Контакт')),node('small',c.archived?uiText('Архив · только для чтения'):uiText('Подключён')));
  const actions=node('div',undefined,'contact-profile-actions');
- const action=(icon,label,fn)=>{const b=btn('',fn,'profile-action');const glyph=node('span',undefined,'profile-action-icon');glyph.append(uiIcon(icon,23));b.append(glyph,node('span',label,'profile-action-label'));return b;};
+ const action=(icon,label,fn)=>{const b=btn('',fn,'profile-action');const glyph=node('span',undefined,'profile-action-icon');glyph.append(profileRecessIcon(icon));b.append(glyph,node('span',label,'profile-action-label'));return b;};
  const call=mode=>{if(currentCall){toast(uiText('Звонок уже идёт'));return;}return startCall(c,mode);};
  actions.append(action('chat',c.archived?uiText('Архив'):uiText('Чат'),()=>{closeModal();select(c,true);}));if(!c.archived)actions.append(action('phone',uiText('Звонок'),()=>call('audio')),action('video',uiText('Видео'),()=>call('video')));
  const info=node('div',undefined,'contact-profile-info');
@@ -1738,7 +1757,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openNewCompose;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.69';
+const CLIENT_VERSION='1.9.71';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -3519,10 +3538,13 @@ async function groupsMvpView(group,after=null){
  if(!groupsMvpCurrent(epoch,screen))return;
  if(latest)eventBox.scrollTop=eventBox.scrollHeight;
  const metadata=d=>JSON.stringify([d.group,d.status,d.role,d.members,d.member,d.invitations,d.rejoinExpired]);
+ // Complement shared-policy cadence: quiet roster/latest discovery every 60s;
+ // preserve 10s polling for an active private result or targeted draft.
+ let aiIdleTicks=0;const aiIdleInterval=6;
  function schedule(){if(groupsMvpCurrent(epoch,screen)&&groupsMvpOpen())groupsMvpTimer=setTimeout(poll,10000);}
  async function poll(){
   groupsMvpTimer=0;if(!groupsMvpCurrent(epoch,screen)||!groupsMvpOpen())return;
-  if(document.hidden||groupsMvpBusy){schedule();return;}
+  if(document.hidden||groupsMvpBusy){if(document.hidden)aiIdleTicks=aiIdleInterval-1;schedule();return;}
   try{
    if(!data.hosted&&['active','joining','leaving'].includes(data.status))await groupsMvpCall('poll',{group},epoch,screen);
    if(groupsMvpBusy||!groupsMvpOpen())return;
@@ -3533,7 +3555,9 @@ async function groupsMvpView(group,after=null){
     await groupsMvpView(group,latest?null:snapshot.offset);return;
    }
    if(JSON.stringify(next)!==JSON.stringify(snapshot)){snapshot=next;data=next.page;publishedAi=await readAiTranscript(data);if(!groupsMvpCurrent(epoch,screen)||!groupsMvpOpen())return;paintPage(data,snapshot.offset);const uncertain=groupAiTurns.get(group);if(uncertain?.shared&&uncertain.status==='unknown'&&publishedAi.get(uncertain.id)===uncertain.provider){groupAiTurns.delete(group);paintAi();}}
-   if(groupAiOwner(data)&&aiAgents!==null){
+   const aiActive=!!groupAiTurns.get(group)||!!message?.value.trim()&&!!(groupAiAddress(message.value)||directTarget()||sharedRoute(message.value));
+   if(groupAiOwner(data)&&aiAgents!==null&&(aiActive||sharedPollDue()||++aiIdleTicks>=aiIdleInterval)){
+    aiIdleTicks=0;
     const fresh=await groupAiRead('list',{group},epoch,screen);if(!groupsMvpCurrent(epoch,screen)||!groupsMvpOpen())return;
     const previousPolicy=sharedPolicy,previousProbeState=sharedProbe.state;
     if(!fresh)rememberSharedProbe({policy:null,state:'unknown'});

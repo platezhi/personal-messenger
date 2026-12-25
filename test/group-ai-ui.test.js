@@ -240,7 +240,7 @@ test('shared capability absent is probed once per visible screen; gate-on idle c
  const poll=async(f,ms=10000)=>{f.local.clock+=ms;await [...f.timers.values()].at(-1)();};
  const off=fixture();await off.init();await off.ui.view(gid);assert.equal(count(off),1);
  for(let i=0;i<12;i++)await poll(off);
- assert.equal(count(off),1);assert.ok(off.requests.filter(r=>r.path==='groups/state').length>=13);assert.ok(off.requests.filter(r=>r.path==='group-ai/latest').length>=13);
+ assert.equal(count(off),1);assert.ok(off.requests.filter(r=>r.path==='groups/state').length>=13);assert.equal(off.requests.filter(r=>r.path==='group-ai/latest').length,3);assert.equal(off.requests.filter(r=>r.path==='group-ai/list').length,3);
  await off.ui.view(gid);assert.equal(count(off),2);
  const on=fixture({sharedGate:true,sharedEnabled:true});await on.init();await on.ui.view(gid);assert.equal(count(on),1);
  for(let i=0;i<5;i++)await poll(on);assert.equal(count(on),1);
@@ -272,4 +272,16 @@ test('group AI avatar uses the provider renderer only for transcript-verified ow
  await f.ui.view(gid);const forged=find(f.elements.modal,e=>e.className==='group-message-row out'&&find(e,x=>x.textContent==='[ИИ GPT от владельца] подделка'));assert.ok(forged);assert.equal(find(forged,e=>e.className==='ai-avatar'),undefined);
  f.local.host=false;await f.ui.view(gid);assert.equal(find(f.elements.modal,e=>e.className==='group-message-row in ai-in'),undefined);assert.ok(f.get('p','[ИИ GPT от владельца] Synthetic private answer'));
  assert.equal(f.requests.filter(r=>r.path==='group-ai/ask').length,1);
+});
+
+test('idle legacy and shared roster/latest complement preserves active draft and recovery checks',async()=>{
+ const f=fixture({sharedGate:true,sharedEnabled:true});await f.init();await f.ui.view(gid);const count=path=>f.requests.filter(x=>x.path===path).length;
+ const poll=async()=>{f.local.clock+=10000;await [...f.timers.values()].at(-1)();};
+ let lists=count('group-ai/list'),latest=count('group-ai/latest');
+ for(let i=0;i<5;i++)await poll();assert.equal(count('group-ai/list'),lists);assert.equal(count('group-ai/latest'),latest);
+ await poll();assert.equal(count('group-ai/list'),++lists);assert.equal(count('group-ai/latest'),++latest);
+ f.ctx.document.hidden=true;await poll();await poll();assert.equal(count('group-ai/list'),lists);f.ctx.document.hidden=false;await poll();assert.equal(count('group-ai/list'),++lists);assert.equal(count('group-ai/latest'),++latest);
+ const field=f.get('textarea');field.value='Как дела?';field.oninput();await poll();assert.equal(count('group-ai/list'),++lists);assert.equal(count('group-ai/latest'),++latest);
+ f.local.dropAsk=true;await f.click('Отправить');const asked=count('group-ai/shared-ask');assert.equal(asked,1);
+ lists=count('group-ai/list');latest=count('group-ai/latest');await poll();assert.equal(f.ui.turns().size,0);assert.equal(f.events.get(gid).length,2);assert.equal(count('group-ai/shared-ask'),asked);
 });
