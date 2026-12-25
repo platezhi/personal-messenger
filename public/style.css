@@ -486,7 +486,7 @@ dialog::backdrop{background:#0005}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
-.bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding:1px 5px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid transparent;border-radius:999px;background:linear-gradient(150deg,#fff 0%,#f6f7f9 48%,#e8eaee 100%);box-shadow:inset 0 1px 2px #fff,inset 0 -2px 4px #b6bcc52e,0 4px 9px #26354a28;container-type:inline-size}
+#sidebar>.bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding:1px 5px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid transparent;border-radius:999px;background:linear-gradient(150deg,#fff 0%,#f6f7f9 48%,#e8eaee 100%);box-shadow:inset 0 1px 2px #fff,inset 0 -2px 4px #b6bcc52e,0 4px 9px #26354a28;container-type:inline-size}
 .bottom-nav-button{border:0;border-radius:999px;padding:3px 4px;min-height:44px;gap:5px;flex-direction:row;min-width:0;color:#353b43;font-size:12px;font-weight:600;line-height:1.25;background:transparent;box-shadow:none}
 .bottom-nav-button>span:not(.nav-unread){min-width:0;white-space:nowrap;line-height:1.25}
 .bottom-nav-button[aria-pressed="true"]{background:linear-gradient(155deg,#e2e6eb,#f5f7fa);color:#292f37;font-weight:650;box-shadow:inset 0 1px 3px #3b4a5c22}
@@ -497,16 +497,16 @@ dialog::backdrop{background:#0005}
 #nav-calls svg path{fill:currentColor;stroke-width:1.35}
 .bottom-nav-button:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
 .nav-unread{top:-2px;left:auto;right:1px;height:17px;min-width:17px;border:1px solid var(--panel);background:#c42638;color:#fff;padding:0 4px;font-size:10px;line-height:1}
-:root[data-theme="dark"] .bottom-nav{background:linear-gradient(150deg,#37393e 0%,#2b2d32 48%,#222429 100%);box-shadow:inset 0 1px 2px #ffffff19,0 4px 10px #0006}
+:root[data-theme="dark"] #sidebar>.bottom-nav{background:linear-gradient(150deg,#37393e 0%,#2b2d32 48%,#222429 100%);box-shadow:inset 0 1px 2px #ffffff19,0 4px 10px #0006}
 :root[data-theme="dark"] .bottom-nav-button{color:#e3e6eb}
 :root[data-theme="dark"] .bottom-nav-button[aria-pressed="true"]{background:linear-gradient(155deg,#202228,#353840);color:#f9fafb;box-shadow:inset 0 1px 3px #0005}
 :root[data-theme="dark"] .bottom-nav-button svg{color:#dce2e9}
 @container (max-width:310px){.bottom-nav-button{font-size:11px;gap:4px;padding-inline:3px}.bottom-nav-button svg{width:20px;height:20px}}
-@media(max-width:680px){.bottom-nav{margin-bottom:max(12px,env(safe-area-inset-bottom,0px));width:calc(100% - 28px)}}
+@media(max-width:680px){#sidebar>.bottom-nav{margin-bottom:max(12px,env(safe-area-inset-bottom,0px));width:calc(100% - 28px)}}
 @media(max-width:350px){.bottom-nav-button{font-size:11px;gap:4px;padding-inline:3px}.bottom-nav-button svg{width:20px;height:20px}}
 @container (max-width:250px){.bottom-nav-button{flex-direction:column;gap:2px}}
 @media(max-width:282px){.bottom-nav-button{flex-direction:column;gap:2px}}
-@media(forced-colors:active){.bottom-nav,:root[data-theme="dark"] .bottom-nav{background:Canvas;box-shadow:none;border-color:ButtonText}.bottom-nav-button,:root[data-theme="dark"] .bottom-nav-button{color:ButtonText;box-shadow:none}.bottom-nav-button[aria-pressed="true"],:root[data-theme="dark"] .bottom-nav-button[aria-pressed="true"]{background:Highlight;color:HighlightText;box-shadow:none}.bottom-nav-button svg,:root[data-theme="dark"] .bottom-nav-button svg{color:inherit;filter:none}.bottom-nav-button svg>g[filter]{filter:none}.nav-unread{background:Highlight;color:HighlightText;border-color:Canvas}}
+@media(forced-colors:active){#sidebar>.bottom-nav,:root[data-theme="dark"] #sidebar>.bottom-nav{background:Canvas;box-shadow:none;border-color:ButtonText}.bottom-nav-button,:root[data-theme="dark"] .bottom-nav-button{color:ButtonText;box-shadow:none}.bottom-nav-button[aria-pressed="true"],:root[data-theme="dark"] .bottom-nav-button[aria-pressed="true"]{background:Highlight;color:HighlightText;box-shadow:none}.bottom-nav-button svg,:root[data-theme="dark"] .bottom-nav-button svg{color:inherit;filter:none}.bottom-nav-button svg>g[filter]{filter:none}.nav-unread{background:Highlight;color:HighlightText;border-color:Canvas}}
 
 /* Unified detail screens: the same native-style surface for all app panels.
    Actual calls retain their own video/audio window; confirmations stay compact. */
@@ -840,7 +840,7 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 @media(max-width:350px){#sidebar.contacts-section #contacts{--chat-list-avatar:40px}}
 
 /* Separate compact history tab (not chat/contacts styling). */
-.bottom-nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+#sidebar>.bottom-nav{grid-template-columns:repeat(3,minmax(0,1fr))}
 #sidebar.calls-section #unread-total{display:none!important}
 #call-history-panel{display:flex;flex:1 1 0;min-height:0;flex-direction:column;gap:0}
 .call-history-filters{display:flex;align-items:center;gap:0;height:44px;flex:0 0 44px;margin:6px 16px 0}
@@ -1251,6 +1251,17 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 .group-ai-mention .ai-avatar,.group-ai-mention .avatar{width:20px;height:20px;flex:0 0 20px;font-size:9px}
 .group-ai-local-result{display:grid;gap:6px;padding:8px 10px;border:1px solid var(--line);border-radius:16px;background:var(--input);min-width:0;overflow-wrap:anywhere}
 .group-ai-local-result button{padding:7px 10px;font-size:13px;justify-self:start}
+
+/* Desktop group and personal AI chats use the same right-hand column as
+   ordinary chats. The native modal backdrop is reserved for other sheets. */
+@media(min-width:681px){
+ #app.desktop-chat-open>#chat{display:none}
+ #app>#modal.desktop-chat-docked[open]{position:relative;inset:auto;grid-column:2;grid-row:1;align-self:stretch;justify-self:stretch;display:flex;flex-direction:column;min-width:0;min-height:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none;overflow:hidden;background:var(--bg)}
+ #app>#modal.desktop-chat-docked .modal-head{flex:none;border-radius:0;background:var(--panel);min-height:76px;padding:14px 20px}
+ #app>#modal.desktop-chat-docked #modal-body{display:flex;flex:1;min-height:0;overflow:hidden;padding:0;gap:0;background:var(--bg)}
+ #app>#modal.desktop-chat-docked .group-chat-history,#app>#modal.desktop-chat-docked .ai-chat-history{padding-inline:max(18px,5%)}
+ #app>#modal.desktop-chat-docked .group-chat-compose,#app>#modal.desktop-chat-docked .ai-chat-footer{padding-inline:max(18px,5%)}
+}
 
 /* Approved clay accents: existing controls only, no dimensions or layout changes. */
 :is(#notification-button,#update-button,#settings,#new-compose,#back),

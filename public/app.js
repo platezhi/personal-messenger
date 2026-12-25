@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=2';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.105-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.107-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -442,9 +442,63 @@ function syncGroupChatHeader(children){
 function renderModalScreen(title,children,scroll=0){
  if(typeof clearOwnerKeyView==='function')clearOwnerKeyView();
  const dialog=$('modal'),body=$('modal-body'),attachment=title===uiText('Отправить вложение'),gallery=title===uiText('Фото');dialog.classList.add('detail-sheet');dialog.classList.toggle('settings-screen',title===uiText('Настройки'));dialog.classList.toggle('attachment-sheet',attachment);dialog.classList.toggle('photo-gallery',title===uiText('Фото'));dialog.classList.toggle('gallery-chrome-hidden',false);dialog.classList.toggle('compact-sheet',attachment||title.endsWith('?'));
- $('modal-title').textContent=title;const close=$('close');close.setAttribute('aria-label',attachment?uiText('Закрыть и сохранить черновик'):gallery?uiText('Закрыть'):title.endsWith('?')?uiText('Отмена'):uiText('Назад'));close.querySelector('path')?.setAttribute('d',attachment||gallery?'M6 6l12 12M18 6 6 18':title.endsWith('?')?'m15 18-6-6 6-6':'M19 12H5 M12 5l-7 7 7 7');
- body.replaceChildren(...children);if(typeof prepareSettingsClay==='function')void prepareSettingsClay(dialog,!!body.querySelector('.settings-row .settings-icon[data-settings-clay-kind]'));syncGroupPickerHeader(children);syncGroupChatHeader(children);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;body.scrollTop=scroll;
+ $('modal-title').textContent=title;syncModalCloseControl(title);
+ body.replaceChildren(...children);if(typeof prepareSettingsClay==='function')void prepareSettingsClay(dialog,!!body.querySelector('.settings-row .settings-icon[data-settings-clay-kind]'));syncGroupPickerHeader(children);syncGroupChatHeader(children);syncChatPresentation(children);dialog.scrollTop=0;body.scrollTop=scroll;
 }
+// The single chat DOM is a native nonmodal dialog only while docked in
+// the desktop chat column. All other sheets retain native modal semantics.
+function desktopChatWidth(){
+ return typeof window!=='undefined'&&!!window.matchMedia?.('(min-width:681px)').matches;
+}
+function syncModalCloseControl(title=$('modal-title').textContent){
+ const close=$('close'),attachment=title===uiText('Отправить вложение'),gallery=title===uiText('Фото'),cancel=title.endsWith('?');
+ const groupBack=typeof groupsMvpBackGroup!=='undefined'&&!!groupsMvpBackGroup;
+ const historyEmpty=typeof modalHistory==='undefined'||!modalHistory.length;
+ const desktopClose=desktopChatWidth()&&!cancel&&!groupBack&&(historyEmpty||title===uiText('Настройки'));
+ const isClose=attachment||gallery||desktopClose;
+ close.setAttribute('aria-label',attachment?uiText('Закрыть и сохранить черновик'):isClose?uiText('Закрыть'):cancel?uiText('Отмена'):uiText('Назад'));
+ // Catalog X is a real close affordance; existing mobile back/cancel paths
+ // stay unchanged. The fallback is the already shipped attachment X.
+ const glyph=desktopClose&&typeof createUiGlyph==='function'?createUiGlyph('action.close',22):null;
+ if(glyph&&close.replaceChildren)close.replaceChildren(glyph);
+ else close.querySelector('path')?.setAttribute('d',isClose?'M6 6l12 12M18 6 6 18':cancel?'m15 18-6-6 6-6':'M19 12H5 M12 5l-7 7 7 7');
+}
+
+function syncChatPresentation(children=null,closeOnly=false){
+ const dialog=$('modal'),app=$('app'),body=$('modal-body');
+ const chatScreen=(children||[...(body?.children||[])]).find(child=>child.className==='group-chat-screen'||child.className==='ai-chat-screen');
+ const dock=!!(!closeOnly&&chatScreen&&app&&!app.hidden&&desktopChatWidth());
+ const wasDocked=!!dialog.classList.contains?.('desktop-chat-docked');
+ if(dock!==wasDocked){
+  const focused=typeof document!=='undefined'&&dialog.contains?.(document.activeElement)?document.activeElement:null;
+  const scroll=body.scrollTop,history=chatScreen?.querySelector?.('.group-chat-history,.ai-chat-history'),historyScroll=history?.scrollTop;
+  if(dialog.open)dialog.close();
+  dialog.classList.toggle('desktop-chat-docked',dock);app?.classList.toggle('desktop-chat-open',dock);
+  if(dock)app.append(dialog);
+  else if(typeof document!=='undefined')document.body.append(dialog);
+  if(!closeOnly){
+   if(dock)dialog.show();else dialog.showModal();
+   body.scrollTop=scroll;if(history&&historyScroll!==undefined)history.scrollTop=historyScroll;
+   if(focused?.isConnected)focused.focus?.({preventScroll:true});
+  }
+ }else if(!closeOnly&&!dialog.open){if(dock)dialog.show();else dialog.showModal();}
+}
+function desktopChatNavigation(closeDock=true){
+ if(!desktopChatWidth()||(!closeDock&&$('modal')?.classList.contains?.('desktop-chat-docked')))return;
+ // A group may still be loading without a visible dialog. Supersede it
+ // before a different sidebar selection, along with any stale AI read.
+ if(typeof groupsMvpScreen!=='undefined'){groupsMvpScreen++;clearTimeout(groupsMvpTimer);groupsMvpTimer=0;}
+ if(typeof aiDialogView!=='undefined')aiDialogView++;
+ if(closeDock&&$('modal')?.classList.contains?.('desktop-chat-docked'))closeModal();
+}
+function desktopChatResize(){
+ const dialog=$('modal');if(!dialog?.open)return;
+ const wasDocked=!!dialog.classList.contains?.('desktop-chat-docked');
+ const children=[...$('modal-body').children];
+ if(wasDocked||children.some(child=>child.className==='group-chat-screen'||child.className==='ai-chat-screen'))syncChatPresentation(children);
+ syncModalCloseControl();
+}
+
 function modal(title,...children){
  const dialog=$('modal'),body=$('modal-body'),previous=$('modal-title').textContent;
  const leavingReceiverSecret=dialog.open&&previous===uiText('Ключ источника');
@@ -468,7 +522,7 @@ function closeModal(){
  if(typeof clearOwnerKeyView==='function')clearOwnerKeyView();
  if($('modal-title').textContent===uiText('Ключ источника'))scrubReceiverSecretNodes([...$('modal-body').childNodes]);
  if(typeof refreshHomeGroups==='function'&&homeSection==='chats'&&aiDialogFilter==='groups')void refreshHomeGroups();
- clearModalHistory();cleanupMediaModal();const dialog=$('modal');if(dialog.open)dialog.close();$('modal-body').replaceChildren();syncGroupPickerHeader([]);syncGroupChatHeader([]);if(typeof groupsMvpBackGroup!=='undefined')groupsMvpBackGroup=null;
+ clearModalHistory();cleanupMediaModal();const dialog=$('modal');if(dialog.classList.contains?.('desktop-chat-docked')){if(typeof groupsMvpScreen!=='undefined'){groupsMvpScreen++;clearTimeout(groupsMvpTimer);groupsMvpTimer=0;}if(typeof aiDialogView!=='undefined')aiDialogView++;}if(dialog.open)dialog.close();syncChatPresentation([],true);$('modal-body').replaceChildren();syncGroupPickerHeader([]);syncGroupChatHeader([]);if(typeof groupsMvpBackGroup!=='undefined')groupsMvpBackGroup=null;
 }
 function modalBack(){
  if(typeof clearOwnerKeyView==='function')clearOwnerKeyView();
@@ -488,6 +542,8 @@ function modalBack(){
  // fresh callbacks and the header. The provider draft stays in its session map.
  const previousAiChat=previous.children.find(child=>child.dataset?.aiChatProvider)?.dataset.aiChatProvider;
  const previousAiProfile=previous.children.find(child=>child.dataset?.aiProfileProvider)?.dataset.aiProfileProvider;
+ const previousGroup=previous.children.find(child=>child.dataset?.groupChatId)?.dataset.groupChatId;
+ if(previousGroup){void groupsMvpView(previousGroup).catch(e=>toast(e.message));return;}
  if(previousAiChat||previousAiProfile){
   if(!aiDialogEntry){closeModal();return;}
   if(previousAiChat)void showAiDialog(previousAiChat).catch(e=>toast(e.message));
@@ -500,6 +556,14 @@ function modalBack(){
  else if(previous.title===uiText('Ожидают подключения'))showPendingInvitations();
  else if(previous.title===uiText('Память и очистка'))void showStorageSettings();
 }
+if(typeof window!=='undefined'&&typeof document!=='undefined'){
+ window.addEventListener?.('resize',desktopChatResize,{passive:true});
+ $('sidebar')?.addEventListener?.('click',event=>{
+  if(event.target?.closest?.('#contacts button'))desktopChatNavigation();
+  else if(event.target?.closest?.('#sidebar>header button,#new-compose'))desktopChatNavigation(false);
+ },true);
+}
+
 function sheetCard(...children){const card=node('div',undefined,'sheet-card');card.append(...children);return card;}
 function sheetSwitch(label,checked,fn){const toggle=btn('',fn,'sheet-switch');toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',label);toggle.setAttribute('aria-checked',String(!!checked));const track=node('span',undefined,'switch-track');track.setAttribute('aria-hidden','true');track.append(node('span',undefined,'switch-thumb'));toggle.append(node('span',label,'switch-label'),track);return toggle;}
 function sheetSwitchState(toggle,checked){toggle.setAttribute('aria-checked',String(!!checked));}
@@ -1434,7 +1498,15 @@ function homeVisibleUnreadRows(area,attribute){
  return [...area.querySelectorAll('['+attribute+']')].filter(el=>{
   if(el.isConnected===false||typeof el.getBoundingClientRect!=='function')return false;
   const box=el.getBoundingClientRect(),h=box.bottom-box.top;
-  return h>0&&Math.min(box.bottom,bounds.bottom)-Math.max(box.top,bounds.top)>=Math.min(20,h*.5)&&Math.min(box.right,bounds.right)>Math.max(box.left,bounds.left);
+  const top=Math.max(box.top,bounds.top),bottom=Math.min(box.bottom,bounds.bottom),left=Math.max(box.left,bounds.left),right=Math.min(box.right,bounds.right);
+  if(!(h>0&&bottom-top>=Math.min(20,h*.5)&&right>left))return false;
+  // A separate real modal (e.g. incoming call) can cover a docked chat.
+  // Do not acknowledge its geometrically present but occluded messages.
+  if(area.closest?.('#modal.desktop-chat-docked')&&typeof document.elementFromPoint==='function'){
+   const hit=document.elementFromPoint((left+right)/2,(top+bottom)/2);
+   if(!hit||!el.contains(hit))return false;
+  }
+  return true;
  });
 }
 function homeScheduleVisibleRead(fn){if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>void fn());else void fn();}
@@ -1919,7 +1991,7 @@ function renderContacts(){
  if(isChats){if(receiverCards.length)appendReceiverCards(list,receiverCards);appendAiDialogCards(list,q);}
  list.scrollTop=scroll;
 }
-function select(c,open=true){if(active!==c.id){clearInlineGptDraft();mediaChosenContact=null;cancelInlineRecording();closeMediaViewIfOpen();clearInlineRecordedPlayers();}ordinarySelect(c);clearChatSearch();const previousActive=active,previous=chatCache.get(previousActive);if(previousActive&&previousActive!==c.id&&previous?.items.length>400)saveChatCache(previousActive,{...previous,items:previous.items.slice(-400),more:true});active=c.id;renderInlineGptTools(false);renderRecordDraft();renderMediaUploadDraft();$('e2ee-toggle').classList.remove('verified');drawLock($('e2ee-toggle'),false);$('e2ee-toggle').title=uiText('Проверяем ключи');const cached=chatCache.get(c.id);if(cached&&cached.tag!==chatTag(c))chatCache.delete(c.id);messages=chatCache.get(c.id)?.items||[];more=chatCache.get(c.id)?.more||false;lastSignature='';setPeerProfile(c);$('peer-status').textContent=c.archived?uiText('Архив · только для чтения'):c.peer?uiText('Прямая связь между серверами'):uiText('Ожидает принятия');$('composer').hidden=!c.peer||!!c.archived;updateChatCallActions(c);$('chat-search-toggle').hidden=!c.peer;$('chat-menu').hidden=false;void updateE2eeHeader(c);if(open)$('app').classList.add('chat-open');resizeComposerInput();renderContacts();renderMessages(true);if(c.peer){scheduleVisibleRead();void loadMessages().catch(()=>status(false));}}
+function select(c,open=true){if(open&&typeof desktopChatNavigation==='function')desktopChatNavigation();if(active!==c.id){clearInlineGptDraft();mediaChosenContact=null;cancelInlineRecording();closeMediaViewIfOpen();clearInlineRecordedPlayers();}ordinarySelect(c);clearChatSearch();const previousActive=active,previous=chatCache.get(previousActive);if(previousActive&&previousActive!==c.id&&previous?.items.length>400)saveChatCache(previousActive,{...previous,items:previous.items.slice(-400),more:true});active=c.id;renderInlineGptTools(false);renderRecordDraft();renderMediaUploadDraft();$('e2ee-toggle').classList.remove('verified');drawLock($('e2ee-toggle'),false);$('e2ee-toggle').title=uiText('Проверяем ключи');const cached=chatCache.get(c.id);if(cached&&cached.tag!==chatTag(c))chatCache.delete(c.id);messages=chatCache.get(c.id)?.items||[];more=chatCache.get(c.id)?.more||false;lastSignature='';setPeerProfile(c);$('peer-status').textContent=c.archived?uiText('Архив · только для чтения'):c.peer?uiText('Прямая связь между серверами'):uiText('Ожидает принятия');$('composer').hidden=!c.peer||!!c.archived;updateChatCallActions(c);$('chat-search-toggle').hidden=!c.peer;$('chat-menu').hidden=false;void updateE2eeHeader(c);if(open)$('app').classList.add('chat-open');resizeComposerInput();renderContacts();renderMessages(true);if(c.peer){scheduleVisibleRead();void loadMessages().catch(()=>status(false));}}
 function renderMessages(force=false){const c=contacts.find(c=>c.id===active);const sig=JSON.stringify([active,messages,more,c?.peer,chatCache.has(active),ownAvatarVersion,c?.profile_version,me,c?.name]);if(!force&&sig===lastSignature)return;lastSignature=sig;const area=$('messages'), near=area.scrollHeight-area.scrollTop-area.clientHeight<120;resetInlinePreviewObserver(true);area.replaceChildren();if(!c||!c.peer){const empty=node('div',undefined,'empty');empty.append(brandCloudElement(),node('h2',c?uiText('Приглашение создано'):uiText('Начните общение')),node('p',c?uiText('Передайте ссылку владельцу другого сервера.'):uiText('Добавьте контакт по приглашению или отправьте своё.')));if(c)empty.append(btn(uiText('Приглашение и QR-код'),async()=>{const d=await api('invitation',{id:c.id});modal(uiText('Приглашение'),node('p',uiText('Отправьте эту ссылку контакту. На ней есть установка сервера и подключение к тебе.')),...inviteOptions(d.link));},'primary'));area.append(empty);return;}if(more)area.append(btn(uiText('Загрузить предыдущие'),async()=>{const contact=active,scrollHeight=area.scrollHeight,scrollTop=area.scrollTop,d=await fetchOlderChat(contact);if(!d||active!==contact||chatCache.get(contact)!==d||currentChatTag(contact)!==d.tag)return;messages=d.items;more=d.more;renderMessages();area.scrollTop=scrollTop+Math.max(0,area.scrollHeight-scrollHeight);},'older'));if(!messages.length){const empty=node('div',undefined,'empty');empty.append(brandCloudElement(),node('h2',chatCache.has(c.id)?uiText('Напишите первое сообщение'):uiText('Загружаем переписку…')));area.append(empty);}let day='';for(const m of messages){const d=new Date(m.created),label=d.toLocaleDateString(uiLocale(),{day:'numeric',month:'long',year:'numeric'});if(label!==day){day=label;area.append(node('div',day,'day'));}const raw=m.displayBody??m.body,agent=!m.media?parseAgentLabel(raw):null;const row=node('div',undefined,'message-row '+m.direction+(agent?' agent-row':''));row.dataset.messageId=m.id;const avatar=agent?aiAvatar(agent.provider):node('span',undefined,'avatar message-avatar');if(!agent){const mine=m.direction==='out',name=mine?me:(c.name||'?');paintAvatar(avatar,(name||'?').slice(0,1).toUpperCase(),mine?null:c.id,mine?ownAvatarVersion:c.profile_version,mine?ownAvatarPresent:!!c.avatar_present);avatar.title=name;}const item=node('div',m.media||agent?undefined:raw,'bubble '+m.direction);if(agent){const label=node('span',agentInfo[agent.provider].name+' · '+(m.direction==='out'?me:(c.name||agent.owner)),'agent-message-name');label.title=uiText('Пометка ответа ИИ от владельца сервера');item.append(label,node('span',agent.body,'agent-message-body'));}if(m.media)renderMediaBubble(item,c.id,m);const stamp=node('small',d.toLocaleTimeString(uiLocale(),{hour:'2-digit',minute:'2-digit'})+(m.direction==='out'&&!m.delivered?uiText(' · ожидание'):''));if(m.direction==='out'&&m.delivered){const tick=node('span',undefined,'delivery-check'+(m.peer_read_at?' read-check':''));if(m.peer_read_at){const when=readReceiptLabel(m.created,m.peer_read_at);tick.title=uiText('Прочитано ')+new Date(m.peer_read_at).toLocaleString(uiLocale());tick.setAttribute('aria-label',tick.title);const checks=node('span',undefined,'double-check');checks.append(uiIcon('check',13),uiIcon('check',13));tick.append(checks,node('span',when,'read-time'));}else{tick.title=uiText('Доставлено, прочтение не подтверждено');tick.setAttribute('aria-label',tick.title);tick.append(uiIcon('check',13));}stamp.append(' · ',tick);}if(!m.media&&m.e2eeDisplay==='verified'){const lock=node('span',undefined,'message-lock');lock.append(uiIcon('lock',13));lock.title=uiText('Сообщение расшифровано проверенным ключом');lock.setAttribute('aria-label',lock.title);stamp.prepend(lock);}else if(!m.media&&c?.e2ee_secure&&!m.e2eeDisplay)stamp.prepend(node('span',uiText('Открытый текст · '),'message-plain'));item.append(stamp);row.append(avatar,item);area.append(row);}if(near||force)area.scrollTop=area.scrollHeight;}
 async function loadMessages(){const current=active;if(!contacts.find(c=>c.id===current)?.peer)return true;const d=await fetchCachedChat(current);if(!d||active!==current||chatCache.get(current)!==d||currentChatTag(current)!==d.tag)return false;messages=d.items;more=d.more;renderMessages();void markRead();return true;}
 
@@ -2007,7 +2079,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.105';
+const CLIENT_VERSION='1.9.107';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -2328,7 +2400,7 @@ function showSettings(){
   settingsGroup(settingsRow(uiText('Мой профиль'),'profile','coral',showProfile)),
   settingsGroup(
    settingsRow(uiText('Мои ИИ'),'ai','purple',showAgentList),
-   ...(typeof groupsMvpEntry!=='undefined'&&groupsMvpEntry?[settingsRow(uiText('Вступить по приглашению'),'link','purple',()=>groupsMvpJoin())]:[]),
+   ...(typeof groupsMvpEntry!=='undefined'&&groupsMvpEntry?[settingsRow(uiText('Вступить по приглашению'),'link','purple',()=>groupsMvpJoin(null,true))]:[]),
    ...(typeof receiverAvailable!=='undefined'&&receiverAvailable?[settingsRow(uiText('API-приёмник'),'link','blue',showReceiverFeed)]:[]),
    settingsRow(uiText('Моя личная ссылка'),'link','green',()=>modal(uiText('Личная ссылка'),node('p',uiText('Никому не передавай эту ссылку. В ней есть ключ доступа к твоей истории.')),...linkBox(location.origin+'/#key='+encodeURIComponent(key)))),
    settingsRow(uiText('На главный экран'),'install','orange',()=>modal(uiText('Установить на телефон'),node('p',uiText('iPhone: открой страницу в Safari → Поделиться → На экран «Домой». Android: открой в Chrome → меню → Добавить на главный экран.'))))
@@ -3088,7 +3160,7 @@ for(const id of ['chat-call-audio','chat-call-video','chat-search-toggle','chat-
  const svg=$(id)?.querySelector('svg');if(typeof profileRecessIcon==='function'&&svg?.getAttribute?.('viewBox')==='0 0 24 24'&&!svg.querySelector('defs')){if(id==='chat-call-audio'||id==='chat-call-video')svg.replaceWith(profileRecessIcon(id==='chat-call-audio'?'phone':'video'));else profileRecessIcon(null,svg);}
 }
 
-$('modal').addEventListener('cancel',e=>{e.preventDefault();modalBack();});$('modal').addEventListener('close',()=>{if(!$('modal').open){clearModalHistory();cleanupMediaModal();$('modal-body').replaceChildren();}});
+$('modal').addEventListener('cancel',e=>{e.preventDefault();modalBack();});$('modal').addEventListener('close',()=>{if(!$('modal').open){syncChatPresentation([],true);clearModalHistory();cleanupMediaModal();$('modal-body').replaceChildren();}});
 const attachmentDraftArea=node('div',undefined,'media-upload-draft');attachmentDraftArea.id='media-upload-draft';attachmentDraftArea.hidden=true;attachmentDraftArea.setAttribute('role','status');$('composer').before(attachmentDraftArea);
 $('attach-media').onclick=()=>{if(mediaUploadDrafts.has(active)){void openMediaUploadDraft(active).catch(e=>toast(e.message));return;}if(!active||contacts.find(c=>c.id===active)?.e2ee_secure){toast(uiText('В защищённом чате вложения пока недоступны'));return;}if(mediaUploadBusy){toast(uiText('Дождись текущей попытки'));return;}mediaChosenContact={contact:active,sessionKey:key};$('media-file').click();};
 $('media-file').onchange=()=>{const file=$('media-file').files?.[0],choice=mediaChosenContact;$('media-file').value='';mediaChosenContact=null;if(file&&choice&&choice.sessionKey===key&&choice.contact===active)showMediaPreview(file,choice.contact).catch(e=>toast(e.message));};
@@ -3521,7 +3593,7 @@ function groupsMvpCreate(){
   btn(uiText('Создать'),async()=>{if(!consent.check.checked)throw Error(uiText('Подтверди предупреждение'));if(!title.value.trim())throw Error(uiText('Укажи название'));const data=await groupsMvpCall('create',{title:title.value.trim(),avatar:await groupsMvpAvatar(avatar),consent:true,requestId},epoch,screen);if(groupsMvpOpen())await groupsMvpView(data.group.id);},'primary'),
   btn(uiText('Список групп'),groupsMvpList));
 }
-function groupsMvpJoin(invite=null){
+function groupsMvpJoin(invite=null,fromSettings=false){
  groupsMvpBackGroup=null;
  const epoch=groupsMvpEpoch,screen=++groupsMvpScreen,field=node('textarea'),consent=groupsMvpConsent(uiText('Согласен вступить в группу без сквозного шифрования.')),rejoin=groupsMvpConsent(uiText('При повторе согласен заменить точно отклонённую попытку; при новом участии старая история меняется только после успеха.'));
  field.setAttribute('aria-label',uiText('Вставить ссылку-приглашение'));field.placeholder=uiText('Ссылка-приглашение в группу');field.maxLength=3000;
@@ -3531,9 +3603,16 @@ function groupsMvpJoin(invite=null){
   return groupsMvpDecode(field.value.trim());
  }
  async function decide(accept){const i=readInvite();if(!i||i.expires<=Date.now())throw Error(uiText('Приглашение недействительно или уже истекло'));if(accept&&!consent.check.checked)throw Error(uiText('Подтверди предупреждение'));
-  const data=await groupsMvpCall(accept?'accept':'refuse',{invite:i,consent:accept,...(accept?{rejoinConfirm:rejoin.check.checked}:{})},epoch,screen);if(data.status==='rejoin-waiting'){toast(data.warning||uiText('Операция не подтверждена. Старая история сохранена. Повтори эту же ссылку.'));return;}if(data.code==='group_unjoined_denied'){toast(uiText('Приглашение отклонено. Вставь правильное и подтверди замену отклонённой попытки.'));groupsMvpJoin();return;}invite=null;field.value='';if(groupsMvpOpen()){toast(uiText('Статус: ')+data.status);if(accept&&['active','queued','waiting'].includes(data.status))await groupsMvpView(i.group);else await groupsMvpList();}
+  const data=await groupsMvpCall(accept?'accept':'refuse',{invite:i,consent:accept,...(accept?{rejoinConfirm:rejoin.check.checked}:{})},epoch,screen);if(data.status==='rejoin-waiting'){toast(data.warning||uiText('Операция не подтверждена. Старая история сохранена. Повтори эту же ссылку.'));return;}if(data.code==='group_unjoined_denied'){toast(uiText('Приглашение отклонено. Вставь правильное и подтверди замену отклонённой попытки.'));groupsMvpJoin(null,fromSettings);return;}invite=null;field.value='';if(groupsMvpOpen()){toast(uiText('Статус: ')+data.status);if(accept&&['active','queued','waiting'].includes(data.status))await groupsMvpView(i.group);else await groupsMvpList();}
  }
- groupsMvpDialog(uiText('Группы · приглашение'),node('p',uiText(groupsMvpWarning)),invite?node('h3',invite.title):field,consent.box,rejoin.box,btn(uiText('Вступить'),()=>decide(true),'primary'),btn(uiText('Отказаться'),()=>decide(false),'danger'),btn(uiText('Список групп'),groupsMvpList));
+ const title=uiText('Группы · приглашение'),children=[node('p',uiText(groupsMvpWarning)),invite?node('h3',invite.title):field,consent.box,rejoin.box,btn(uiText('Вступить'),()=>decide(true),'primary'),btn(uiText('Отказаться'),()=>decide(false),'danger'),btn(uiText('Список групп'),groupsMvpList)];
+ // Only the explicit Settings entry is a nested screen. Keep its Back stack on
+ // the initial warning and a definitively rejected retry; normal group navigation
+ // (including external invite links, accepted/refused joins and the group list)
+ // still clears history and never suspends an invite field or a group token.
+ const insideSettings=fromSettings&&$('modal').open&&($('modal-title').textContent===uiText('Настройки')||($('modal-title').textContent===title&&modalHistory.at(-1)?.title===uiText('Настройки')));
+ if(insideSettings){clearTimeout(groupsMvpTimer);groupsMvpTimer=0;modal(title,...children);}
+ else groupsMvpDialog(title,...children);
 }
 function groupChatAvatar(state){
  const avatar=node('span',state.title.slice(0,1).toUpperCase(),'avatar');
@@ -3629,7 +3708,7 @@ async function groupsMvpView(group,after=null){
  groupsMvpBackGroup=null;
  const body=node('section',undefined,'group-chat-screen'),header=btn('',()=>groupsMvpProfile(group),'group-chat-profile');
  header.setAttribute('aria-label',uiText('Настройки группы'));const description=node('span',undefined,'group-chat-description');
- const titleLine=node('span',undefined,'group-chat-titleline');titleLine.append(node('strong',state.title));description.append(titleLine,node('small',uiText('Участники · ')+data.members.length+' · '+uiText('Без сквозного шифрования')));header.append(groupChatAvatar(state),description,node('span','⋯','group-chat-more'));body.groupHeader=header;
+ const titleLine=node('span',undefined,'group-chat-titleline');titleLine.append(node('strong',state.title));description.append(titleLine,node('small',uiText('Участники · ')+data.members.length+' · '+uiText('Без сквозного шифрования')));header.append(groupChatAvatar(state),description,node('span','⋯','group-chat-more'));body.groupHeader=header;body.dataset.groupChatId=group;
  let publishedAi=new Map();
  async function readAiTranscript(page){
   if(!aiAgents||!groupAiOwner(page))return new Map();
