@@ -30,7 +30,7 @@ function el(tag,text,cl){
   setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this[k];},addEventListener(k,f){events[k]=f;},emit(k){events[k]?.();},pause(){},load(){},querySelector(){return null;}
  };
 }
-function fixture(t,{online=true,bytes=new Map(),gate=false}={}){
+function fixture(t,{online=true,bytes=new Map(),gate=false,deadline=20000,doc={}}={}){
  const root=el('div');root.root=true;let observer,activeRequests=0,maxActive=0;const requests=[],revoked=[],urls=[],blocked=new Map(),nav={onLine:online};let failIds=new Set();
  class Observer{
   constructor(callback){this.callback=callback;this.targets=new Set();observer=this;}
@@ -46,7 +46,7 @@ function fixture(t,{online=true,bytes=new Map(),gate=false}={}){
   finally{activeRequests--;}
  };
  const URLmock={createObjectURL(blob){urls.push(blob);return 'blob:fixture-'+urls.length;},revokeObjectURL(u){revoked.push(u);}};
- const client=new Function('node','btn','fetch','URL','IntersectionObserver','navigator','key','active','contacts','$','recordIcon','document',code+renderFixture+';return {renderMediaBubble,resetInlinePreviewObserver,clearInlineRecordedPlayers,inlinePreviewViews,inlinePreviewPlan,inlineAttachmentCache,inlineAttachmentPending,inlinePreviewFailures,retryInlinePreviews,refreshFixtureMessages,setActive:v=>active=v,setKey:v=>key=v};')(el,(text,onclick,cls)=>Object.assign(el('button',text,cls),{onclick}),fetch,URLmock,Observer,nav,'fixture-owner','fixture-chat',[{id:'fixture-chat',peer:'fixture'}],()=>root,()=>el('svg'),{});
+ const client=new Function('node','btn','fetch','URL','IntersectionObserver','navigator','key','active','contacts','$','recordIcon','document',code.replace('mediaFetchTimeout=20000','mediaFetchTimeout='+deadline)+renderFixture+';return {renderMediaBubble,resetInlinePreviewObserver,clearInlineRecordedPlayers,inlinePreviewViews,inlinePreviewPlan,inlineAttachmentCache,inlineAttachmentPending,inlinePreviewFailures,retryInlinePreviews,scheduleInlinePreviewDrain,refreshFixtureMessages,setActive:v=>active=v,setKey:v=>key=v};')(el,(text,onclick,cls)=>Object.assign(el('button',text,cls),{onclick}),fetch,URLmock,Observer,nav,'fixture-owner','fixture-chat',[{id:'fixture-chat',peer:'fixture'}],()=>root,()=>el('svg'),doc);
  const rows=new Map();
  function render(messages){client.resetInlinePreviewObserver(true);root.replaceChildren();rows.clear();for(const m of messages){const bubble=el('div',undefined,'bubble '+m.direction);root.append(bubble);client.renderMediaBubble(bubble,'fixture-chat',m);rows.set(m.id,bubble);}}
  const view=n=>[...client.inlinePreviewViews.values()].find(v=>v.m.id===id(n));
@@ -152,4 +152,29 @@ test('combined sync loadMessages rerender preserves visible photo plan while old
  h.release(7);h.release(8);await until(()=>h.client.inlineAttachmentPending.size===0,'old requests settle during observer gap');
  assert.deepEqual(cacheIds(h).sort((a,b)=>a-b),[1,2,3,4,5,6]);
  assert.equal(h.requests.length,8);h.emit(1,2,3,4,5,6);await new Promise(r=>setTimeout(r,25));assert.equal(h.requests.length,8);
+});
+
+test('abort-ignoring transport cannot monopolize both slots; timeout exposes file fallback and late bytes cannot mount',async t=>{
+ const m=await Promise.all([1,2,3,4].map(n=>msg(n))),h=fixture(t,{gate:true,deadline:100});
+ h.render(m);h.emit(1,2,3,4);await until(()=>h.requests.length===2,'two blocked newest');
+ await until(()=>h.requests.length>=4,'stalled slots independently freed');assert.deepEqual(requested(h).slice(0,4),[4,3,2,1]);
+ assert.ok(h.requests.slice(0,2).every(r=>r.signal.aborted));
+ assert.equal(h.client.inlinePreviewFailures.get(h.view(4).slot).permanent,false);
+ assert.match(h.view(4).feedback.textContent,/Связь прервалась/);
+ assert.equal(h.view(4).target.classList.contains('photo-inline-pending'),false);
+ // The transport ignored abort and eventually responded. Its timed out result
+ // cannot create a URL or displace a legitimate preview.
+ h.release(4);h.release(3);await new Promise(r=>setTimeout(r,15));
+ assert.equal(h.urls.length,0);assert.equal(h.client.inlineAttachmentCache.size,0);
+ h.release(2);h.release(1);await until(()=>cacheIds(h).includes(1)&&cacheIds(h).includes(2),'older photos finish');
+ assert.ok(!cacheIds(h).includes(4));assert.ok(!cacheIds(h).includes(3));
+ assert.equal(h.client.inlineAttachmentPending.size,0);
+});
+test('background viewport does not start new preview downloads; foreground schedules pending visible work',async t=>{
+ const m=await msg(1),doc={hidden:true},h=fixture(t,{doc});
+ h.render([m]);h.emit(1);await new Promise(r=>setTimeout(r,25));assert.equal(h.requests.length,0);
+ doc.hidden=false;h.client.scheduleInlinePreviewDrain();await until(()=>cacheIds(h).includes(1),'foreground');
+ assert.deepEqual(requested(h),[1]);
+ assert.match(app,/window.addEventListener\('pageshow',\(\)=>scheduleInlinePreviewDrain\(\)\)/);
+ assert.match(app,/document.addEventListener\('visibilitychange',\(\)=>\{if\(!document.hidden\)scheduleInlinePreviewDrain\(\);\}\)/);
 });

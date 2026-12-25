@@ -38,3 +38,17 @@ test('actual lock updates keep verified and unverified geometry, aria, and stale
  state.ready=false;await ctx.update(c);assert.equal(b.glyph,'unlock');assert.equal(flags.has('verified'),false);assert.equal(b['aria-label'],b.title);
  state.ready=true;ctx.active='different';await ctx.update(c);assert.equal(b.glyph,'unlock');ctx.active='peer';state.throw=true;await ctx.update(c);assert.equal(b.glyph,'unlock');assert.equal(flags.has('verified'),false);assert.equal(b['aria-label'],b.title);
 });
+
+test('ordinary header has equal visible 36px materials within uncut 44px interactive controls',()=>{
+ const narrow=css.slice(css.indexOf('/* Ordinary chat header:'),css.indexOf('/* SourceAlpha interior filter'));
+ assert.match(narrow,/#chat \.chat-head :is\(#back,#chat-search-toggle,#e2ee-toggle,#chat-menu\)\{width:44px;height:44px;min-width:44px;min-height:44px;flex-basis:44px\}/);
+ assert.match(narrow,/::before\{content:"";position:absolute;inset:3px;border-radius:50%;background:radial-gradient/);
+ assert.match(narrow,/z-index:-1;pointer-events:none/);
+ assert.match(narrow,/#chat \.chat-call-actions\{position:relative;isolation:isolate;background:transparent;box-shadow:none;overflow:visible\}/);
+ assert.match(narrow,/#chat \.chat-call-actions::before\{content:"";position:absolute;inset:4px 0;border-radius:999px;background:var\(--deep-disc\)/);
+ assert.match(css,/\.chat-call-actions button\{height:44px;width:44px;min-height:44px;min-width:44px/);
+ assert.match(narrow,/@media\(forced-colors:none\)/);
+ assert.doesNotMatch(narrow,/clip-path|pointer-events:none[^}]*\}[^}]*:focus-visible/);
+ assert.equal(44-2*1-2*3,36);assert.equal(44-2*4,36);
+ assert.match(narrow,/svg\{width:22px;height:22px\}/);
+});

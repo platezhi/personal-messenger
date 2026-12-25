@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=6';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.119-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.121-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -1788,7 +1788,7 @@ async function showAiDialog(p,before=null){
  const attach=btn('📎',()=>{if(!attach.disabled&&!attach.hidden)attachmentInput.click?.();},'ai-chat-icon ai-chat-attach');
  attach.hidden=true;attach.setAttribute('aria-label',uiText('Выбрать файл для анализа'));attach.title=uiText('Выбрать файл для анализа');aiChatUseIcon(attach,'#attach-media svg');
 
- compose.append(plus,attach,field,send);footer.append(formatMenu,attachmentPreview,attachmentInput,compose,setup);
+ compose.append(field,plus,attach,send);footer.append(formatMenu,attachmentPreview,attachmentInput,compose,setup);
  screen.dataset.aiChatProvider=p;screen.append(notice,toolbar,history,footer);modal(title,screen);
  // The standard back button stays in the shared modal header; only this view adds
  // a small provider avatar. Static textContent remains the exact provider name.
@@ -2224,7 +2224,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.119';
+const CLIENT_VERSION='1.9.121';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -2928,6 +2928,19 @@ function inlineVisualNode(contact,m,blob,mime){
  element.addEventListener('error',()=>{wrap.classList.remove('photo-inline-ready');wrap.replaceChildren(node('small',uiText('Предпросмотр недоступен. Открой файл для скачивания.')));},{once:true});
  element.src=url;return {node:wrap,media:element,url,size:blob.size,contact,m,blob,mime};
 }
+// A browser may delay fetch/body cancellation (e.g. while a tab is suspended).
+// Settle the preview slot independently of AbortSignal, with the same bounded
+// deadline. Late transport results cannot publish a cache entry or preview.
+function fetchInlinePreviewWithinDeadline(contact,m,sessionKey,controller){
+ return new Promise((resolve,reject)=>{
+  const signal=controller.signal;let settled=false;
+  const finish=(fn,value)=>{if(settled)return;settled=true;clearTimeout(timer);signal.removeEventListener('abort',cancel);fn(value);};
+  const cancel=()=>finish(reject,mediaTransferError(uiText('Чат или сеанс изменился')));
+  const timer=setTimeout(()=>{finish(reject,mediaTransferError(uiText('Время ожидания истекло. Попробуй ещё раз.'),true));controller.abort();},mediaFetchTimeout);
+  if(signal.aborted){cancel();return;}signal.addEventListener('abort',cancel,{once:true});
+  fetchVerifiedMedia(contact,m,sessionKey,signal).then(value=>finish(resolve,value),error=>finish(reject,error));
+ });
+}
 async function loadInlineAttachment(contact,m){
  const slot=mediaSlot(contact,m),cached=inlineAttachmentCache.get(slot);
  if(cached){inlineAttachmentCache.delete(slot);inlineAttachmentCache.set(slot,cached);return cached;}
@@ -2935,7 +2948,7 @@ async function loadInlineAttachment(contact,m){
  if(inlineAttachmentPending.size>=inlineAttachmentConcurrent)throw Error(uiText('Дождись загрузки другого превью'));
  const sessionKey=key,epoch=inlineMediaEpoch,controller=new AbortController(),job={controller};
  job.promise=(async()=>{
-  const {blob,mime}=await fetchVerifiedMedia(contact,m,sessionKey,controller.signal);
+  const {blob,mime}=await fetchInlinePreviewWithinDeadline(contact,m,sessionKey,controller);
   if(!validInlineContext(contact,sessionKey,epoch))throw Error(uiText('Чат изменился'));
   if(!mime.startsWith('image/')&&!mime.startsWith('video/'))throw Error(uiText('Предпросмотр недоступен. Файл можно сохранить.'));
   const entry=inlineVisualNode(contact,m,blob,mime);inlineAttachmentCache.set(slot,entry);
@@ -2985,7 +2998,7 @@ function paintInlinePreview(v,state,message=''){
  const labels={idle:label+uiText(' · Предпросмотр'),queued:label+uiText(' · Ожидает загрузки'),loading:label+uiText(' · Загружается…'),retry:uiText('Связь прервалась. Повторим загрузку.'),budget:uiText('Лимит видимых превью. Открой файл.'),manual:uiText('Предпросмотр доступен вручную.'),failed:uiText('Предпросмотр недоступен.')};
  v.feedback.textContent=message||labels[state]||labels.idle;
  v.load.hidden=!(state==='manual'||state==='failed'&&!inlinePreviewFailures.get(v.slot)?.permanent);
- v.target.classList?.toggle('photo-inline-pending',photo&&['idle','queued','loading','retry'].includes(state));
+ v.target.classList?.toggle('photo-inline-pending',photo&&['idle','queued','loading'].includes(state));
 }
 function mountInlinePreview(slot,entry){
  const v=inlinePreviewViews.get(slot);if(!inlinePreviewCurrent(v)||!v.placeholder||inlineAttachmentCache.get(slot)!==entry)return;
@@ -2995,6 +3008,7 @@ function mountInlinePreview(slot,entry){
 }
 function drainInlinePreviews(){
  clearTimeout(inlinePreviewRetryTimer);inlinePreviewRetryTimer=null;
+ if(typeof document!=='undefined'&&document.hidden)return;
  const wanted=inlinePreviewPlan();let nextRetry=Infinity;
  for(const v of [...inlinePreviewViews.values()]){
   if(!inlinePreviewCurrent(v)||!v.placeholder)continue;
@@ -3297,6 +3311,8 @@ $('record-pause').addEventListener('click',toggleRecordPause);
 $('record-send').replaceChildren(recordIcon('send'));$('record-send').addEventListener('click',()=>finishInlineRecording(true));
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&inlineRecord?.recorder)cancelInlineRecording();else if(document.hidden)clearDraftPlayer();else if(!inlineRecord)renderRecordDraft();});
 window.addEventListener('online',()=>retryInlinePreviews());
+window.addEventListener('pageshow',()=>scheduleInlinePreviewDrain());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleInlinePreviewDrain();});
 window.addEventListener('pagehide',()=>{cancelInlineRecording();clearDraftPlayer();clearInlineRecordedPlayers();});
 window.addEventListener('pagehide',()=>{mediaChosenContact=null;closeMediaViewIfOpen();for(const draft of mediaUploadDrafts.values())stopMediaDraftAttempt(draft);});
 paintRecordMode();

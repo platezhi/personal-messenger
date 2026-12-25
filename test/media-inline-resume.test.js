@@ -167,3 +167,15 @@ test('explicit local upload cancellation is settled and keeps original file/mess
  await assert.rejects(c.cancelMediaUploadDraft(draft),/Связь прервалась/);assert.equal(c.mediaUploadDrafts.get(cid),draft);
  fail=false;await c.cancelMediaUploadDraft(draft);assert.equal(c.mediaUploadDrafts.has(cid),false);assert.deepEqual(calls,[['/api/media-cancel',{contact:cid,id:draft.messageId}],['/api/media-cancel',{contact:cid,id:draft.messageId}]]);
 });
+
+test('sent photo reload is verified from its own server even when the recipient is offline',async t=>{
+ const {a,b,cid,offline}=await pair(t),data=dataOf(8192),meta=await msg(81,data),sentId=meta.id,uploadLog=[],reloadLog=[];
+ const sender=makeClient({key:a.key,active:cid,fetch:clientFetch(a,uploadLog)});
+ await sender.sendMediaFile(new File([data],'fixture.png',{type:'image/png'}),cid,{},sentId);
+ sender.clearInlineRecordedPlayers();offline.add(b.origin);
+ // Fresh local browser context, no blob URL/cache from the upload and no peer.
+ const reopened=makeClient({key:a.key,active:cid,fetch:clientFetch(a,reloadLog)});
+ const verified=await reopened.fetchVerifiedMedia(cid,meta,a.key);
+ assert.deepEqual(new Uint8Array(await verified.blob.arrayBuffer()),data);assert.equal(verified.mime,'image/png');
+ assert.deepEqual(reloadLog.map(x=>x.path),['/api/media']);
+});

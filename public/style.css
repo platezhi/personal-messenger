@@ -482,14 +482,14 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-119;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-121;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
-#sidebar>.bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding:1px 5px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid transparent;border-radius:999px;background:linear-gradient(150deg,#fff 0%,#f6f7f9 48%,#e8eaee 100%);box-shadow:inset 0 1px 2px #fff,inset 0 -2px 4px #b6bcc52e,0 4px 9px #26354a28;container-type:inline-size}
+#sidebar>.bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding:0 1px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid #d9dce1;border-radius:999px;background:linear-gradient(150deg,#fff,#f7f8fa);box-shadow:0 2px 5px #26354a14;container-type:inline-size}
 .bottom-nav-button{border:0;border-radius:999px;padding:3px 4px;min-height:44px;gap:5px;flex-direction:row;min-width:0;color:#353b43;font-size:12px;font-weight:600;line-height:1.25;background:transparent;box-shadow:none}
 .bottom-nav-button>span:not(.nav-unread){min-width:0;white-space:nowrap;line-height:1.25}
-.bottom-nav-button[aria-pressed="true"]{background:linear-gradient(155deg,#e2e6eb,#f5f7fa);color:#292f37;font-weight:650;box-shadow:inset 0 1px 3px #3b4a5c22}
+.bottom-nav-button[aria-pressed="true"]{background:linear-gradient(155deg,#e7eaee,#eff1f4);color:#292f37;font-weight:650;box-shadow:none}
 .bottom-nav-button svg{width:23px;height:23px}
 /* The inline SVG filter shades only the glyph interior, never the porcelain outside. */
 .bottom-nav-button svg{stroke-width:2.4;color:#545b65}
@@ -497,9 +497,9 @@ dialog::backdrop{background:#0005}
 #nav-calls svg path{fill:none;stroke-width:1.8}
 .bottom-nav-button:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
 .nav-unread{top:-2px;left:auto;right:1px;height:17px;min-width:17px;border:1px solid var(--panel);background:#c42638;color:#fff;padding:0 4px;font-size:10px;line-height:1}
-:root[data-theme="dark"] #sidebar>.bottom-nav{background:linear-gradient(150deg,#37393e 0%,#2b2d32 48%,#222429 100%);box-shadow:inset 0 1px 2px #ffffff19,0 4px 10px #0006}
+:root[data-theme="dark"] #sidebar>.bottom-nav{border-color:#454851;background:linear-gradient(150deg,#303238,#282a30);box-shadow:0 2px 5px #0004}
 :root[data-theme="dark"] .bottom-nav-button{color:#e3e6eb}
-:root[data-theme="dark"] .bottom-nav-button[aria-pressed="true"]{background:linear-gradient(155deg,#202228,#353840);color:#f9fafb;box-shadow:inset 0 1px 3px #0005}
+:root[data-theme="dark"] .bottom-nav-button[aria-pressed="true"]{background:linear-gradient(155deg,#3b3e46,#34363e);color:#f9fafb;box-shadow:none}
 :root[data-theme="dark"] .bottom-nav-button svg{color:#dce2e9}
 @container (max-width:310px){.bottom-nav-button{font-size:11px;gap:4px;padding-inline:3px}.bottom-nav-button svg{width:20px;height:20px}}
 @media(max-width:680px){#sidebar>.bottom-nav{margin-bottom:max(12px,env(safe-area-inset-bottom,0px));width:calc(100% - 28px)}}
@@ -771,7 +771,7 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 @media(max-width:680px){#modal.detail-sheet.photo-gallery[open]{height:var(--app-vh,100dvh);top:var(--app-vtop,0px);bottom:auto}}
 
 /* Automatic photo preview is quietly queued; keep the file fallback visible only
-   when delivery/decoding fails, the browser cannot observe, or the budget is full. */
+   when transfer/decoding fails or retries, the browser cannot observe, or the budget is full. */
 .bubble:has(>.photo-inline-pending)>.media-file-label,.bubble:has(>.photo-inline-pending)>.media-open{display:none}
 .photo-inline-pending{min-height:44px;align-content:center}
 .photo-inline-pending>small{font-size:13px;color:var(--muted);text-align:center}
@@ -1475,6 +1475,22 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
  .chat-call-actions,.chat-call-actions button,.chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu),:root[data-theme="dark"] .chat-head :is(#chat-search-toggle,#e2ee-toggle,#chat-menu),.chat-search-open .chat-head #chat-search-toggle,:root[data-theme="dark"] .chat-search-open .chat-head #chat-search-toggle,#composer:not(.recording)>:is(#record-mode,#voice-record),:is(#record-pause,.photo-gallery-action,.deep-info-action,.ai-contact-add,#clear-search,#chat-search-close,.attachment-send){background:ButtonFace;color:ButtonText;box-shadow:none;outline:1px solid ButtonText}
 }
 
+/* Ordinary chat header: one 36px visible material inside each 44px hit box.
+   Transparent surrounding space is clickable, not clipped; the call pair shares
+   one material layer. All focus and forced-color outlines stay on actual controls. */
+#chat .chat-head :is(#back,#chat-search-toggle,#e2ee-toggle,#chat-menu){width:44px;height:44px;min-width:44px;min-height:44px;flex-basis:44px}
+@media(forced-colors:none){
+ #chat .chat-head :is(#back,#chat-search-toggle,#e2ee-toggle,#chat-menu),:root[data-theme="dark"] .chat-search-open #chat .chat-head #chat-search-toggle{position:relative;isolation:isolate;background:transparent;box-shadow:none;border-color:transparent}
+ #chat .chat-head :is(#back,#chat-search-toggle,#e2ee-toggle,#chat-menu)::before{content:"";position:absolute;inset:3px;border-radius:50%;background:radial-gradient(circle at 30% 22%,#388bd6 0%,#3384d6 48%,#2566b3 100%);box-shadow:0 2px 5px #152b4030;z-index:-1;pointer-events:none}
+ :root[data-theme="dark"] #chat .chat-head :is(#back,#chat-search-toggle,#e2ee-toggle,#chat-menu)::before{box-shadow:0 2px 5px #0005}
+ .chat-search-open #chat .chat-head #chat-search-toggle::before{box-shadow:inset 0 2px 3px #17487955,0 2px 5px #152b4030}
+ :root[data-theme="dark"] .chat-search-open #chat .chat-head #chat-search-toggle::before{box-shadow:inset 0 2px 3px #102c4e66,0 2px 5px #0005}
+ #chat .chat-head :is(#back,#chat-search-toggle,#e2ee-toggle,#chat-menu) svg{width:22px;height:22px}
+ #chat .chat-call-actions{position:relative;isolation:isolate;background:transparent;box-shadow:none;overflow:visible}
+ #chat .chat-call-actions::before{content:"";position:absolute;inset:4px 0;border-radius:999px;background:var(--deep-disc);box-shadow:var(--deep-shadow);z-index:-1;pointer-events:none}
+ #chat .chat-call-actions button+button::before{top:14px;bottom:14px}
+}
+
 /* SourceAlpha interior filter for actual call, record, media and search glyphs. */
 :is(.chat-call-actions,#record-mode,#voice-record,#record-pause,.photo-gallery-action,#clear-search,#chat-search-close) svg{stroke-width:2.45}
 :root[data-theme="dark"] :is(.chat-call-actions,#record-mode,#voice-record,#record-pause,.photo-gallery-action,#clear-search,#chat-search-close) .profile-recess-lip{flood-opacity:.25}
@@ -1620,3 +1636,52 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 .owner-key-screen{display:grid;gap:12px;min-width:0}
 .owner-key-screen>.owner-key-value:not([hidden]){display:block;min-width:0;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);font:600 16px/1.55 ui-monospace,monospace;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 .owner-key-screen>button{min-height:44px;width:100%}
+
+/* Unified composer card. Existing controls remain direct children, in text-first
+   DOM/focus order; recording and upload UI keep their established geometry. */
+#composer:not(.recording),
+#modal.detail-sheet .ai-chat-compose,
+#modal.detail-sheet .group-chat-compose{
+ display:grid;grid-template-rows:auto auto;align-items:center;align-content:start;gap:4px 6px;
+ min-width:0;flex:none;padding:6px;border:1px solid var(--input-line);border-radius:24px;background:var(--input)
+}
+#composer:not(.recording){
+ grid-template-columns:44px minmax(0,1fr) repeat(3,44px);
+ margin:6px max(14px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))
+}
+#composer:not(.recording)>#message,#modal.detail-sheet .ai-chat-compose>.ai-chat-field,#modal.detail-sheet .group-chat-compose>.group-chat-field{
+ grid-column:1/-1;grid-row:1;width:100%;min-width:0;min-height:46px;margin:0;padding:8px 8px;
+ border:0;border-radius:16px;background:transparent;box-shadow:none;align-self:start
+}
+#composer:not(.recording)>#attach-media{grid-area:2/1}
+#composer:not(.recording)>#voice-record{grid-area:2/3}
+#composer:not(.recording)>#record-mode{grid-area:2/4}
+#composer:not(.recording)>.send{grid-area:2/5}
+#modal.detail-sheet .ai-chat-compose{grid-template-columns:44px 44px minmax(0,1fr) 44px}
+#modal.detail-sheet .ai-chat-compose>.ai-chat-plus{grid-area:2/1}
+#modal.detail-sheet .ai-chat-compose>.ai-chat-attach{grid-area:2/2}
+#modal.detail-sheet .ai-chat-compose:has(>.ai-chat-plus[hidden])>.ai-chat-attach{grid-area:2/1}
+#modal.detail-sheet .ai-chat-compose>.ai-chat-send{grid-area:2/4}
+#modal.detail-sheet .ai-chat-compose>:is(.ai-chat-icon,.ai-chat-send){margin-bottom:0;align-self:center}
+#modal.detail-sheet .group-chat-compose{
+ grid-template-columns:minmax(0,1fr) 44px;
+ margin:6px max(14px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))
+}
+#modal.detail-sheet .group-chat-compose>.group-ai-human-choice{grid-area:2/1;justify-self:start;align-self:center;min-width:44px;min-height:44px;max-width:100%}
+#modal.detail-sheet .group-chat-compose>.group-chat-send{grid-area:2/2}
+#app.keyboard-open #composer:not(.recording){margin-bottom:8px;padding-bottom:6px}
+#modal.detail-sheet .group-chat-compose:has(>.group-chat-field:focus){margin-bottom:8px}
+#app>#modal.desktop-chat-docked .group-chat-compose{padding-inline:6px;margin-inline:max(18px,5%)}
+@media(max-width:350px){
+ #composer:not(.recording),#modal.detail-sheet .group-chat-compose{margin-inline:max(10px,env(safe-area-inset-left,0px)) max(10px,env(safe-area-inset-right,0px));gap:4px}
+ #modal.detail-sheet .ai-chat-compose{gap:4px}
+}
+@media(hover:hover) and (pointer:fine){
+ #composer:not(.recording):has(>#message:focus-visible),
+ #modal.detail-sheet .ai-chat-compose:has(>.ai-chat-field:focus-visible),
+ #modal.detail-sheet .group-chat-compose:has(>.group-chat-field:focus-visible){border-color:var(--link)}
+}
+@media(forced-colors:active){
+ #composer:not(.recording),#modal.detail-sheet .ai-chat-compose,#modal.detail-sheet .group-chat-compose{border-color:ButtonText;background:Canvas}
+ #composer:not(.recording)>#message:focus-visible,#modal.detail-sheet .ai-chat-compose>.ai-chat-field:focus-visible,#modal.detail-sheet .group-chat-compose>.group-chat-field:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
+}
