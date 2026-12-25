@@ -38,7 +38,7 @@ test('shared phone/chat/video use unique local exact nav SourceAlpha masks and c
    assert.equal(inside.attrs.in2,name+'Mask');assert.equal(inside.attrs.operator,'in');
   }
   assert.equal(find(filter,x=>x.tag==='feMerge').children.map(x=>x.attrs.in).join(','),'SourceGraphic,innerShade,innerLight');
-  assert.ok(group.children.every(x=>['path','rect','circle'].includes(x.tag)));
+  assert.ok(group.children.every(x=>['path','rect','circle'].includes(x.tag)));assert.equal(icon.attrs['stroke-width'],'1.5');assert.ok(group.children.every(x=>x.attrs['stroke-width']==='1.5'));assert.equal(find(filter,x=>x.attrs.result==='ShadeOffset').attrs.dx,'0.5');assert.equal(find(filter,x=>x.attrs.result==='ShadeOffset').attrs.dy,'0.6');assert.equal(find(filter,x=>x.attrs.result==='ShadeColor').attrs['flood-opacity'],'0.76');assert.equal(find(filter,x=>x.attrs.result==='LightOffset').attrs.dy,'-0.45');
  }
  const second=f.ctx.icon('phone');ids.push(find(second,x=>x.tag==='filter').attrs.id);assert.equal(new Set(ids).size,5);
  const phone=find(svg[1],x=>x.tag==='path');assert.match(phone.attrs.d,/^M22 16.9/);assert.equal(phone.attrs.fill,'none');assert.equal(phone.attrs.transform,'translate(0.2 -1.1)');assert.equal(phone.attrs['stroke-width'],'1.5');assert.ok(find(svg[0],x=>x.attrs.d==='M8 10h8M8 14h5'));
@@ -49,7 +49,7 @@ test('continuous pill has no individual cards, 44+ hit targets, keyboard, narrow
  assert.match(block,/\.contact-profile-actions\{\s*gap:2px;padding:2px 6px;border:0;border-radius:999px;\s*background:linear-gradient/);
  assert.match(block,/\.contact-profile-actions>.profile-action\{\s*padding:3px 4px;background:transparent;border:0;border-radius:999px;[\s\S]*?min-width:44px;min-height:44px/);
  assert.match(block,/\.contact-profile-actions:has\(>\.profile-action:only-child\)\{grid-template-columns:minmax\(0,1fr\)\}/);
- assert.match(block,/\.profile-action-icon svg\{color:#545b65;stroke-width:2.4;fill:none\}/);
+ assert.match(block,/\.profile-action-icon svg\{color:#545b65;stroke-width:1.5;fill:none\}/);
  assert.match(block,/\.profile-action:disabled\{opacity:\.55;cursor:default\}/);
  assert.match(block,/\.profile-action:focus-visible\{outline:2px solid var\(--link\)/);
  assert.match(block,/:root\[data-theme="dark"\][\s\S]*?color:#dce2e9/);
@@ -88,3 +88,5 @@ test('profile magnifier opens and focuses the real existing chat-search field af
   assert.deepEqual(f.events,[['close']]);assert.equal(input.value,'');assert.equal(input.focused,true);assert.equal(bar.hidden,false);assert.equal(results.hidden,true);assert.equal(results.cleared,true);assert.equal(attributes['aria-expanded'],'true');assert.ok(classes.has('chat-search-open'));
  }
 });
+
+test('AI profile chat glyph uses the same thin stroke and graphite, existing capsule geometry and forced-color fallback',()=>{assert.match(app,/chat.append\(profileRecessIcon\('chat'\)\)/);assert.match(css,/#modal \.ai-profile-chat\.deep-ai-chat svg\{width:28px;height:28px;stroke-width:1.5;color:#545b65\}/);assert.match(css,/:root\[data-theme="dark"\] #modal \.ai-profile-chat\.deep-ai-chat svg\{color:#dce2e9\}/);assert.match(css,/#modal \.ai-profile-chat\.deep-ai-chat\{width:100%;min-height:52px;display:grid;place-items:center;border-radius:999px;border:0;background:var\(--deep-disc\)/);});

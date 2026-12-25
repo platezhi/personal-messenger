@@ -1,5 +1,5 @@
-import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=7';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.131-i18n1';
+import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=8';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.133-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -963,7 +963,7 @@ function profileRecessIcon(name,source=null){
  };
  // The lower/right porcelain lip is lit outside the cavity; the cavity's
  // own upper/left wall is dark. No cast shadow outside the symbol.
- if(shared){const tone=['phone','video'].includes(name)?{shade:[.5,.6,.4,'#15191f',.76],light:[-.35,-.45,.35,'#e4e9f0',.30]}:typeof UI_NAV_RECESS!=='undefined'?UI_NAV_RECESS:{shade:[.75,.9,.55,'#15191f',.88],light:[-.55,-.65,.5,'#e4e9f0',.30]};inner('Shade',...tone.shade);inner('Light',...tone.light);}
+ if(shared){const tone=typeof UI_NAV_RECESS!=='undefined'?UI_NAV_RECESS:{shade:[.5,.6,.4,'#15191f',.76],light:[-.35,-.45,.35,'#e4e9f0',.30]};svg.setAttribute('stroke-width','1.5');for(const shape of svg.children)shape.setAttribute('stroke-width','1.5');inner('Shade',...tone.shade);inner('Light',...tone.light);}
  else{filter.append(make('feOffset',{in:'SourceAlpha',dx:.7,dy:.85,result:'lipOffset'}),
    make('feGaussianBlur',{in:'lipOffset',stdDeviation:.23,result:'lipBlur'}),
    make('feComposite',{in:'lipBlur',in2:'SourceAlpha',operator:'out',result:'lipMask'}),
@@ -2217,7 +2217,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.131';
+const CLIENT_VERSION='1.9.133';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}

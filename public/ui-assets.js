@@ -5,7 +5,7 @@ export const UI_ASSET_FILES=freezeTree({avatarGlyphs:'/ui-avatar-glyphs-v1.svg',
 export const UI_AVATAR_TONES=freezeTree([
  ['#f3f5fa','#dce2ed','#b9c2d0'],['#fffaf2','#f2e9d9','#d6c9b7'],['#ebf6eb','#d3e4d3','#acbfad'],['#f9f2fc','#e7d9ef','#c5b5d2'],['#fff3ef','#f0d8cf','#d2afa1']
 ]);
-export const UI_NAV_RECESS=freezeTree({shade:[.75,.9,.55,'#15191f',.88],light:[-.55,-.65,.5,'#e4e9f0',.30]});
+export const UI_NAV_RECESS=freezeTree({shade:[.5,.6,.4,'#15191f',.76],light:[-.35,-.45,.35,'#e4e9f0',.30]});
 export const UI_COMPONENTS=freezeTree({
  headerBlue:{family:'shell',className:'round-action',minTarget:44},
  deepPorcelain:{family:'action',className:'deep-info-action',minTarget:44},
