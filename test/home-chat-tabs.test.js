@@ -14,11 +14,11 @@ const ids={g:'a'.repeat(32),source:'b'.repeat(32),pending:'c'.repeat(32),revoked
 function fixture(language='ru'){
  const es=Object.fromEntries(['contacts','home-chat-tabs','home-chat-filters','contacts-title','home-search-input','app','sidebar'].map(x=>[x,element('div')]));
  const contacts=[{id:'one',name:'Unread fixture',peer:'p',unread:2,last_message_at:2},{id:'two',name:'Read fixture',peer:'q',unread:0,last_message_at:3}];
- const config={provider:'gpt',source:'ai',configured:true,updated:4};let calls=0,opened=[],receiverData=[];
- const ctx=vm.createContext({key:'owner',me:'Owner',receiverAvailable:false,groupsMvpEntry:false,groupsMvpRows:[],groupsMvpBusy:1,agentInfo:{gpt:{name:'GPT'}},contacts,active:null,homeSection:'chats',contactRenderSig:'',chatCache:new Map(),storageByChat:{},callUsageByContact:{},uiText:x=>translateUi(language,x),uiLocale:()=>localeCode(language),node:element,btn:(text,fn,cl)=>({...element('button',text,cl),onclick:fn}),aiAvatar:()=>element('span'),paintAvatar(){},contactMatches:(c,q)=>c.name.toLowerCase().includes(q.toLowerCase()),uniqueContactCards:()=>contacts,chatWeight:()=>0,callBytes:()=>'',contactCallBytes:()=>0,$:id=>es[id],showReceiverFeed:s=>opened.push(['receiver',s]),groupsMvpView:g=>opened.push(['group',g]),groupsMvpList(){},groupStatusLabel:s=>s,showContactProfile(){},select(){},setHomeSection(){},renderCallHistory(){calls++;},document:{hidden:false},toast(){},api:async(path)=>{if(path==='ai-dialogs/list')return {version:1,sources:[{id:'personal'},{id:'ai'}],dialogs:[config]};if(path==='receiver/sources')return {sources:receiverData};throw Error(path);}});
+ const config={provider:'gpt',source:'ai',configured:true,updated:4};let aiData=[config],aiGate=true,calls=0,opened=[],receiverData=[];
+ const ctx=vm.createContext({key:'owner',me:'Owner',receiverAvailable:false,groupsMvpEntry:false,groupsMvpRows:[],groupsMvpBusy:1,agentInfo:{gpt:{name:'GPT'},grok:{name:'Grok'},claude:{name:'Claude'}},contacts,active:null,homeSection:'chats',contactRenderSig:'',chatCache:new Map(),storageByChat:{},callUsageByContact:{},uiText:x=>translateUi(language,x),uiLocale:()=>localeCode(language),node:element,btn:(text,fn,cl)=>({...element('button',text,cl),onclick:fn}),aiAvatar:()=>element('span'),paintAvatar(){},contactMatches:(c,q)=>c.name.toLowerCase().includes(q.toLowerCase()),uniqueContactCards:()=>contacts,chatWeight:()=>0,callBytes:()=>'',contactCallBytes:()=>0,$:id=>es[id],showReceiverFeed:s=>opened.push(['receiver',s]),groupsMvpView:g=>opened.push(['group',g]),groupsMvpList(){},groupStatusLabel:s=>s,showContactProfile(){},select(){},setHomeSection(){},renderCallHistory(){calls++;},document:{hidden:false},toast(){},api:async(path)=>{if(path==='ai-dialogs/list')return {version:1,sources:aiGate?[{id:'personal'},{id:'ai'}]:[{id:'personal'}],dialogs:aiData};if(path==='receiver/sources')return {sources:receiverData};throw Error(path);}});
  vm.runInContext(section+'\n'+groups+'\nglobalThis.ui={render:renderContacts,bar:aiDialogFilterBar,category:setHomeChatCategory,groups:updateHomeGroups,ai:aiDialogRefresh,receiver:applyReceiverCatalog,receiverGate:setReceiverAvailability,reset:aiDialogReset,section:s=>{homeSection=s;aiDialogFilterBar();renderContacts();}};',ctx);
  const updateReceiver=ctx.ui.receiver;ctx.ui.receiver=sources=>{receiverData=sources;updateReceiver(sources);};
- return {es,ctx,ui:ctx.ui,contacts,opened,calls:()=>calls,click:async(el,name)=>{const b=find(el,e=>e.tag==='button'&&e.textContent===name);assert.ok(b,name);return b.onclick();},rows:()=>es.contacts.children.filter(x=>x.className.split(' ').includes('contact')).map(r=>find(r,e=>e.tag==='strong')?.textContent)};
+ return {es,ctx,ui:ctx.ui,contacts,opened,setAi:rows=>{aiData=rows;},setAiGate:state=>{aiGate=state;},calls:()=>calls,click:async(el,name)=>{const b=find(el,e=>e.tag==='button'&&e.textContent===name);assert.ok(b,name);return b.onclick();},rows:()=>es.contacts.children.filter(x=>x.className.split(' ').includes('contact')).map(r=>find(r,e=>e.tag==='strong')?.textContent)};
 }
 test('default personal chats retain actual unread count and filter, no unsupported categories or filters',async()=>{
  const f=fixture();f.ui.bar();f.ui.render();const {es}=f;
@@ -39,14 +39,14 @@ test('actual catalogs yield one tab row, groups/AI/sources separate, no syntheti
  assert.deepEqual(es['home-chat-tabs'].children.map(x=>x.textContent),['Chats','Groups','AI']);
  f.ui.receiver([{id:ids.source,name:'Чаты',active:true,lastReceived:2},{id:ids.pending,name:'Not delivered',active:true,lastReceived:0},{id:ids.revoked,name:'Revoked',active:false,lastReceived:3}]);
  assert.deepEqual(es['home-chat-tabs'].children.map(x=>x.textContent),['Chats','Groups','AI','Sources']);
- assert.deepEqual(f.rows(),['Read fixture','Unread fixture']);assert.ok(!find(es['home-chat-tabs'],e=>['Mail','Important','Subscriptions'].includes(e.textContent)));
+ assert.deepEqual(f.rows(),['GPT','Read fixture','Unread fixture']);assert.ok(!find(es['home-chat-tabs'],e=>['Mail','Important','Subscriptions'].includes(e.textContent)));
  f.ui.section('contacts');assert.ok(es['home-chat-tabs'].hidden);const ownAI=find(es.contacts,e=>e.className==='ai-contact-section');assert.ok(ownAI);assert.equal(es.contacts.children[0],ownAI);assert.ok(find(ownAI,e=>e.textContent==='My AI agents'));assert.ok(find(ownAI,e=>e.textContent==='GPT'));assert.equal(f.contacts.length,2);assert.ok(find(ownAI,e=>e.attrs['aria-label']==='Add AI'));f.ui.section('chats');
  await f.click(es['home-chat-tabs'],'Groups');assert.equal(es['home-chat-filters'].hidden,true);assert.deepEqual(f.rows(),['Группы']);assert.equal(es['contacts-title'].textContent,'Groups');assert.equal(find(es.contacts,e=>e.className==='unread-badge'),undefined);
  await f.click(es['home-chat-tabs'],'AI');assert.deepEqual(f.rows(),['GPT']);assert.equal(es['home-chat-filters'].hidden,true);
  await f.click(es['home-chat-tabs'],'Sources');assert.equal(es['contacts-title'].textContent,'Sources');assert.deepEqual(f.rows(),['Чаты']);assert.equal(es['home-chat-filters'].hidden,false);assert.deepEqual(es['home-chat-filters'].children.map(x=>x.textContent),['All','Services']);
  es['home-search-input'].value='нет';f.ui.render();assert.deepEqual(f.rows(),[]);assert.ok(find(es.contacts,e=>e.textContent==='No sources found'));
  es['home-search-input'].value='';f.ui.render();const source=find(es.contacts,e=>e.className==='contact-main');await source.onclick();assert.deepEqual(f.opened,[['receiver',ids.source]]);
- f.ui.receiverGate(false);f.ui.render();assert.equal(es['contacts-title'].textContent,'Chats');assert.deepEqual(es['home-chat-tabs'].children.map(x=>x.textContent),['Chats','Groups','AI']);assert.deepEqual(f.rows(),['Read fixture','Unread fixture']);
+ f.ui.receiverGate(false);f.ui.render();assert.equal(es['contacts-title'].textContent,'Chats');assert.deepEqual(es['home-chat-tabs'].children.map(x=>x.textContent),['Chats','Groups','AI']);assert.deepEqual(f.rows(),['GPT','Read fixture','Unread fixture']);
 });
 test('category and filters directly below search, responsive tab strip and original chat/call icon sizes',()=>{
  assert.match(html,/<\/form><div id="home-chat-tabs"[^>]+hidden><\/div><div id="home-chat-filters"[^>]+hidden><\/div><div class="side-actions">/);
@@ -70,6 +70,19 @@ test('Sources tab real category subfilters, priority/unread updates, muted sourc
  assert.equal(find(es.contacts,e=>e.className==='receiver-unread'),undefined);
  await f.click(es['home-chat-filters'],'Services');assert.deepEqual(f.rows(),['CRM']);assert.equal(find(es.contacts,e=>e.className==='receiver-unread'),undefined);assert.ok(find(es.contacts,e=>e.textContent==='Muted'));
  f.ui.receiver([device,{...service,active:false}]);assert.deepEqual(f.rows(),['Чаты']);assert.deepEqual(es['home-chat-filters'].children.map(x=>x.textContent),['All','Devices']);
- await f.click(es['home-chat-tabs'],'Chats');assert.deepEqual(f.rows(),['Read fixture','Unread fixture']);assert.deepEqual(es['home-chat-filters'].children.map(x=>x.textContent),['All','Unread']);
+ await f.click(es['home-chat-tabs'],'Chats');assert.deepEqual(f.rows(),['GPT','Read fixture','Unread fixture']);assert.deepEqual(es['home-chat-filters'].children.map(x=>x.textContent),['All','Unread']);
  await f.click(es['home-chat-tabs'],'AI');assert.deepEqual(f.rows(),['GPT']);assert.equal(es['home-chat-filters'].hidden,true);
+});
+
+test('All mixes actual AI and human conversations in one sorted, searchable list; no duplicate, empty AI or invented unread',async()=>{
+ const f=fixture('en'),{es}=f;f.setAi([{provider:'gpt',source:'ai',configured:true,updated:1},{provider:'gpt',source:'ai',configured:true,updated:4},{provider:'grok',source:'ai',configured:true,updated:3},{provider:'claude',source:'ai',configured:true,updated:0}]);await f.ui.ai();
+ assert.deepEqual(f.rows(),['GPT','Read fixture','Grok','Unread fixture']);assert.ok(!find(es.contacts,x=>x.textContent==='Claude'));
+ assert.equal(es.contacts.children.filter(x=>x.className.includes('ai-dialog-row')).length,2);
+ assert.equal(find(es.contacts.children[0],e=>e.className==='unread-badge'),undefined);
+ es['home-search-input'].value='gPt';f.ui.render();assert.deepEqual(f.rows(),['GPT']);assert.ok(!find(es.contacts,e=>e.className==='home-empty-action'));
+ es['home-search-input'].value='read fixture';f.ui.render();assert.deepEqual(f.rows(),['Read fixture','Unread fixture']);
+ es['home-search-input'].value='';await f.click(es['home-chat-filters'],'Unread');assert.deepEqual(f.rows(),['Unread fixture']);
+ await f.click(es['home-chat-tabs'],'AI');assert.deepEqual(f.rows(),['GPT','Grok']);await f.click(es['home-chat-tabs'],'Chats');assert.deepEqual(f.rows(),['Unread fixture']);await f.click(es['home-chat-filters'],'All');assert.deepEqual(f.rows(),['GPT','Read fixture','Grok','Unread fixture']);
+ f.contacts.splice(0);f.ui.render();assert.deepEqual(f.rows(),['GPT','Grok']);assert.equal(find(es.contacts,e=>e.className==='home-empty-action'),undefined);
+ f.setAiGate(false);await f.ui.ai();assert.deepEqual(f.rows(),[]);assert.ok(find(es.contacts,e=>e.textContent==='No conversations yet'));assert.deepEqual(es['home-chat-tabs'].children.map(x=>x.textContent),['Chats']);
 });

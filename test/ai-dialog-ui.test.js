@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {webcrypto} from 'node:crypto';
 import * as office from '../public/office-artifacts.js';
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const source=app.slice(app.indexOf('// Separate owner-only AI chats'),app.indexOf('function select(c,open=true)'));
@@ -15,7 +16,7 @@ function fixture(enabled=true,language="ru",officeEnabled=false,configured=true,
  if(typeof configured==="object"){options=configured;configured=true;}
  const names=['gpt','grok','claude','gemini','deepseek'],agentInfo=Object.fromEntries(names.map(p=>[p,{name:p==='gpt'?'GPT':p[0].toUpperCase()+p.slice(1)}]));
  const es={contacts:element('nav'),app:element('main'),modal:element('dialog'),'modal-body':element('section'),'modal-title':element('h2'),'home-search-input':element('input'),'home-chat-tabs':element('div'),'home-chat-filters':element('div'),'contacts-title':element('span'),'sidebar':element('aside')};
- let allow=false,requests=[],turns=options.initialTurns||[],counter=0,downloads=[],toasts=[],gateStatus=enabled?200:404,releaseSend,startSend;const startedSend=new Promise(r=>startSend=r);
+ let allow=false,requests=[],turns=options.initialTurns||[],counter=0,downloads=[],toasts=[],gateStatus=enabled?200:404,releaseSend,startSend,releaseCatalog;const startedSend=new Promise(r=>startSend=r);
  const modalHistory=[];
  let titleText="";Object.defineProperty(es["modal-title"],"textContent",{get(){return titleText+this.children.map(x=>x.textContent).join("");},set(v){titleText=v;this.children=[];}});const clearTitle=es["modal-title"].replaceChildren;es["modal-title"].replaceChildren=function(...children){titleText="";clearTitle.apply(this,children);};
  const key='a'.repeat(32),config={configured:true,model:'gpt-6-luna',limit:10,used:3},contacts=[{id:'person',name:'Вова',peer:'https://peer',last_message_at:1,unread:2}];
@@ -23,7 +24,7 @@ function fixture(enabled=true,language="ru",officeEnabled=false,configured=true,
   modal(title,...children){const previous=es['modal-title'].textContent;if(options.modalHistory&&es.modal.open&&previous&&title!==previous){const earlier=modalHistory.map(e=>e.title).lastIndexOf(title);if(earlier>=0)modalHistory.splice(earlier);else modalHistory.push({title:previous,children:[...es['modal-body'].children],scroll:0});}es.modal.open=true;es['modal-title'].textContent=title;es['modal-body'].replaceChildren(...children);},
   api:async(path,body)=>{
    requests.push({path,body});if(gateStatus!==200){const e=Error('disabled');e.status=gateStatus;throw e;}
-   if(path==='ai-dialogs/list')return {version:1,sources:[{id:'personal',name:'Личные'},{id:'ai',name:'ИИ'},{id:'telegram',name:'Telegram'}],dialogs:names.map(p=>({source:'ai',provider:p,configured:configured&&p==='gpt',updated:turns.length&&p==='gpt'?2:0}))};
+   if(path==='ai-dialogs/list'){if(options.holdCatalogAfterSend&&turns.length)await new Promise(r=>releaseCatalog=r);return {version:1,sources:[{id:'personal',name:'Личные'},{id:'ai',name:'ИИ'},{id:'telegram',name:'Telegram'}],dialogs:names.map(p=>({source:'ai',provider:p,configured:configured&&p==='gpt',updated:options.staleCatalog?0:turns.length&&p==='gpt'?2:0}))};}
    if(path==='gpt-config'||path.startsWith('agent-config?provider='))return config;
    if(path.startsWith('ai-dialogs/history')){const q=new URLSearchParams(path.split('?')[1]),provider=q.get('provider'),before=q.get('before'),rows=turns.filter(t=>(!t.provider||t.provider===provider)&&(!before||t.created<Number(before)));const size=options.pageSize||40;return {config,turns:rows.slice(-size),more:rows.length>size,...(officeEnabled?{officeArtifacts:1}:{}),...(options.attachmentAnalysis?{attachmentAnalysis:{version:1,model:config.model,formats:['image/jpeg','image/png','text/plain'],imageMax:1024*1024,textMax:12000}}:{})};}
    if(path==='ai-dialogs/send'||path==='ai-dialogs/analyze'){
@@ -35,8 +36,16 @@ function fixture(enabled=true,language="ru",officeEnabled=false,configured=true,
    }
    throw Error(path);
   }});
+ if(options.realLogos){
+  const logoSource=app.slice(app.indexOf('// Owner-selected local logos.'),app.indexOf('async function showAgentList(')),nodes=[],stored=new Map();
+  const rich=(tag,text,cl)=>{const e=element(tag,text,cl);let value=e.textContent;Object.defineProperty(e,'textContent',{get(){return value+this.children.map(x=>x.textContent||'').join('');},set(v){value=v;for(const x of this.children)x.parentNode=null;this.children=[];}});
+   const append=e.append;e.append=function(...xs){append.apply(this,xs);for(const x of xs)x.parentNode=this;};
+   e.replaceChildren=function(...xs){this.textContent='';this.append(...xs);};nodes.push(e);return e;};
+  ctx.node=rich;ctx.btn=(text,fn,cl)=>Object.assign(rich('button',text,cl),{onclick:fn});ctx.crypto=webcrypto;ctx.TextEncoder=TextEncoder;ctx.addressB64=x=>Buffer.from(x).toString('base64');ctx.addressUnb64=x=>Uint8Array.from(Buffer.from(x,'base64'));ctx.localStorage={getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)};ctx.document={querySelectorAll:()=>nodes.filter(n=>n.dataset.localAiLogo)};
+  vm.runInContext(logoSource+'\nglobalThis.logoTest={reset:resetLocalAiLogos,seal:localAiLogoSeal,read:readLocalAiLogos,write:v=>localStorage.setItem(localAiLogoSlot,v)};',ctx);
+ }
  vm.runInContext(source.replace("const loadAiOfficeModule=()=>import('./office-artifacts.js');","const loadAiOfficeModule=()=>loadOffice();")+'\n'+modalBackSource+'\nglobalThis.testUI={back:modalBack,refresh:aiDialogRefresh,render:renderContacts,reset:aiDialogReset,filterBar:aiDialogFilterBar,select:showAiDialog,profile:openAiContactProfile,section:s=>{homeSection=s;aiDialogFilterBar();renderContacts();}};',ctx);
- return {es,ctx,ui:ctx.testUI,requests,downloads,toasts,disable:status=>{gateStatus=status;},setModel:model=>{config.model=model;},startedSend,releaseSend:()=>releaseSend?.(),allow:()=>{allow=true;},click:async(e,label)=>{const x=find(e,y=>y.tag==='button'&&(y.textContent===label||y.attrs['aria-label']===label));assert.ok(x,label);return x.onclick();}};
+ return {es,ctx,ui:ctx.testUI,requests,downloads,toasts,disable:status=>{gateStatus=status;},setModel:model=>{config.model=model;},startedSend,releaseSend:()=>releaseSend?.(),releaseCatalog:()=>releaseCatalog?.(),allow:()=>{allow=true;},click:async(e,label)=>{const x=find(e,y=>y.tag==='button'&&(y.textContent===label||y.attrs['aria-label']===label));assert.ok(x,label);return x.onclick();}};
 }
 test('source filter, search and unread contact preserved; AI chooser explicit send, no additional popup, placeholder guard and isolated payload',async()=>{
  const f=fixture();await f.ui.refresh();const {es}=f;
@@ -113,8 +122,8 @@ test('directory AI section exists only after a saved key, above normal contacts 
 test('personal AI screen uses real history, distinct bubbles, question timestamp only, a compact disclosure and one bottom composer',async()=>{
  const created=Date.UTC(2026,11,25,12),turns=[{id:'1',prompt:'Чаты',answer:'Контакты',status:'answered',created},{id:'2',prompt:'Older failure',error:'fixture diagnostic',status:'error',created:created+1000}];const f=fixture(true,'en',false,{initialTurns:turns});await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'];
  const screen=find(body,e=>e.className==='ai-chat-screen'),history=find(screen,e=>e.className.includes('ai-chat-history')),footer=find(screen,e=>e.className==='ai-chat-footer');
- assert.ok(screen&&history&&footer);assert.equal(screen.children.at(-1),footer);assert.ok(find(history,e=>e.className==='ai-chat-message'&&e.textContent==='Чаты'));assert.ok(find(history,e=>e.className.includes('ai-dialog-in')&&e.textContent==='Контакты'));assert.equal(history.children.filter(x=>x.className.includes('ai-dialog-out')).length,2);
- const times=history.children.flatMap(x=>x.children.filter(y=>y.tag==='time'));assert.equal(times.length,2);assert.match(times[0].textContent,/Dec/);
+ assert.ok(screen&&history&&footer);assert.equal(screen.children.at(-1),footer);assert.ok(find(history,e=>e.className==='ai-chat-message'&&e.textContent==='Чаты'));assert.ok(find(history,e=>e.className.includes('ai-dialog-in')&&e.textContent==='Контакты'));assert.equal(history.children.filter(x=>x.className.includes('ai-chat-message-row')&&x.className.includes(' out')).length,2);
+ const times=history.children.flatMap(x=>x.children.flatMap(y=>y.children.filter(z=>z.tag==='time')));assert.equal(times.length,2);assert.match(times[0].textContent,/\d+:\d+/);assert.match(find(history,x=>x.className==='day').textContent,/December/);
  assert.match(find(screen,e=>e.className==='ai-chat-summary').textContent,/API charges may apply/);assert.equal(find(screen,e=>e.className==='ai-chat-detail').hidden,true);
  await f.click(body,'How AI uses chat history');assert.equal(find(screen,e=>e.className==='ai-chat-detail').hidden,false);
  assert.equal(f.requests.filter(x=>x.body).length,0);
@@ -123,7 +132,7 @@ test('personal AI screen uses real history, distinct bubbles, question timestamp
 test('scroll pagination prepends saved history without calling AI; button and keyboard remain explicit, composer grows and IME does not send',async()=>{
  const turns=[1,2,3,4].map(n=>({id:String(n),prompt:'q'+n,answer:'a'+n,status:'answered',created:n*1000}));const f=fixture(true,'en',false,{initialTurns:turns,pageSize:2});await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'],history=find(body,e=>e.className.includes('ai-chat-history')),field=find(body,e=>e.tag==='textarea');
  assert.equal(find(history,e=>e.textContent==='q1'),undefined);await f.click(body,'Previous');assert.ok(find(history,e=>e.textContent==='q1'));assert.ok(find(history,e=>e.textContent==='q4'));assert.equal(f.requests.filter(x=>x.body).length,0);
- field.scrollHeight=108;field.value='multiline\nquestion';field.oninput();assert.equal(field.style.height,'108px');
+ field.scrollHeight=108;field.value='multiline\nquestion';field.oninput();assert.equal(field.style.height,'110px');
  let prevented=0;field.events.compositionstart();field.onkeydown({key:'Enter',isComposing:true,preventDefault(){prevented++;}});field.events.compositionend();assert.equal(prevented,0);
  field.onkeydown({key:'Enter',shiftKey:true,preventDefault(){prevented++;}});assert.equal(prevented,0);assert.equal(f.requests.filter(x=>x.body).length,0);
  field.onkeydown({key:'Enter',preventDefault(){prevented++;}});assert.equal(prevented,1);await f.startedSend;await new Promise(r=>setTimeout(r,0));assert.equal(f.requests.filter(x=>x.body).length,1);
@@ -225,11 +234,54 @@ test('image analysis waits for bounded decode and model-change invalidation requ
  const bytes=Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC','base64'));
  const select=()=>{input.files=[{type:'image/png',name:'fixture.png',size:bytes.length,arrayBuffer:async()=>bytes.buffer}];return input.onchange();};
  field.value='selected image only';field.oninput();const preparing=select();await new Promise(r=>setImmediate(r));assert.equal(decodes,1);const send=find(screen,x=>x.className==='ai-chat-send');assert.equal(send.disabled,true);await send.onclick();assert.equal(f.requests.filter(x=>x.body).length,0);release();await preparing;assert.equal(send.disabled,false);
- f.setModel('gpt-6.2-sol');await f.click(screen,'Refresh history');assert.equal(send.disabled,true);assert.ok(find(screen,x=>x.textContent.includes('File is not ready')));await send.onclick();assert.equal(f.requests.filter(x=>x.body).length,0);
+ f.setModel('gpt-6.2-sol');await f.click(screen,'How AI uses chat history');await f.click(screen,'Refresh history');assert.equal(send.disabled,true);assert.ok(find(screen,x=>x.textContent.includes('File is not ready')));await send.onclick();assert.equal(f.requests.filter(x=>x.body).length,0);
  const reselect=select();await new Promise(r=>setImmediate(r));release();await reselect;assert.equal(send.disabled,false);await send.onclick();const writes=f.requests.filter(x=>x.body);assert.equal(writes.length,1);assert.equal(writes[0].path,'ai-dialogs/analyze');assert.equal(writes[0].body.model,'gpt-6.2-sol');
 });
 test('actual decode failure does not enable text fallback in a private AI screen',async()=>{
  class BrokenImage{decode(){return Promise.reject(Error('bad decode'));}removeAttribute(){}}
  const f=fixture(true,'en',false,true,{attachmentAnalysis:true,Image:BrokenImage});await f.ui.refresh();await f.ui.select('gpt');const screen=f.es['modal-body'],field=find(screen,x=>x.className==='ai-chat-field'),input=find(screen,x=>x.type==='file');
  const bytes=Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC','base64'));field.value='explain';field.oninput();input.files=[{type:'image/png',name:'invalid.png',size:bytes.length,arrayBuffer:async()=>bytes.buffer}];await input.onchange();assert.ok(find(screen,x=>x.textContent.includes('File is not ready')));await find(screen,x=>x.className==='ai-chat-send').onclick();assert.equal(f.requests.filter(x=>x.body).length,0);
+});
+
+test('real local-logo helper keeps actual AI chat title identity after async fallback, restored image, image error and session scrub',async()=>{
+ const f=fixture(true,'ru',false,true,{realLogos:true});await f.ui.refresh();await f.ui.select('grok');
+ const title=f.es['modal-title'],header=()=>find(title,e=>Object.hasOwn(e.dataset,'aiHeaderLabel'));
+ await f.ctx.logoTest.read();await Promise.resolve();assert.equal(title.textContent,'Grok');assert.equal(header().textContent,'');assert.equal(header().dataset.aiHeaderLabel,'GR');
+ // Actual showAiDialog current() must still allow a send after asynchronous no-pack fallback.
+ let field=find(f.es['modal-body'],e=>e.tag==='textarea');field.value='first';field.oninput();await f.click(f.es['modal-body'],'Отправить');assert.equal(f.requests.filter(r=>r.body).at(-1).body.prompt,'first');
+ // Load a stored synthetic logo pack, then open the real dialog again.
+ const data='data:image/jpeg;base64,/9j/AA==',json=JSON.stringify({v:1,logos:Object.fromEntries(['gpt','grok','claude','gemini','deepseek'].map(p=>[p,data]))});
+ f.ctx.fixturePack=json;const pack=vm.runInContext('JSON.parse(fixturePack)',f.ctx);const sealed=await f.ctx.logoTest.seal(f.ctx.key,pack);f.ctx.logoTest.write(sealed);f.ctx.logoTest.reset();
+ await f.ui.select('grok');await f.ctx.logoTest.read();await Promise.resolve();
+ const logo=header().children[0];assert.equal(logo.src,data);assert.equal(header().dataset.localAiLogoPresent,'true');assert.equal(title.textContent,'Grok');
+ logo.onerror();assert.equal(header().textContent,'');assert.equal(header().children.length,0);assert.equal(header().dataset.localAiLogoPresent,undefined);assert.equal(title.textContent,'Grok');
+ field=find(f.es['modal-body'],e=>e.tag==='textarea');field.value='second';field.oninput();await f.click(f.es['modal-body'],'Отправить');assert.equal(f.requests.filter(r=>r.body).at(-1).body.prompt,'second');
+ // Reset/owner change scrubs any previously painted logo and leaves title unchanged.
+ await f.ui.select('grok');await f.ctx.logoTest.read();await Promise.resolve();assert.equal(header().children.length,1);
+ f.ctx.logoTest.reset();f.ctx.key='different-owner';assert.equal(header().children.length,0);assert.equal(header().textContent,'');assert.equal(title.textContent,'Grok');assert.equal(await f.ctx.logoTest.read(),null);
+});
+
+test('opening empty AI chat does not list it; confirmed first turn appears in All before catalog refresh returns',async()=>{
+ const f=fixture(true,'en',false,true,{holdCatalogAfterSend:true});await f.ui.refresh();assert.equal(find(f.es.contacts,x=>x.className==='contact ai-dialog-row'),undefined);
+ await f.ui.select('gpt');assert.equal(find(f.es.contacts,x=>x.className==='contact ai-dialog-row'),undefined);const field=find(f.es['modal-body'],x=>x.tag==='textarea');field.value='hello';field.oninput();await f.click(f.es['modal-body'],'Send');assert.ok(find(f.es.contacts,x=>x.className==='contact ai-dialog-row'));assert.equal(f.requests.filter(x=>x.body).length,1);f.releaseCatalog();await new Promise(r=>setTimeout(r,0));const row=find(f.es.contacts,x=>x.className==='contact ai-dialog-row');assert.ok(row);await find(row,x=>x.className==='contact-main').onclick();assert.equal(f.es['modal-title'].textContent,'GPT');assert.ok(find(f.es['modal-body'],x=>x.textContent==='тест-ответ'));assert.equal(f.requests.filter(x=>x.body).length,1);
+});
+
+test('private AI chat mirrors message rows, shows only proven request times, compact info and normal auto-grow',async()=>{
+ const created=Date.UTC(2026,11,25,12),f=fixture(true,'en',true,true,{initialTurns:[{id:'one',prompt:'Question',answer:'Answer',status:'answered',created}]});
+ await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'],screen=find(body,e=>e.className==='ai-chat-screen'),history=find(screen,e=>e.className.includes('ai-chat-history'));
+ const out=find(history,e=>e.className==='message-row out ai-chat-message-row'),incoming=find(history,e=>e.className==='message-row in ai-chat-message-row');
+ assert.ok(out&&incoming);assert.ok(find(out,e=>e.className.includes('bubble out')));assert.ok(find(incoming,e=>e.className.includes('ai-dialog-in')));assert.ok(find(out,e=>e.tag==='time'));assert.equal(find(incoming,e=>e.tag==='time'),undefined);
+ const refresh=find(screen,e=>e.attrs['aria-label']==='Refresh history');assert.equal(refresh.hidden,true);await f.click(screen,'How AI uses chat history');assert.equal(refresh.hidden,false);await f.click(screen,'How AI uses chat history');assert.equal(refresh.hidden,true);
+ const summary=find(screen,e=>e.className==='ai-chat-summary'),quota=find(screen,e=>e.className==='ai-chat-quota');assert.match(summary.textContent,/API charges may apply/);assert.doesNotMatch(quota.textContent,/charges/);assert.match(quota.textContent,/3 \/ 10/);
+ const field=find(screen,e=>e.tag==='textarea');field.scrollHeight=500;field.value='line '.repeat(100);field.oninput();assert.equal(field.style.overflowY,'auto');assert.ok(parseInt(field.style.height)>46&&parseInt(field.style.height)<=158);
+ field.value='';field.scrollHeight=46;field.oninput();assert.equal(field.style.overflowY,'hidden');assert.ok(parseInt(field.style.height)<=50);
+});
+
+test('private AI composer clones the existing ordinary-chat SVGs and keeps accessible send and attachment labels',async()=>{
+ const f=fixture(true,'en',false,true,{attachmentAnalysis:true});
+ const selectors=[];f.ctx.document={querySelector(selector){selectors.push(selector);return {cloneNode(deep){assert.equal(deep,true);return element('svg','',selector);}};}};
+ await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'];
+ const send=find(body,e=>e.attrs['aria-label']==='Send'),attach=find(body,e=>e.attrs['aria-label']==='Choose attachment to analyze');
+ assert.ok(send&&attach);assert.equal(send.textContent,'');assert.equal(attach.textContent,'');
+ assert.equal(send.children[0].className,'#composer .send svg');assert.equal(attach.children[0].className,'#attach-media svg');assert.deepEqual(selectors,['#composer .send svg','#attach-media svg']);
 });
