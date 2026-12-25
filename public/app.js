@@ -1,4 +1,4 @@
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.77-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.79-i18n1';
 /* composer-clay-preload */
 (function preloadComposerClay(){
  const root=typeof document!=='undefined'?document.documentElement:null;
@@ -6,7 +6,7 @@ import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServer
  const img=new Image();
  img.onload=()=>{if(img.naturalWidth===432&&img.naturalHeight===144){const ready=()=>{root.dataset.composerClayReady='true';};if(typeof img.decode==='function')Promise.resolve().then(()=>img.decode()).then(ready,()=>{});else ready();}};
  img.onerror=()=>{};
- img.src='/composer-clay-user-v1.png';
+ img.src='/composer-clay-defined-v2.png';
 })();
 /* end composer-clay-preload */
 let uiLanguage=initialLanguage(localStorage);
@@ -20,7 +20,7 @@ function settleProfileLanguage(existing){
  const next=profileLanguage(localStorage,existing);
  saveLanguage(localStorage,next);
  if(next===uiLanguage)return;
- uiLanguage=next;localizeShell(next);
+ uiLanguage=next;localizeShell(next);updateNavUnreadLabel();
  loginAboutButton.textContent=uiText('Как это работает');
  loginInviteButton.textContent=uiText('У меня есть приглашение');
  paintRecordMode();refreshInlineGptLabels();
@@ -206,7 +206,8 @@ function installRoundInputMode(doc){
 installRoundInputMode(document);
 function signalIncoming(){if(pushEnabled)return;if(pref('vibration'))try{navigator.vibrate?.([120,70,120]);}catch{}if(pref('sound')&&audioContext?.state==='running'){try{const now=audioContext.currentTime;for(const [f,delay] of [[740,0],[940,.13]]){const o=audioContext.createOscillator(),g=audioContext.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0,now+delay);g.gain.linearRampToValueAtTime(.11,now+delay+.015);g.gain.exponentialRampToValueAtTime(.001,now+delay+.12);o.connect(g);g.connect(audioContext.destination);o.start(now+delay);o.stop(now+delay+.14);}}catch{}}}
 function unreadTotal(){return contacts.reduce((n,c)=>n+(Number(c.unread)||0),0);}
-function updateUnread(announce=false){const count=unreadTotal();const badge=$('unread-total');badge.textContent=count>99?'99+':String(count);badge.hidden=count===0;const navBadge=$('nav-unread');if(navBadge){navBadge.textContent=badge.textContent;navBadge.hidden=count===0;}if(announce&&lastUnread!==null&&count>lastUnread&&!document.hidden)signalIncoming();lastUnread=count;try{const p=count?navigator.setAppBadge?.(count):navigator.clearAppBadge?.();p?.catch(()=>{});}catch{}}
+function updateNavUnreadLabel(count=unreadTotal()){const nav=$('nav-chats');if(!nav)return;nav.setAttribute('aria-label',uiText('Чаты')+(count?' · '+uiText('Непрочитанных: ')+count:''));}
+function updateUnread(announce=false){const count=unreadTotal();const badge=$('unread-total');badge.textContent=count>99?'99+':String(count);badge.hidden=count===0;const navBadge=$('nav-unread');if(navBadge){navBadge.textContent=badge.textContent;navBadge.hidden=count===0;}updateNavUnreadLabel(count);if(announce&&lastUnread!==null&&count>lastUnread&&!document.hidden)signalIncoming();lastUnread=count;try{const p=count?navigator.setAppBadge?.(count):navigator.clearAppBadge?.();p?.catch(()=>{});}catch{}}
 let readScrollTimer=0;
 function visibleIncomingIds(){const area=$('messages'),rect=area.getBoundingClientRect(),ids=new Set(messages.filter(m=>m.direction==='in'&&m.read_at==null&&m.e2eeDisplay!=='unavailable').map(m=>m.id));return [...area.querySelectorAll('[data-message-id]')].filter(row=>{if(!ids.has(row.dataset.messageId))return false;const r=row.getBoundingClientRect();return Math.min(r.bottom,rect.bottom)-Math.max(r.top,rect.top)>=Math.min(20,r.height*.5);}).map(row=>row.dataset.messageId).slice(0,200);}
 async function markRead(){if(readBusy||!active||document.hidden||$('app').hidden||$('modal').open||$('chat').classList.contains('chat-search-open')||window.matchMedia('(max-width:680px)').matches&&!$('app').classList.contains('chat-open'))return;const id=active,c=contacts.find(x=>x.id===id);if(!c?.unread)return;const ids=visibleIncomingIds();if(!ids.length)return;const selected=new Set(ids),through=Math.max(0,...messages.filter(m=>selected.has(m.id)).map(m=>m.created));if(!through)return;readBusy=true;const sessionKey=key;try{const d=await api('read',{contact:id,through,messageIds:ids});if(key!==sessionKey)return;const fresh=contacts.find(x=>x.id===id);if(fresh){fresh.unread=d.unread;updateUnread();renderContacts();}const cached=chatCache.get(id);for(const m of cached?.items||[])if(selected.has(m.id)&&m.direction==='in'&&m.read_at==null)m.read_at=d.readAt||Date.now();if(active===id)for(const m of messages)if(selected.has(m.id)&&m.direction==='in'&&m.read_at==null)m.read_at=d.readAt||Date.now();}catch{}finally{readBusy=false;}}
@@ -735,8 +736,8 @@ async function showRepairConnection(c,oldLink){
 // are restricted to SourceAlpha, so both shadows stay inside the glyphs. Each
 // icon has its own ID (including retained modal history), no hidden SVG dependency.
 let profileRecessSerial=0;
-function profileRecessIcon(name){
- const svg=uiIcon(name,23),ns='http://www.w3.org/2000/svg',fid='profile-recess-'+(++profileRecessSerial);
+function profileRecessIcon(name,source=null){
+ const svg=source||uiIcon(name,23),ns='http://www.w3.org/2000/svg',fid='profile-recess-'+(++profileRecessSerial);
  const make=(tag,attrs={})=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;};
  const defs=make('defs'),filter=make('filter',{id:fid,x:0,y:0,width:24,height:24,filterUnits:'userSpaceOnUse',primitiveUnits:'userSpaceOnUse','color-interpolation-filters':'sRGB'});
  const inner=(key,dx,dy,blur,color,opacity)=>{
@@ -759,9 +760,9 @@ function profileRecessIcon(name){
 }
 function showContactProfile(c){
  c=contacts.find(x=>x.id===c.id)||c;if(!c.peer)return;
- const hero=node('div',undefined,'contact-profile-hero');hero.append(contactProfileAvatar(c),node('h2',c.name||uiText('Контакт')),node('small',c.archived?uiText('Архив · только для чтения'):uiText('Подключён')));
+ const hero=node('div',undefined,'contact-profile-hero'),nameRow=node('div',undefined,'contact-profile-name');nameRow.append(node('h2',c.name||uiText('Контакт')));if(!c.archived){const status=node('span',undefined,'contact-connected-dot');status.setAttribute('role','img');status.setAttribute('aria-label',uiText('Подключён'));status.title=uiText('Подключён');nameRow.append(status);}hero.append(contactProfileAvatar(c),nameRow);if(c.archived)hero.append(node('small',uiText('Архив · только для чтения')));
  const actions=node('div',undefined,'contact-profile-actions');
- const action=(icon,label,fn)=>{const b=btn('',fn,'profile-action');const glyph=node('span',undefined,'profile-action-icon');glyph.append(profileRecessIcon(icon));b.append(glyph,node('span',label,'profile-action-label'));return b;};
+ const action=(icon,label,fn)=>{const b=btn('',fn,'profile-action');const glyph=node('span',undefined,'profile-action-icon');glyph.append(profileRecessIcon(icon));b.setAttribute('aria-label',label);b.title=label;b.append(glyph);if(c.archived)b.append(node('span',label,'profile-action-label'));return b;};
  const call=mode=>{if(currentCall){toast(uiText('Звонок уже идёт'));return;}return startCall(c,mode);};
  actions.append(action('chat',c.archived?uiText('Архив'):uiText('Чат'),()=>{closeModal();select(c,true);}));if(!c.archived)actions.append(action('phone',uiText('Звонок'),()=>call('audio')),action('video',uiText('Видео'),()=>call('video')));
  const info=node('div',undefined,'contact-profile-info');
@@ -1121,7 +1122,9 @@ async function refreshCallHistory(force=false){
 function chooseHistoryCallContact(id){
  const c=contacts.find(x=>x.id===id);if(!c?.peer||c.archived){toast(uiText('Контакт больше недоступен для звонка'));return;}
  const dial=mode=>{const fresh=contacts.find(x=>x.id===id);if(!fresh?.peer||fresh.archived){toast(uiText('Контакт больше недоступен для звонка'));return;}if(currentCall){toast(uiText('Звонок уже идёт'));return;}return startCall(fresh,mode);};
- modal(uiText('Тип звонка'),node('p',c.name||uiText('Контакт')),btn(uiText('Аудиозвонок'),()=>dial('audio'),'primary'),btn(uiText('Видеозвонок'),()=>dial('video'),'secondary'));
+ const action=(icon,label,mode)=>{const b=btn('',()=>dial(mode),'deep-call-choice');b.setAttribute('aria-label',label);b.title=label;b.append(typeof profileRecessIcon==='function'?profileRecessIcon(icon):uiIcon(icon));return b;};
+ const choices=node('div',undefined,'deep-call-choices');choices.append(action('phone',uiText('Аудиозвонок'),'audio'),action('video',uiText('Видеозвонок'),'video'));
+ modal(uiText('Тип звонка'),node('p',c.name||uiText('Контакт')),choices);
 }
 function showNewCall(){
  if(currentCall){toast(uiText('Звонок уже идёт'));return;}
@@ -1413,7 +1416,7 @@ async function openAiContactProfile(provider){
  if(!current())return;
  const hero=node('div',undefined,'contact-profile-hero'),avatar=aiAvatar(provider);hero.dataset.aiProfileProvider=provider;
  avatar.classList.add('contact-profile-avatar');avatar.classList.add('ai-contact-profile-avatar');hero.append(avatar,node('h2',info.name),node('small',uiText('Личный диалог ИИ')));
- const chat=btn(uiText('Чат'),()=>{if(current())return showAiDialog(provider);},'primary ai-profile-chat');
+ const chat=btn('',()=>{if(current())return showAiDialog(provider);},'primary ai-profile-chat deep-ai-chat');chat.setAttribute('aria-label',uiText('Чат'));chat.title=uiText('Чат');if(typeof profileRecessIcon==='function')chat.append(profileRecessIcon('chat'));else chat.textContent='▢';
  const settings=node('div',undefined,'contact-profile-info');
  const addRow=(label,value)=>{const row=node('div',undefined,'contact-profile-row');row.append(node('small',uiText(label)),node('span',value));settings.append(row);};
  addRow('Модель',typeof data.model==='string'&&data.model.trim()?data.model:uiText('Неизвестно'));
@@ -1509,8 +1512,8 @@ async function showAiDialog(p,before=null){
  const info=agentInfo[p],epoch=aiDialogEpoch,session=key,view=++aiDialogView,title=info.name;
  const current=()=>aiDialogCurrent(epoch,session)&&aiDialogView===view&&$('modal').open&&$('modal-title').textContent===title;
  const screen=node('section',undefined,'ai-chat-screen'),notice=node('div',undefined,'ai-chat-notice'),detail=node('small',uiText('Только твой диалог, без передачи контактам. Текст хранится на твоём сервере без сквозного шифрования; выбранный ИИ получит вопрос и недавнюю историю только этого диалога.'),'ai-chat-detail'),summary=node('small',uiText('Личный чат · без сквозного шифрования · API может списать средства.'),'ai-chat-summary'),quota=node('small',undefined,'ai-chat-quota');
- const privacy=btn('ⓘ',()=>{detail.hidden=!detail.hidden;refreshButton.hidden=detail.hidden;privacy.setAttribute('aria-expanded',String(!detail.hidden));},'ai-chat-icon');
- privacy.setAttribute('aria-label',uiText('Как используется история ИИ'));privacy.setAttribute('aria-expanded','false');detail.hidden=true;notice.append(summary,privacy,detail,quota);
+ const privacy=btn('ⓘ',()=>{detail.hidden=!detail.hidden;refreshButton.hidden=detail.hidden;privacy.setAttribute('aria-expanded',String(!detail.hidden));},'ai-chat-icon deep-info-action');
+ privacy.setAttribute('aria-label',uiText('Как используется история ИИ'));privacy.title=uiText('Как используется история ИИ');privacy.setAttribute('aria-expanded','false');detail.hidden=true;notice.append(summary,privacy,detail,quota);
  const history=node('div',undefined,'ai-dialog-history ai-chat-history');history.setAttribute('role','log');history.setAttribute('aria-label',uiText('История диалога ИИ'));
  const toolbar=node('div',undefined,'ai-chat-toolbar'),live=node('small',uiText('Загружаем историю…'),'ai-chat-live');live.setAttribute('role','status');
  const refreshButton=btn(uiText('Обновить историю'),()=>loadLatest(false),'ai-chat-refresh');refreshButton.setAttribute('aria-label',uiText('Обновить историю'));refreshButton.hidden=true;notice.append(refreshButton);toolbar.append(live);
@@ -1827,7 +1830,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openNewCompose;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.77';
+const CLIENT_VERSION='1.9.79';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -2413,7 +2416,7 @@ function showVerifiedMediaFile(contact,m,{blob,mime},sessionKey,decodeFailed=fal
 function galleryActionIcon(share){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
  for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:23,height:23,fill:'none',stroke:'currentColor','stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,String(v));
- path.setAttribute('d',share?'M12 16V3m-4 4 4-4 4 4M7 10H5v11h14V10h-2':'M12 3v13m-4-4 4 4 4-4M5 17v4h14v-4');svg.append(path);return svg;
+ path.setAttribute('d',share?'M12 16V3m-4 4 4-4 4 4M7 10H5v11h14V10h-2':'M12 3v13m-4-4 4 4 4-4M5 17v4h14v-4');svg.append(path);return typeof profileRecessIcon==='function'?profileRecessIcon(null,svg):svg;
 }
 function showPhotoGallery(contact,m,{blob,mime},sessionKey){
  const root=node('div',undefined,'photo-gallery-content'),stage=node('button',undefined,'photo-gallery-stage'),image=node('img',undefined,'photo-gallery-image'),action=node('button',undefined,'photo-gallery-action'),note=node('small',uiText('Без сквозного шифрования'),'photo-gallery-note'),feedback=node('small',undefined,'photo-gallery-feedback');
@@ -2607,7 +2610,7 @@ function renderMediaBubble(item,contact,m){
 let recordingMode='audio',inlineRecord=null,recordUpload=null,recordOwnerEpoch=0,draftPlayer=null;
 const recordDrafts=new Map(),recordDownloads=new Map();
 try{if(localStorage.getItem('svyaz-record-mode')==='video')recordingMode='video';}catch{}
-function recordIcon(mode){const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg');for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:19,height:19,fill:'none',stroke:'currentColor','stroke-width':1.9,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))s.setAttribute(k,String(v));const add=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));s.append(el);};if(mode==='video'){add('rect',{x:3,y:6,width:13,height:12,rx:2});add('path',{d:'m16 10 5-3v10l-5-3'});}else if(mode==='trash'){add('path',{d:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5'});}else if(mode==='pause'){add('path',{d:'M9 5v14m6-14v14','stroke-width':3});}else if(mode==='send'){add('path',{d:'M12 20V4m-7 7 7-7 7 7'});}else if(mode==='stop'){add('rect',{x:6,y:6,width:12,height:12,rx:3,fill:'currentColor',stroke:'none'});}else if(mode==='play'){add('path',{d:'m9 5 11 7-11 7Z',fill:'currentColor',stroke:'none'});}else{add('rect',{x:9,y:2,width:6,height:12,rx:3});add('path',{d:'M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8'});}return s;}
+function recordIcon(mode){const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg');for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:19,height:19,fill:'none',stroke:'currentColor','stroke-width':1.9,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))s.setAttribute(k,String(v));const add=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));s.append(el);};if(mode==='video'){add('rect',{x:3,y:6,width:13,height:12,rx:2});add('path',{d:'m16 10 5-3v10l-5-3'});}else if(mode==='trash'){add('path',{d:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5'});}else if(mode==='pause'){add('path',{d:'M9 5v14m6-14v14','stroke-width':3});}else if(mode==='send'){add('path',{d:'M12 20V4m-7 7 7-7 7 7'});}else if(mode==='stop'){add('rect',{x:6,y:6,width:12,height:12,rx:3,fill:'currentColor',stroke:'none'});}else if(mode==='play'){add('path',{d:'m9 5 11 7-11 7Z',fill:'currentColor',stroke:'none'});}else{add('rect',{x:9,y:2,width:6,height:12,rx:3});add('path',{d:'M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8'});}return typeof profileRecessIcon==='function'?profileRecessIcon(null,s):s;}
 function paintRecordMode(){
  const b=$('voice-record'),mode=$('record-mode'),voice=recordingMode==='audio';
  b.replaceChildren(recordIcon(recordingMode));b.title=voice?uiText('Записать голосовое сообщение'):uiText('Записать видеокружок');b.setAttribute('aria-label',b.title);
@@ -2853,6 +2856,10 @@ window.addEventListener('online',()=>retryInlinePreviews());
 window.addEventListener('pagehide',()=>{cancelInlineRecording();clearDraftPlayer();clearInlineRecordedPlayers();});
 window.addEventListener('pagehide',()=>{mediaChosenContact=null;closeMediaViewIfOpen();for(const draft of mediaUploadDrafts.values())stopMediaDraftAttempt(draft);});
 paintRecordMode();
+// Recess existing action geometry once; avoid cloned composer SVGs and provider logos.
+for(const id of ['chat-call-audio','chat-call-video','chat-search-toggle','chat-menu','clear-search','chat-search-close']){
+ const svg=$(id)?.querySelector('svg');if(typeof profileRecessIcon==='function'&&svg?.getAttribute?.('viewBox')==='0 0 24 24'&&!svg.querySelector('defs'))profileRecessIcon(null,svg);
+}
 
 $('modal').addEventListener('cancel',e=>{e.preventDefault();modalBack();});$('modal').addEventListener('close',()=>{if(!$('modal').open){clearModalHistory();cleanupMediaModal();$('modal-body').replaceChildren();}});
 const attachmentDraftArea=node('div',undefined,'media-upload-draft');attachmentDraftArea.id='media-upload-draft';attachmentDraftArea.hidden=true;attachmentDraftArea.setAttribute('role','status');$('composer').before(attachmentDraftArea);

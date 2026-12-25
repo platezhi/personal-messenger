@@ -40,10 +40,10 @@ test('historical row descriptions are evidence-based; duration only when connect
 test('new call selection requires explicit type, filters pending/archived, and tapping history never directly dials',async()=>{
  const h=harness([row(1),row(2,{contact:b.id})]);await h.client.refreshCallHistory(true);
  assert.equal(buttons(h)[1].disabled,true);await buttons(h)[0].onclick();assert.equal(h.screen().title,'Тип звонка');assert.equal(h.dials.length,0);
- await h.screen().children.find(n=>n.textContent==='Видеозвонок').onclick();assert.deepEqual(h.dials,[[a,'video']]);
+ await h.screen().children.find(n=>n.cl==='deep-call-choices').children.find(n=>n.attrs['aria-label']==='Видеозвонок').onclick();assert.deepEqual(h.dials,[[a,'video']]);
  h.client.showNewCall();assert.equal(h.screen().title,'Новый звонок');assert.deepEqual(h.screen().children[0].children.map(x=>x.children[1].textContent),['Другой','Первый']);
  await h.screen().children[0].children[0].onclick();assert.equal(h.screen().title,'Тип звонка');assert.equal(h.dials.length,1);
- h.contacts.find(x=>x.id===d.id).archived=1;await h.screen().children.find(n=>n.textContent==='Аудиозвонок').onclick();assert.equal(h.dials.length,1);assert.match(h.toasts.at(-1),/недоступен/);
+ h.contacts.find(x=>x.id===d.id).archived=1;await h.screen().children.find(n=>n.cl==='deep-call-choices').children.find(n=>n.attrs['aria-label']==='Аудиозвонок').onclick();assert.equal(h.dials.length,1);assert.match(h.toasts.at(-1),/недоступен/);
 });
 test('clearing is explicit and only history API used; old session/invisible section never loads another owner',async()=>{
  const h=harness([row(1)]);await h.client.refreshCallHistory(true);

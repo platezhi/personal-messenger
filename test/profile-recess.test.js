@@ -8,15 +8,15 @@ const iconCode=app.slice(app.indexOf('function uiIcon('),app.indexOf('\n',app.in
 const make=(tag,text='',cl='')=>({tag,textContent:text,cl,attrs:{},children:[],setAttribute(k,v){this.attrs[k]=v;},append(...nodes){for(const x of nodes){if(x.parentNode)x.parentNode.children=x.parentNode.children.filter(y=>y!==x);x.parentNode=this;this.children.push(x);}}});
 const find=(x,p)=>p(x)?x:x.children.map(c=>find(c,p)).find(Boolean);
 function fixture(archived=false){
- const c={id:'a',peer:'https://example.invalid',name:'Fixture',archived},actions=[],events=[];
- const ctx=vm.createContext({document:{createElementNS:(_,tag)=>make(tag)},contacts:[c],node:make,uiText:x=>x,contactProfileAvatar:()=>make('span'),btn:(text,fn,cl)=>Object.assign(make('button',text,cl),{onclick:fn}),currentCall:null,startCall:(contact,mode)=>events.push(['call',contact.id,mode]),closeModal:()=>events.push(['close']),select:(contact,open)=>events.push(['chat',contact.id,open]),callUsageByContact:{},callBytes:()=>'',contactCallBytes:()=>0,lastCallDiagnostic:null,contactConnections:()=>[c],active:null,modal:(title,...children)=>{actions.push(children.find(x=>x.cl==='contact-profile-actions'));},toast:t=>events.push(['toast',t])});
+ const c={id:'a',peer:'https://example.invalid',name:'Fixture',archived},actions=[],events=[],heroes=[];
+ const ctx=vm.createContext({document:{createElementNS:(_,tag)=>make(tag)},contacts:[c],node:make,uiText:x=>x,contactProfileAvatar:()=>make('span'),btn:(text,fn,cl)=>Object.assign(make('button',text,cl),{onclick:fn}),currentCall:null,startCall:(contact,mode)=>events.push(['call',contact.id,mode]),closeModal:()=>events.push(['close']),select:(contact,open)=>events.push(['chat',contact.id,open]),callUsageByContact:{},callBytes:()=>'',contactCallBytes:()=>0,lastCallDiagnostic:null,contactConnections:()=>[c],active:null,modal:(title,...children)=>{actions.push(children.find(x=>x.cl==='contact-profile-actions'));heroes.push(children.find(x=>x.cl==='contact-profile-hero'));},toast:t=>events.push(['toast',t])});
  vm.runInContext(iconCode+'\n'+section+'\nglobalThis.showProfile=showContactProfile;globalThis.icon=profileRecessIcon;',ctx);
- ctx.showProfile(c);return {ctx,actions:actions[0],events,c};
+ ctx.showProfile(c);return {ctx,actions:actions[0],events,c,hero:heroes[0]};
 }
 test('profile action row keeps three existing accessible outline buttons and exact Chat/Call/Video actions',()=>{
  const f=fixture(),buttons=f.actions.children;
- assert.equal(buttons.length,3);assert.deepEqual(buttons.map(b=>b.children[1].textContent),['Чат','Звонок','Видео']);
- for(const b of buttons){const svg=b.children[0].children[0];assert.equal(b.tag,'button');assert.equal(svg.attrs['aria-hidden'],'true');assert.equal(svg.attrs.fill,'none');assert.equal(svg.attrs.stroke,'currentColor');}
+ assert.equal(buttons.length,3);assert.deepEqual(buttons.map(b=>b.attrs['aria-label']),['Чат','Звонок','Видео']);
+ for(const b of buttons){assert.equal(b.children.length,1);const svg=b.children[0].children[0];assert.equal(b.tag,'button');assert.equal(svg.attrs['aria-hidden'],'true');assert.equal(svg.attrs.fill,'none');assert.equal(svg.attrs.stroke,'currentColor');}
  buttons[0].onclick();buttons[1].onclick();buttons[2].onclick();
  assert.deepEqual(f.events,[['close'],['chat','a',true],['call','a','audio'],['call','a','video']]);
  f.ctx.currentCall={};buttons[1].onclick();assert.deepEqual(f.events.at(-1),['toast','Звонок уже идёт']);
@@ -60,3 +60,5 @@ test('continuous pill has no individual cards, 44+ hit targets, keyboard, narrow
  assert.doesNotMatch(block,/drop-shadow\(|vibrate\(|border:1px solid/);
  assert.match(css,/\.profile-action\{display:flex;flex-direction:column;align-items:center/);
 });
+
+test('connected relationship is a named dot, not online status; archive remains explicit',()=>{const dot=find(fixture().hero,x=>x.cl==='contact-connected-dot');assert.equal(dot.attrs['aria-label'],'Подключён');assert.equal(dot.title,'Подключён');assert.equal(dot.attrs.role,'img');const archived=fixture(true).hero;assert.equal(find(archived,x=>x.cl==='contact-connected-dot'),undefined);assert.ok(find(archived,x=>x.textContent==='Архив · только для чтения'));});
