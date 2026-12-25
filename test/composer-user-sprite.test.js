@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {UI_ASSET_FILES} from '../public/ui-assets.js';
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
-const png=readFileSync(new URL('../public/composer-clay-blue-v4.png',import.meta.url));
+const png=readFileSync(new URL('../public/composer-clay-gray-v5.png',import.meta.url));
 const preload=app.slice(app.indexOf('/* composer-clay-preload */'),app.indexOf('/* end composer-clay-preload */'));
 const exact=css.slice(css.indexOf('/* Original supplied composer discs'),css.indexOf('/* Minimal, coherent action language'));
 function fixture(w,h,decode){
@@ -17,7 +17,7 @@ function fixture(w,h,decode){
 }
 test('user supplied sprite is real 432x144 RGBA PNG; preload validates dimensions and decode',async()=>{
  assert.equal(png.subarray(1,4).toString(),'PNG');assert.equal(png.readUInt32BE(16),432);assert.equal(png.readUInt32BE(20),144);assert.equal(png[25],6);
- let f=fixture(432,144,()=>Promise.resolve());assert.equal(f.instance.src,'/composer-clay-blue-v4.png');assert.equal(f.root.dataset.composerClayReady,undefined);f.instance.onload();await new Promise(r=>setImmediate(r));assert.equal(f.root.dataset.composerClayReady,'true');
+ let f=fixture(432,144,()=>Promise.resolve());assert.equal(f.instance.src,'/composer-clay-gray-v5.png');assert.equal(f.root.dataset.composerClayReady,undefined);f.instance.onload();await new Promise(r=>setImmediate(r));assert.equal(f.root.dataset.composerClayReady,'true');
  f=fixture(1,1);f.instance.onload();assert.equal(f.root.dataset.composerClayReady,undefined);
  f=fixture(432,144,()=>Promise.reject(Error('decode failed')));f.instance.onload();await new Promise(r=>setImmediate(r));assert.equal(f.root.dataset.composerClayReady,undefined);
  f=fixture(432,144);f.instance.onerror();assert.equal(f.root.dataset.composerClayReady,undefined);
@@ -51,15 +51,25 @@ test('legacy approved v3 stays pixel-exact; original shared transparency and rim
   for(const offset of [0,144]){const j=(y*432+offset+x)*4;assert.equal(after[j+3],after[i+3]);if(r>=.79)assert.deepEqual(after.subarray(j,j+4),after.subarray(i,i+4));}
  }
  assert.notDeepEqual(after.subarray(0,144*4*432),before.subarray(0,144*4*432));
- assert.match(exact,/background-image:url\('\/composer-clay-blue-v4.png'\)/);
- assert.match(css,/data-composer-clay-ready="true"\] :is\(#record-send,.attachment-sheet-actions .attachment-send\)\{[\s\S]*?background-image:url\('\/composer-clay-blue-v4.png'\)/);
+ assert.match(exact,/background-image:url\('\/composer-clay-gray-v5.png'\)/);
+ assert.match(css,/data-composer-clay-ready="true"\] :is\(#record-send,.attachment-sheet-actions .attachment-send\)\{[\s\S]*?background-image:url\('\/composer-clay-gray-v5.png'\)/);
 });
 
-test('new approved reference is blue-gray molded discs with raised white glyphs, transparent matte and one versioned catalog path',()=>{
- assert.equal(createHash('sha256').update(png).digest('hex'),'3150a56809dbfd6b70e467ae242aba01ebe6bd86b0bc5c80316090f92c5517d7');
- assert.equal(UI_ASSET_FILES.composer,'/composer-clay-blue-v4.png');
- assert.match(app,/ui-assets.js\?v=3/);
- const bytes=rgba(png);
+test('new approved reference retains blue-gray molded source and uses cool light-gray disks with unchanged white glyphs',()=>{
+ const bluePng=readFileSync(new URL('../public/composer-clay-blue-v4.png',import.meta.url));
+ assert.equal(createHash('sha256').update(bluePng).digest('hex'),'3150a56809dbfd6b70e467ae242aba01ebe6bd86b0bc5c80316090f92c5517d7');
+ assert.equal(createHash('sha256').update(png).digest('hex'),'80138be91e2bd36529979a3975243cd5ee094514d3edabc4172e2f46f39ff998');
+ assert.equal(UI_ASSET_FILES.composer,'/composer-clay-gray-v5.png');
+ assert.match(app,/ui-assets.js\?v=4/);
+ const bytes=rgba(bluePng),gray=rgba(png);
+ let material=0,lightGray=0,whiteUnchanged=0;
+ for(let i=0;i<bytes.length;i+=4){
+  const [r,g,b,a]=bytes.subarray(i,i+4),[R,G,B,A]=gray.subarray(i,i+4);assert.equal(A,a);
+  const chroma=Math.max(r,g,b)-Math.min(r,g,b),l=.2126*r+.7152*g+.0722*b;
+  if(l>225&&chroma<15){assert.deepEqual(gray.subarray(i,i+4),bytes.subarray(i,i+4));whiteUnchanged++;}
+  if(a>250&&b>r+12&&g>r+5&&r<205){material++;if(B-R<20&&R>r)lightGray++;}
+ }
+ assert.ok(whiteUnchanged>1000);assert.ok(lightGray>material*.8);
  for(let cell=0;cell<3;cell++){
   const p=(x,y)=>[...bytes.subarray((y*432+cell*144+x)*4,(y*432+cell*144+x)*4+4)];
   for(const [x,y] of [[0,0],[143,0],[0,143],[143,143]])assert.equal(p(x,y)[3],0);
@@ -74,5 +84,5 @@ test('new approved reference is blue-gray molded discs with raised white glyphs,
  assert.match(css,/#app>#modal.desktop-chat-docked .group-chat-compose,#app>#modal.desktop-chat-docked .ai-chat-footer/);
  assert.match(exact,/@media\(forced-colors:none\)/);
  assert.match(exact,/data-composer-clay-ready="true"/);
- assert.doesNotMatch(exact,/composer-clay-(?:user-v1|defined-v2|unified-v3)/);
+ assert.doesNotMatch(exact,/composer-clay-(?:user-v1|defined-v2|unified-v3|blue-v4)/);
 });
