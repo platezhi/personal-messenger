@@ -84,15 +84,18 @@ test('client: old server and network fallback, stale response from previous sess
  c.stateHook(async()=>c.mutate());await c.refresh(true);assert.equal(c.getToken(),null);assert.equal(c.get().timerDelay,0);await c.refresh(false);assert.ok(c.getToken());
 });
 test('call polling remains separate while active and never acknowledges unknown fresh incoming offer',()=>{
- assert.match(app,/setInterval\(pollCalls,4000\)/);assert.match(app,/document\.hidden&&!currentCall/);assert.match(app,/!contact&&e\.kind==='offer'&&Date\.now\(\)-e\.created<60000\)\{void refresh\(true\);continue;/);
+ assert.match(app,/document\.hidden\?\(currentCall\?4000:10000\):delay/);assert.match(app,/document\.hidden&&!currentCall/);
+ assert.match(app,/!contact&&!known\?\.archived&&e\.kind==='offer'.*deferred.add\(marker\);refreshContacts=true;continue;/);
+ assert.match(app,/if\(refreshContacts\)void refresh\(true\)/);assert.match(app,/ackable=valid.filter\(e=>!deferred.has/);
  assert.match(app,/visibilitychange',\(\)=>\{if\(document\.hidden\)\{clearTimeout\(syncTimer\)/);
 });
 test('actual client call loop: hidden with active call polls and acknowledges; hidden idle does not; unknown fresh offer waits',async()=>{
- const start=app.indexOf('async function pollCalls(){'),end=app.indexOf('\nfunction resetCalls()',start),source=app.slice(start,end);
+ const start=app.indexOf('const validCallEvent='),end=app.indexOf('\nfunction resetCalls()',start),source=app.slice(start,end);
  let hidden=true,calls=[],events=[],refreshes=0;
- const code="let key='owner',me='me',syncTransition=false,callPolling=false,currentCall=null;const contacts=[{id:'a',peer:'p'}],seenCallEvents=new Set();const refresh=()=>{rerender();},refreshCallUsage=()=>{};"+source+";return {pollCalls,setCall:v=>currentCall=v};";
- const c=new Function('document','api','rerender',code)({get hidden(){return hidden;}},async(path,b)=>{calls.push([path,b]);return path==='call-events'?{events}:{};},()=>refreshes++);
+ const cid='a'.repeat(32),other='b'.repeat(32),unknown='c'.repeat(32),fresh='d'.repeat(32),active='e'.repeat(32);
+ const code="let key='owner',me='me',syncTransition=false,syncSession=0,callEpoch=0,callPolling=false,currentCall=null,callPollTimer=null;const contacts=[{id:'"+cid+"',peer:'p'}],seenCallEvents=new Set();const refresh=()=>{rerender();},refreshCallUsage=()=>{},callMarker=(c,i)=>c+':'+i,isTerminal=()=>false;"+source+";return {pollCalls,setCall:v=>currentCall=v};";
+ const c=new Function('document','callRequest','rerender','setTimeout','clearTimeout',code)({get hidden(){return hidden;}},async(path,b)=>{calls.push([path,b]);return path==='call-events'?{events}:{};},()=>refreshes++,()=>1,()=>{});
  await c.pollCalls();assert.equal(calls.length,0);
- c.setCall({contact:'a',callId:'active'});events=[{contact:'a',callId:'other',kind:'answer',created:Date.now()}];await c.pollCalls();assert.deepEqual(calls.map(x=>x[0]),['call-events','call-ack']);
- calls=[];hidden=false;c.setCall(null);events=[{contact:'unknown',callId:'fresh',kind:'offer',created:Date.now()}];await c.pollCalls();assert.deepEqual(calls.map(x=>x[0]),['call-events']);assert.equal(refreshes,1);
+ c.setCall({contact:cid,callId:active});events=[{contact:cid,callId:other,kind:'answer',mode:'audio',sdp:'v=0',created:Date.now()}];await c.pollCalls();assert.deepEqual(calls.map(x=>x[0]),['call-events','call-ack']);
+ calls=[];hidden=false;c.setCall(null);events=[{contact:unknown,callId:fresh,kind:'offer',mode:'audio',sdp:'v=0',created:Date.now()}];await c.pollCalls();assert.deepEqual(calls.map(x=>x[0]),['call-events']);assert.equal(refreshes,1);
 });

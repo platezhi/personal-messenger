@@ -417,22 +417,104 @@ async function mediaOwnerGet(db,contact,id){if(!validId(contact)||!validId(id))r
 
 // Direct WebRTC call signaling; no recording, relay credentials or media storage.
 const callMonth=()=>new Date().toISOString().slice(0,7);
-const validCall=b=>validId(b.callId)&&['audio','video'].includes(b.mode)&&['offer','answer','hangup'].includes(b.kind)&&(b.kind==='hangup'?b.sdp==='':typeof b.sdp==='string'&&b.sdp.startsWith('v=0')&&b.sdp.length<=16000);
-async function receiveCall(db,c,peer,b){
- if(c.peer!==peer||!validCall(b))return err('Неверный звонок',403);
- const now=Date.now();await run(db,'DELETE FROM call_events WHERE created<?',now-90000);
- const count=await first(db,'SELECT count(*) AS n FROM call_events WHERE contact=?',c.id);
- if(count.n>=30)return err('Слишком много запросов звонка',429);
- await run(db,'INSERT OR IGNORE INTO call_events(contact,call_id,kind,mode,sdp,created) VALUES(?,?,?,?,?,?)',c.id,b.callId,b.kind,b.mode,b.sdp,now);
+// The history is deliberately separate from short-lived signaling: failure to
+// write optional history (e.g. a not-yet-applied migration) must not block calls.
+const CALL_HISTORY_LIMIT=200,CALL_HISTORY_AGE=30*86400000;
+async function pruneCallHistory(db,now=Date.now()){
+ await run(db,'DELETE FROM call_history WHERE created<? OR rowid NOT IN(SELECT rowid FROM call_history ORDER BY created DESC,rowid DESC LIMIT ?)',now-CALL_HISTORY_AGE,CALL_HISTORY_LIMIT);
+}
+async function recordCallOffer(db,contact,b,direction,now=Date.now()){
+ try{
+  await run(db,'INSERT OR IGNORE INTO call_history(contact,call_id,direction,mode,created,signaled_at) VALUES(?,?,?,?,?,?)',contact,b.callId,direction,b.mode,now,direction==='in'?now:null);
+  await pruneCallHistory(db,now);
+ }catch{}
+}
+async function recordCallSignal(db,contact,b,received,now=Date.now()){
+ try{
+  if(b.kind==='offer'&&!received)await run(db,"UPDATE call_history SET signaled_at=COALESCE(signaled_at,?) WHERE contact=? AND call_id=? AND mode=? AND direction='out'",now,contact,b.callId,b.mode);
+  else if(b.kind==='answer')await run(db,"UPDATE call_history SET answered_at=COALESCE(answered_at,?), outcome=CASE WHEN outcome IN('missed','unanswered') THEN NULL ELSE outcome END WHERE contact=? AND call_id=? AND mode=? AND direction=?",now,contact,b.callId,b.mode,received?'out':'in');
+  else if(b.kind==='hangup')await run(db,'UPDATE call_history SET ended_at=COALESCE(ended_at,?) WHERE contact=? AND call_id=? AND mode=?',now,contact,b.callId,b.mode);
+ }catch{}
+}
+async function recordCallSignalFailure(db,contact,b,now=Date.now()){
+ try{if(b.kind==='offer')await run(db,"UPDATE call_history SET ended_at=COALESCE(ended_at,?),outcome='failed' WHERE contact=? AND call_id=? AND direction='out' AND mode=? AND signaled_at IS NULL AND connected_at IS NULL",now,contact,b.callId,b.mode);}catch{}
+}
+async function getCallHistory(db){
+ await pruneCallHistory(db);
+ return json({calls:await rows(db,'SELECT contact,call_id AS callId,direction,mode,created,signaled_at,answered_at,connected_at,ended_at,connected_ms,outcome FROM call_history ORDER BY created DESC,rowid DESC LIMIT ?',CALL_HISTORY_LIMIT)});
+}
+async function reportCallHistory(db,b){
+ if(!b||!validId(b.contact)||!validId(b.callId)||!['connected','finished'].includes(b.event)||Object.keys(b).some(k=>!['contact','callId','event','outcome','connectedMs'].includes(k)))return err('Неверное наблюдение звонка',400);
+ if(b.event==='connected'&&(Object.hasOwn(b,'outcome')||Object.hasOwn(b,'connectedMs')))return err('Неверное наблюдение соединения',400);
+ if(b.event==='finished'&&(![null,'missed','declined','failed','unanswered','cancelled'].includes(b.outcome??null)||(b.connectedMs!=null&&(!Number.isSafeInteger(b.connectedMs)||b.connectedMs<0||b.connectedMs>86400000))))return err('Неверный итог звонка',400);
+ const old=await first(db,'SELECT direction,created,answered_at,connected_at,outcome,ended_at,connected_ms FROM call_history WHERE contact=? AND call_id=?',b.contact,b.callId);
+ if(!old)return err('Звонок отсутствует в истории',404);
+ const now=Date.now();
+ // Browser-observed connection or duration must also match an actual answer
+ // recorded by signaling. A late/missing report remains unconfirmed.
+ if((b.event==='connected'||b.connectedMs!=null)&&!old.answered_at&&!old.connected_at)return err('Ответ звонка не подтверждён',409);
+ if(b.event==='connected'){
+  await run(db,"UPDATE call_history SET connected_at=COALESCE(connected_at,?),outcome=CASE WHEN outcome IN('missed','declined','unanswered','cancelled') THEN NULL ELSE outcome END WHERE contact=? AND call_id=?",now,b.contact,b.callId);return json({ok:true});
+ }
+ const duration=b.connectedMs==null?null:Math.min(b.connectedMs,Math.max(0,now-old.created));
+ const outcome=b.outcome??null;
+ if((['missed','declined'].includes(outcome)&&(old.direction!=='in'||duration!==null||old.connected_at||old.answered_at))||(['unanswered','cancelled'].includes(outcome)&&(old.direction!=='out'||duration!==null||old.connected_at||old.answered_at)))return err('Недостаточно подтверждений итога звонка',409);
+ // Only an explicitly observed connected interval can supply a duration. Never
+ // infer duration from offer/answer/hangup timestamps. If a local finish arrives
+ // before its observed connected event, the explicit measurement carries proof.
+ await run(db,`UPDATE call_history SET connected_at=CASE WHEN ? IS NOT NULL THEN COALESCE(connected_at,?) ELSE connected_at END,
+  connected_ms=CASE WHEN ? IS NOT NULL THEN MAX(COALESCE(connected_ms,0),?) ELSE connected_ms END,
+  ended_at=COALESCE(ended_at,?),outcome=CASE
+   WHEN ? IN('missed','declined') AND direction='in' AND answered_at IS NULL AND connected_at IS NULL THEN COALESCE(outcome,?)
+   WHEN ? IN('unanswered','cancelled') AND direction='out' AND answered_at IS NULL AND connected_at IS NULL THEN COALESCE(outcome,?)
+   WHEN ?='failed' THEN COALESCE(outcome,'failed')
+   WHEN ? IS NOT NULL AND outcome IN('missed','declined','unanswered','cancelled') THEN NULL ELSE outcome END
+  WHERE contact=? AND call_id=?`,duration,now,duration,duration,now,outcome,outcome,outcome,outcome,outcome,duration,b.contact,b.callId);
  return json({ok:true});
 }
-async function sendCall(db,origin,b){
- if(!validId(b.contact)||!validCall(b))return err('Неверный звонок');
- const c=await first(db,'SELECT * FROM contacts WHERE id=?',b.contact);if(!c?.peer||c.archived)return err('Контакт не подключён',404);
- try{await remote(c.peer,'/federation/call',c.secret,{id:c.id,from:origin,callId:b.callId,mode:b.mode,kind:b.kind,sdp:b.sdp});return json({ok:true});}
- catch(e){return err('Не удалось связаться с сервером контакта. Проверьте, что у обоих новая версия.',502);}
+const validCall=b=>validId(b.callId)&&['audio','video'].includes(b.mode)&&['offer','answer','hangup'].includes(b.kind)&&(b.kind==='hangup'?b.sdp==='':typeof b.sdp==='string'&&b.sdp.startsWith('v=0')&&b.sdp.length<=16000);
+async function expireCallEvents(db,now=Date.now()){await db.batch([db.prepare('DELETE FROM call_events WHERE created<?').bind(now-90000),db.prepare('DELETE FROM call_event_markers WHERE created<?').bind(now-90000)]);}
+async function receiveCall(db,c,peer,b){
+ if(c.peer!==peer||!validCall(b))return err('Неверный звонок',403);
+ const now=Date.now();await expireCallEvents(db,now);
+ if(b.kind!=='hangup'&&await first(db,"SELECT call_id FROM call_event_markers WHERE contact=? AND call_id=? AND kind='hangup'",c.id,b.callId))return err('Звонок уже завершён',409);
+ const marker=await first(db,'SELECT mode FROM call_event_markers WHERE contact=? AND call_id=? AND kind=?',c.id,b.callId,b.kind);
+ if(marker)return marker.mode===b.mode?json({ok:true}):err('Конфликт события звонка',409);
+ const existing=await first(db,'SELECT mode,sdp FROM call_events WHERE contact=? AND call_id=? AND kind=?',c.id,b.callId,b.kind);
+ if(existing)return existing.mode===b.mode&&existing.sdp===b.sdp?json({ok:true}):err('Конфликт события звонка',409);
+ if(b.kind==='hangup'){
+  // Hangup is not subject to the ordinary pending-event cap. The terminal
+  // marker and removal of obsolete SDP are atomic; markers contain no SDP.
+  const results=await db.batch([
+   db.prepare("INSERT OR IGNORE INTO call_events(contact,call_id,kind,mode,sdp,created) SELECT ?,?,?,?,?,? WHERE (SELECT count(*) FROM call_events WHERE contact=?)+(SELECT count(*) FROM call_event_markers WHERE contact=?)<120 OR EXISTS(SELECT 1 FROM call_events WHERE contact=? AND call_id=?) OR EXISTS(SELECT 1 FROM call_event_markers WHERE contact=? AND call_id=?)").bind(c.id,b.callId,b.kind,b.mode,'',now,c.id,c.id,c.id,b.callId,c.id,b.callId),
+   db.prepare("INSERT OR IGNORE INTO call_event_markers(contact,call_id,kind,mode,created) SELECT contact,call_id,kind,mode,created FROM call_events WHERE contact=? AND call_id=? AND kind='hangup'").bind(c.id,b.callId),
+   db.prepare("DELETE FROM call_events WHERE contact=? AND call_id=? AND kind<>'hangup' AND EXISTS(SELECT 1 FROM call_event_markers h WHERE h.contact=? AND h.call_id=? AND h.kind='hangup')").bind(c.id,b.callId,c.id,b.callId)
+  ]);
+  if(!(results[0].meta?.changes??results[0].changes)&&!await first(db,"SELECT call_id FROM call_event_markers WHERE contact=? AND call_id=? AND kind='hangup'",c.id,b.callId))return err('Слишком много запросов звонка',429);
+  await recordCallSignal(db,c.id,b,true,now);return json({ok:true});
+ }
+ const inserted=await run(db,"INSERT OR IGNORE INTO call_events(contact,call_id,kind,mode,sdp,created) SELECT ?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM call_event_markers WHERE contact=? AND call_id=? AND kind IN(?,'hangup')) AND (SELECT count(*) FROM call_events WHERE contact=?)<30 AND (SELECT count(*) FROM call_events WHERE contact=?)+(SELECT count(*) FROM call_event_markers WHERE contact=?)<120",c.id,b.callId,b.kind,b.mode,b.sdp,now,c.id,b.callId,b.kind,c.id,c.id,c.id);
+ if(inserted.meta?.changes??inserted.changes){if(b.kind==='offer')await recordCallOffer(db,c.id,b,'in',now);else await recordCallSignal(db,c.id,b,true,now);return json({ok:true});}
+ const duplicate=await first(db,'SELECT mode,sdp FROM call_events WHERE contact=? AND call_id=? AND kind=?',c.id,b.callId,b.kind);
+ if(duplicate)return duplicate.mode===b.mode&&duplicate.sdp===b.sdp?json({ok:true}):err('Конфликт события звонка',409);
+ const acked=await first(db,'SELECT mode FROM call_event_markers WHERE contact=? AND call_id=? AND kind=?',c.id,b.callId,b.kind);
+ if(acked)return acked.mode===b.mode?json({ok:true}):err('Конфликт события звонка',409);
+ if(await first(db,"SELECT call_id FROM call_event_markers WHERE contact=? AND call_id=? AND kind='hangup'",c.id,b.callId))return err('Звонок уже завершён',409);
+ return err('Слишком много запросов звонка',429);
 }
-async function callEvents(db){return rows(db,'SELECT contact,call_id AS callId,kind,mode,sdp,created FROM call_events WHERE created>? AND NOT EXISTS(SELECT 1 FROM contacts WHERE id=call_events.contact AND archived=1) ORDER BY created,rowid LIMIT 40',Date.now()-90000);}
+async function sendCall(db,origin,b){
+ if(!validId(b.contact)||!validCall(b))return json({error:'Неверный сигнал звонка',call_code:'SIGNAL-PAYLOAD'},400);
+ const c=await first(db,'SELECT * FROM contacts WHERE id=?',b.contact);if(!c?.peer||c.archived)return json({error:'Контакт не подключён',call_code:'SIGNAL-CONTACT'},404);
+ if(b.kind==='offer')await recordCallOffer(db,c.id,b,'out');
+ if(b.kind==='hangup')await recordCallSignal(db,c.id,b,false);
+ try{await remote(c.peer,'/federation/call',c.secret,{id:c.id,from:origin,callId:b.callId,mode:b.mode,kind:b.kind,sdp:b.sdp});if(b.kind!=='hangup')await recordCallSignal(db,c.id,b,false);return json({ok:true});}
+ catch(e){
+  await recordCallSignalFailure(db,c.id,b);
+  const code=e.message?.includes('(404)')?'SIGNAL-OLD':e.message?.includes('(403)')?'SIGNAL-AUTH':e.message?.includes('(409)')?'SIGNAL-CLOSED':e.message?.includes('(429)')?'SIGNAL-BUSY':'SIGNAL-NETWORK';
+  return json({error:'Сигнал звонка не принят сервером собеседника',call_code:code},502);
+ }
+}
+async function callEvents(db){return rows(db,"SELECT contact,call_id AS callId,kind,mode,sdp,created FROM call_events e WHERE created>? AND NOT EXISTS(SELECT 1 FROM contacts WHERE id=e.contact AND archived=1) AND (kind='hangup' OR NOT EXISTS(SELECT 1 FROM call_event_markers m WHERE m.contact=e.contact AND m.call_id=e.call_id AND m.kind IN(e.kind,'hangup') AND m.created>?)) ORDER BY created,rowid LIMIT 40",Date.now()-90000,Date.now()-90000);}
 async function callUsage(db,b){
  if(!validId(b.contact)||!validId(b.callId)||b.month!==callMonth()||!Number.isSafeInteger(b.bytes)||b.bytes<0||b.bytes>100000000000)return err('Неверный объём звонка');
  const c=await first(db,'SELECT peer FROM contacts WHERE id=?',b.contact);if(!c?.peer)return err('Контакт не подключён',404);
@@ -730,7 +812,7 @@ async function retryPending(db,origin,cleanup=false){
    ORDER BY c.retry_media_last,MAX(a.created,m.retry_after),a.created,a.contact,a.id LIMIT 1`,now);
  for(const m of media)await retryClaimed(db,origin,m,true);
 }
-export default {async scheduled(_event,env,ctx){const profile=await first(env.DB,'SELECT origin FROM settings WHERE id=1');if(profile?.origin)ctx.waitUntil(Promise.allSettled([retryPending(env.DB,profile.origin,true),syncProfiles(env.DB,profile.origin),flushReadReceipts(env.DB,profile.origin),run(env.DB,'DELETE FROM call_events WHERE created<?',Date.now()-90000)]));},async fetch(r,env,ctx){const url=new URL(r.url),p=url.pathname,db=env.DB;try{
+export default {async scheduled(_event,env,ctx){const profile=await first(env.DB,'SELECT origin FROM settings WHERE id=1');if(profile?.origin)ctx.waitUntil(Promise.allSettled([retryPending(env.DB,profile.origin,true),syncProfiles(env.DB,profile.origin),flushReadReceipts(env.DB,profile.origin),expireCallEvents(env.DB),pruneCallHistory(env.DB)]));},async fetch(r,env,ctx){const url=new URL(r.url),p=url.pathname,db=env.DB;try{
  if(p==='/qr-lib.js'&&r.method==='GET')return new Response(qrCodeModule,{headers:{...baseHeaders,'Content-Type':'application/javascript; charset=utf-8'}});
  if(p==='/sw.js'&&r.method==='GET')return new Response(pushScript,{headers:{...baseHeaders,'Content-Type':'application/javascript; charset=utf-8','Service-Worker-Allowed':'/'}});
  if(!p.startsWith('/api/')&&!p.startsWith('/federation/')){const res=await env.ASSETS.fetch(r);const h=new Headers(res.headers);for(const [k,v] of Object.entries(baseHeaders))h.set(k,v);return new Response(res.body,{status:res.status,headers:h});}
@@ -750,6 +832,7 @@ export default {async scheduled(_event,env,ctx){const profile=await first(env.DB
    return json({version:1,token,revision:rev.revision,unchanged:url.searchParams.get('since')===token});
   }catch{return err('Версия синхронизации недоступна',503);}
  }
+ if(r.method==='GET'&&p==='/api/call-history')return await getCallHistory(db);
  if(r.method==='GET'&&p==='/api/call-events')return json({events:await callEvents(db)});
  if(r.method==='GET'&&p==='/api/call-usage'){const month=callMonth();return json({month,contacts:await rows(db,'SELECT contact,SUM(bytes) AS bytes FROM call_usage WHERE month=? GROUP BY contact',month)});}
  if(r.method==='GET'&&p==='/api/chat-storage')return json(await chatStorage(db));
@@ -765,8 +848,10 @@ export default {async scheduled(_event,env,ctx){const profile=await first(env.DB
  if(r.method==='GET'&&p==='/api/messages'){const c=url.searchParams.get('contact');if(!validId(c))return err('Неверный контакт');const before=Number(url.searchParams.get('before'))||Number.MAX_SAFE_INTEGER,beforeId=url.searchParams.get('beforeId');const requestedLimit=Number(url.searchParams.get('limit')||200),limit=Number.isSafeInteger(requestedLimit)&&requestedLimit>=1&&requestedLimit<=200?requestedLimit:200;if(beforeId!==null&&!validId(beforeId))return err('Неверный курсор');const messages=beforeId===null?await rows(db,'SELECT m.id,m.direction,m.body,m.created,m.delivered,m.read_at,m.peer_read_at,a.name AS media_name,a.mime AS media_mime,a.size AS media_size,a.digest AS media_digest FROM messages m LEFT JOIN media_items a ON a.contact=m.contact AND a.id=m.id AND a.complete=1 WHERE m.contact=? AND m.created<? ORDER BY m.created DESC,m.id DESC LIMIT ?',c,before,limit):await rows(db,'SELECT m.id,m.direction,m.body,m.created,m.delivered,m.read_at,m.peer_read_at,a.name AS media_name,a.mime AS media_mime,a.size AS media_size,a.digest AS media_digest FROM messages m LEFT JOIN media_items a ON a.contact=m.contact AND a.id=m.id AND a.complete=1 WHERE m.contact=? AND (m.created<? OR (m.created=? AND m.id<?)) ORDER BY m.created DESC,m.id DESC LIMIT ?',c,before,before,beforeId,limit);return json({messages:messages.reverse().map(({media_name,media_mime,media_size,media_digest,...m})=>media_name===null?m:{...m,media:{name:media_name,mime:media_mime,size:media_size,digest:media_digest}}),more:messages.length===limit});}
  if(r.method!=='POST')return err('Метод не поддерживается',405);const b=await payload(r);
  if((['/api/send','/api/call-send','/api/call-usage','/api/call-ack','/api/e2ee-announce','/api/e2ee-confirm','/api/e2ee-legacy','/api/chat-cleanup','/api/gpt','/api/agent'].includes(p)||p.startsWith('/api/media-'))&&validId(b.contact)&&await first(db,'SELECT id FROM contacts WHERE id=? AND archived=1',b.contact))return err('Это архивное подключение',409);if(p==='/api/call-send')return await sendCall(db,url.origin,b);
+ if(p==='/api/call-history-report')return await reportCallHistory(db,b);
+ if(p==='/api/call-history-clear'){if(b.confirm!==true||Object.keys(b).some(k=>k!=='confirm'))return err('Подтверди очистку журнала',400);await run(db,'DELETE FROM call_history');return json({ok:true});}
  if(p==='/api/call-usage')return await callUsage(db,b);
- if(p==='/api/call-ack'){if(!validId(b.contact)||!validId(b.callId)||!['offer','answer','hangup'].includes(b.kind))return err('Неверное событие');await run(db,'DELETE FROM call_events WHERE contact=? AND call_id=? AND kind=?',b.contact,b.callId,b.kind);return json({ok:true});}
+ if(p==='/api/call-ack'){if(!validId(b.contact)||!validId(b.callId)||!['offer','answer','hangup'].includes(b.kind))return err('Неверное событие');await db.batch([db.prepare('INSERT OR IGNORE INTO call_event_markers(contact,call_id,kind,mode,created) SELECT contact,call_id,kind,mode,created FROM call_events WHERE contact=? AND call_id=? AND kind=?').bind(b.contact,b.callId,b.kind),db.prepare('DELETE FROM call_events WHERE contact=? AND call_id=? AND kind=?').bind(b.contact,b.callId,b.kind)]);return json({ok:true});}
  if(p==='/api/gpt-context')return await gptHistoryCandidates(db,b);
  if(p==='/api/gpt-config')return await saveGptConfig(db,env.OWNER_KEY,b);
  if(p==='/api/agent-config')return await saveOtherAgentConfig(db,env.OWNER_KEY,b);

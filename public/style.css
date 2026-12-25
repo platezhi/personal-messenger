@@ -439,7 +439,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-24;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-27;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 .bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin:5px 13px 12px;flex:none;align-self:center;width:calc(100% - 26px);max-width:410px;border:1px solid var(--nav-edge);border-radius:999px;background:var(--nav-glass);box-shadow:var(--nav-shadow);-webkit-backdrop-filter:blur(20px) saturate(155%);backdrop-filter:blur(20px) saturate(155%)}
@@ -716,6 +716,8 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
  .chat-call-actions button{width:35px}
 }
 
+.call-diagnostic{font-size:.86rem;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}.call-diagnostic:empty{display:none}.call-remote.call-audio-only{max-height:3rem;min-height:1px;object-fit:contain}.call-dialog audio.call-remote{width:100%;max-height:3rem}
+
 /* Both home lists: inset grouped lists with no exterior outline, like Settings.
    No row controls or navigation are added. */
 #sidebar #contacts{--chat-list-avatar:50px;--chat-list-inset:14px;--chat-list-gap:12px;padding-inline:16px}
@@ -746,6 +748,34 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 #sidebar.contacts-section #contacts>.contact .desc strong{font-size:15px}
 #sidebar.contacts-section #contacts>.contact .desc small{font-size:11px}
 @media(max-width:350px){#sidebar.contacts-section #contacts{--chat-list-avatar:40px}}
+
+/* Separate compact history tab (not chat/contacts styling). */
+.bottom-nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+#sidebar.calls-section #unread-total{display:none!important}
+#call-history-panel{display:flex;flex:1 1 0;min-height:0;flex-direction:column;gap:9px}
+.call-history-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:3px;margin:0 16px;border-radius:999px;background:var(--surface)}
+.call-history-filters button{border-radius:999px;min-height:34px;padding:4px 8px;background:transparent;color:var(--text);font-size:13px;font-weight:550}
+.call-history-filters button[aria-pressed="true"]{background:var(--panel);color:var(--button-link,var(--link));font-weight:650}
+.call-history-new{margin:0 16px;padding:8px 12px;min-height:38px;border-radius:17px}
+#call-history-list{padding-inline:16px;flex:1;min-height:0;overflow:auto}
+.call-history-row{background:var(--panel);position:relative}
+.call-history-row:first-of-type{border-top-left-radius:19px;border-top-right-radius:19px}
+.call-history-row:last-of-type{border-bottom-left-radius:19px;border-bottom-right-radius:19px}
+.call-history-row+.call-history-row::before{content:"";position:absolute;top:0;left:62px;right:10px;height:1px;background:var(--line);pointer-events:none}
+.call-history-main{display:flex;align-items:center;width:100%;min-width:0;min-height:54px;gap:10px;text-align:left;border-radius:inherit;background:transparent;color:var(--text);padding:7px 10px}
+.call-history-main>.avatar,.call-history-picker>.avatar{width:42px;height:42px;flex:0 0 42px;font-size:20px}
+.call-history-main:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
+.call-history-main:disabled{opacity:.8}
+.call-history-desc{display:grid;gap:4px;min-width:0;flex:1}
+.call-history-desc strong{font-size:14px;line-height:1.2;overflow-wrap:anywhere}
+.call-history-desc small{display:flex;align-items:center;gap:4px;font-size:12px;line-height:1.25;color:var(--muted);overflow-wrap:anywhere}
+.call-history-desc small svg{flex:none}
+.call-history-desc .call-history-missed-label{color:var(--danger-ink)}
+.call-history-date{align-self:flex-start;flex:none;max-width:91px;font-size:10px;line-height:1.25;font-variant-numeric:tabular-nums;color:var(--muted);text-align:right}
+.call-history-clear{align-self:center;min-height:36px;padding:6px 12px;background:transparent;color:var(--muted);font-size:12px}
+.call-history-picker{display:flex;align-items:center;gap:10px;text-align:left;padding:9px 12px;background:var(--panel);color:var(--text);border-radius:0}
+.call-history-picker+.call-history-picker{border-top:1px solid var(--line)}
+@media(max-width:350px){.call-history-main{gap:8px;padding-inline:8px}.call-history-date{max-width:70px}.call-history-main>.avatar{width:40px;height:40px;flex-basis:40px;font-size:19px}}
 
 /* Text emoji are Unicode; let each OS supply its color emoji font without downloads. */
 #composer #message,#messages .bubble{font-family:"Svyaz Sans",Roboto,"Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji","Noto Sans","Helvetica Neue",Arial,"Segoe UI","Liberation Sans",sans-serif}
