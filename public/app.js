@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.149-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.151-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -1784,9 +1784,11 @@ function aiChatUseIcon(button,selector){
 function aiAnalysisB64(data){
  let out='';for(let i=0;i<data.length;i+=24576)out+=btoa(String.fromCharCode(...data.subarray(i,i+24576)));return out;
 }
-async function aiAnalysisDecodeImage(mime,raw,base64){
+async function aiAnalysisDecodeImage(mime,raw,base64,provider){
  const view=new DataView(raw.buffer,raw.byteOffset,raw.byteLength);
- const bounded=(w,h)=>Number.isSafeInteger(w)&&Number.isSafeInteger(h)&&w>=1&&h>=1&&w<=8192&&h<=8192&&w*h<=24000000;
+ const baseBounds=(w,h)=>Number.isSafeInteger(w)&&Number.isSafeInteger(h)&&w>=1&&h>=1&&w<=8192&&h<=8192&&w*h<=24000000;
+ const grokBounds=(w,h)=>provider!=='grok'||w>=8&&h>=8&&w*h>=512;
+ const bounded=(w,h)=>{if(!baseBounds(w,h))return false;if(!grokBounds(w,h))throw Error('grok_min_image');return true;};
  let valid=false;
  if(mime==='image/png')valid=raw.length>=45&&bounded(view.getUint32(16),view.getUint32(20));
  else if(mime==='image/jpeg'){
@@ -1908,11 +1910,11 @@ async function showAiDialog(p,before=null){
    const doc=mime==='text/plain'?new TextDecoder('utf-8',{fatal:true}).decode(raw):null;
    if(doc!==null&&(!doc.trim()||/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(doc)||doc.includes('SVYAZ_E2EE1:')))throw Error(uiText('Недопустимый формат или размер файла'));
    if(mime==='image/png'&&(![137,80,78,71,13,10,26,10].every((v,i)=>raw[i]===v)||raw.length<45)||mime==='image/jpeg'&&(raw[0]!==255||raw[1]!==216||raw[2]!==255||raw.at(-2)!==255||raw.at(-1)!==217))throw Error(uiText('Недопустимый формат или размер файла'));
-   const base64=aiAnalysisB64(raw);if(mime!=='text/plain')await aiAnalysisDecodeImage(mime,raw,base64);
+   const base64=aiAnalysisB64(raw);if(mime!=='text/plain')await aiAnalysisDecodeImage(mime,raw,base64,p);
    if(!current()||serial!==attachmentSerial)return;
    if(!analysisCap()||analysisCap().model!==caps.model)throw Error('capability changed');
    attachment={mime,base64,model:caps.model,name:String(file.name).slice(0,120),size:raw.length,text:doc};paintAttachment();
-  }catch(e){if(current()&&serial===attachmentSerial){invalidateAttachment(uiText('Файл не готов к отправке. Выбери другой или убери файл.'));updateComposer();}}
+  }catch(e){if(current()&&serial===attachmentSerial){invalidateAttachment(uiText(e?.message==='grok_min_image'?'Фото слишком маленькое для Grok: обе стороны от 8 пикселей, всего от 512. Выбери другое фото или убери файл.':'Файл не готов к отправке. Выбери другой или убери файл.'));updateComposer();}}
   finally{if(current()&&serial===attachmentSerial){attachmentLoading=false;updateComposer();}}
  };
 
@@ -2071,6 +2073,11 @@ async function showAiDialog(p,before=null){
   if(!officeConfirm&&officeIntent){requestOffice(officeIntent,text);return;}
   const channelIntent=typeof channelCommand==='function'?channelCommand(text):null;
   if(channelIntent){if(attachment||artifactType){toast(uiText('Убери вложение перед созданием канала'));return;}const commandDraft=field.value;channelOpenCreate({...channelIntent,provider:p},()=>{if(aiDialogCurrent(epoch,session)&&aiDialogDrafts.get(p)?.text===commandDraft)aiDialogDrafts.delete(p);});return;}
+  // Grok needs the owner-selected attachment, not an assumed prior photo.
+  const grokPhotoIntent=p==='grok'&&/^(?:(?:а\s+)?(?:что|кто)\s+(?:(?:тут|здесь)\s+)?на\s+(?:(?:этом|этой|последнем|последней)\s+)?(?:фото|фотографии|изображении|картинке|снимке)|(?:посмотри|проанализируй|опиши|распознай|прочитай|разбери|оцени)\s+(?:(?:мне|это|эту|этот|данное|данную|пожалуйста)\s+){0,3}(?:фото|фотографию|изображение|картинку|снимок|скриншот)|(?:what(?:'s| is)\s+(?:in|on)\s+(?:this|the)\s+(?:photo|image|picture)|(?:describe|analyze|analyse|read)\s+(?:(?:this|the)\s+)?(?:image|photo|picture|screenshot)))(?=\s|[,.!?…:]|$)/iu.test(text);
+  if(!officeConfirm&&grokPhotoIntent&&!attachment){
+   live.textContent=uiText(analysisCap()?.formats.some(x=>x==='image/png'||x==='image/jpeg')?'Прикрепи фото через плюс в этом личном чате Grok, проверь предпросмотр и нажми отправить. Запрос пока не отправлен.':'Анализ фото Grok недоступен: проверь модель grok-4.7 и включение анализа вложений на сервере. Запрос пока не отправлен.');return;
+  }
   const imageIntent=/^(?:(?:создай|сделай|нарисуй|сгенерируй)\s+(?:мне\s+)?(?:картинку|изображение|рисунок)|(?:create|generate|draw|make)\s+(?:(?:me|an|a|the)\s+){0,2}(?:image|picture|illustration))(?=\s|[:,.!?]|$)/iu.test(text);
   if(!officeConfirm&&imageIntent){if(attachment){toast(uiText('Убери файл'));return;}if(!imageCap()){live.textContent=uiText('Генерация изображений пока недоступна');return;}await quoteImage();return;}
   // The owner may have changed today's limit in another view. Refresh it
@@ -2420,7 +2427,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.149';
+const CLIENT_VERSION='1.9.151';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -3717,7 +3724,7 @@ async function sendInlineGpt(text,contact){
  if(!prompt.trim()||prompt.length>3000){toast(uiText('Напиши вопрос ')+name+uiText(' до 3000 символов'));return;}
  if(!d||!inlineDraftCurrent(d)){toast(uiText('Открой нужный чат'));return;}
  if(d.loading){toast(uiText('Подожди, фото загружается'));return;}
- if(provider!=='gpt'&&latestPhotoPrompt(prompt)){toast(uiText('Анализ фото пока доступен только GPT'));return;}
+ if(provider!=='gpt'&&latestPhotoPrompt(prompt)){toast(uiText('Для анализа фото другим ИИ открой его личный чат и прикрепи файл. Фото из обычной переписки здесь не отправляются.'));return;}
  if(provider==='gpt'&&latestPhotoPrompt(prompt)&&!d.items.length){if(!d.autoTried&&!d.manual)void chooseInlineGptLatest(d,true);toast(d.error||uiText('Нужно выбрать и увидеть фото перед отправкой'));return;}
  if(d.error){toast(d.error+uiText('; исправь выбор или нажми «Без фото»'));return;}
  const session=key,controller=new AbortController(),run={contact,session,controller};gptInlineRun=run;busy=true;

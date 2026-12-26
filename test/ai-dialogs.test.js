@@ -158,6 +158,7 @@ test('one inline image call per provider, no history/context/upload, idempotency
   else if(p==='gemini')assert.deepEqual(content[1],{type:'image',mime_type:'image/png',data:photo});
   else if(p==='deepseek')assert.equal(content[1].image_url.url,'data:image/png;base64,'+photo);
   else assert.equal(content[1].image_url,'data:image/png;base64,'+photo);
+  if(p==='grok'){assert.equal(req.url,'https://api.grok.com/v1/responses');assert.equal(req.body.store,false);assert.deepEqual(content,[{type:'input_text',text:'Explain this'},{type:'input_image',image_url:'data:image/png;base64,'+grokPng,detail:'auto'}]);}
   await ok(await analyze(n,p,120));assert.equal(requests.length,before);
   assert.equal((await analyze(n,p,120,'changed')).status,409);assert.equal(requests.length,before);
   const stored=JSON.stringify(n.local.prepare('SELECT * FROM ai_dialog_turns WHERE provider=?').all(p));assert.ok(!stored.includes(photo));assert.ok(!stored.includes(configs[p][0]));
@@ -323,4 +324,17 @@ test('migration absent rejects requested persistence before paid call; storage w
  const result=await ok(await send(n,'gpt',2,'synthetic',request));assert.equal(result.turn.status,'answered');assert.equal(result.turn.artifact_saved,false);assert.deepEqual(JSON.parse(result.artifactJson),fixture);
  assert.equal(n.local.prepare('SELECT count(*) n FROM ai_office_artifacts').get().n,0);assert.equal(calls.length,1);
  const duplicate=await ok(await send(n,'gpt',2,'synthetic',request));assert.equal(duplicate.artifactJson,undefined);assert.equal(calls.length,1);
+});
+test('legacy contact API rejects photo fields with accurate private-dialog guidance; Grok provider 403 stays explicit and never retries/falls back',async t=>{
+ const n=makeNode(t);n.env.SVYAZ_AI_ATTACHMENT_ANALYSIS='1';await configure(n,'grok');
+ let calls=0;const original=globalThis.fetch;globalThis.fetch=async(url,init)=>{calls++;assert.equal(url,'https://api.grok.com/v1/responses');const body=JSON.parse(init.body);assert.equal(body.model,'grok-4.7');assert.equal(body.store,false);return Response.json({error:{code:'permission_denied',message:'private-provider-details'}},{status:403});};t.after(()=>globalThis.fetch=original);
+ for(const field of ['photos','attachment','analysisConsent']){
+  const response=await call(n,'/api/agent',{provider:'grok',contact:id(2),id:id(1),prompt:'photo',[field]:true});
+  assert.equal(response.status,400);assert.match((await response.json()).error,/личный чат/);
+ }
+ assert.equal(calls,0);assert.equal((await ok(await history(n,'grok'))).config.used,0);
+ const reply=await ok(await analyze(n,'grok',150,'What is in this image?'));assert.equal(reply.turn.status,'error');assert.match(reply.turn.error,/HTTP 403/);assert.match(reply.turn.error,/Responses.*grok-4.7/);assert.doesNotMatch(reply.turn.error,/private-provider-details/);assert.equal(calls,1);
+ await ok(await analyze(n,'grok',150,'What is in this image?'));assert.equal(calls,1);assert.equal((await ok(await history(n,'grok'))).config.model,'grok-4.7');
+ n.local.prepare("UPDATE agent_configs SET model='future-unverified' WHERE provider='grok'").run();assert.deepEqual((await ok(await history(n,'grok'))).attachmentAnalysis.formats,[]);
+ assert.equal((await analyze(n,'grok',151,'photo',{model:'future-unverified'})).status,409);assert.equal(calls,1);
 });

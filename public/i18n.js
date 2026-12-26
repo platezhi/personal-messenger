@@ -1,5 +1,10 @@
 // Interface strings only. Do not pass message bodies, contact names, or identifiers here.
 const english=Object.freeze({
+ "Для анализа фото выбранным ИИ открой его личный чат и прикрепи файл. Фото из обычной переписки здесь не отправляются.": "To analyze a photo with the selected AI, open its private chat and attach a file. Photos from ordinary conversations are not sent here.",
+ "Для анализа фото другим ИИ открой его личный чат и прикрепи файл. Фото из обычной переписки здесь не отправляются.": "To analyze a photo with another AI, open its private chat and attach a file. Photos from ordinary conversations are not sent here.",
+ "Фото слишком маленькое для Grok: обе стороны от 8 пикселей, всего от 512. Выбери другое фото или убери файл.": "Photo too small for Grok: each side must be at least 8 pixels, with at least 512 pixels total. Choose another photo or remove it.",
+ "Прикрепи фото через плюс в этом личном чате Grok, проверь предпросмотр и нажми отправить. Запрос пока не отправлен.": "Attach a photo using the plus in this private Grok chat, review the preview, then send. The request has not been sent.",
+ "Анализ фото Grok недоступен: проверь модель grok-4.7 и включение анализа вложений на сервере. Запрос пока не отправлен.": "Grok photo analysis is unavailable: check the grok-4.7 model and attachment analysis on your server. The request has not been sent.",
  "Сохранить через «Поделиться»": "Save via Share",
  "Не удалось открыть меню сохранения. Используй кнопку скачивания.": "Could not open the save menu. Use the download button.",
  "Если загрузка не началась, открой файл и нажми «Сохранить».": "If the download did not start, open the file and tap Save.",

@@ -35,7 +35,7 @@ function fixture(enabled=true,language="ru",officeEnabled=false,configured=true,
    if(gateStatus!==200){const e=Error('disabled');e.status=gateStatus;throw e;}
    if(path==='ai-dialogs/list'){if(options.holdCatalogAfterSend&&turns.length)await new Promise(r=>releaseCatalog=r);return {version:1,sources:[{id:'personal',name:'Личные'},{id:'ai',name:'ИИ'},{id:'telegram',name:'Telegram'}],dialogs:names.map(p=>({source:'ai',provider:p,configured:configured&&p==='gpt',updated:options.staleCatalog?0:turns.length&&p==='gpt'?2:0,...(options.unread?{unread:turns.filter(t=>(!t.provider||t.provider===p)&&t.unread===true).length}:{})})),...(options.unread?{unreadSupported:true}:{})};}
    if(path==='gpt-config'||path.startsWith('agent-config?provider='))return config;
-   if(path.startsWith('ai-dialogs/history')){const q=new URLSearchParams(path.split('?')[1]),provider=q.get('provider'),before=q.get('before'),rows=turns.filter(t=>(!t.provider||t.provider===provider)&&(!before||t.created<Number(before)));const size=options.pageSize||40;if(options.holdRecoveryHistory&&sendAttempts===1){startRecovery();await new Promise(r=>releaseRecovery=r);}return {config:{...config},turns:rows.slice(-size),more:rows.length>size,...(options.unread?{unreadSupported:true}:{}),...(officeEnabled?{officeArtifacts:1,...(options.noOfficeStorage?{}:{officeStorage:1})}:{}),...(options.imageGeneration&&provider==='gpt'?{imageGeneration:1}:{}),...(options.attachmentAnalysis?{attachmentAnalysis:{version:1,model:config.model,formats:['image/jpeg','image/png','text/plain'],imageMax:1024*1024,textMax:12000}}:{})};}
+   if(path.startsWith('ai-dialogs/history')){const q=new URLSearchParams(path.split('?')[1]),provider=q.get('provider'),before=q.get('before'),rows=turns.filter(t=>(!t.provider||t.provider===provider)&&(!before||t.created<Number(before)));const size=options.pageSize||40;if(options.holdRecoveryHistory&&sendAttempts===1){startRecovery();await new Promise(r=>releaseRecovery=r);}const currentModel=provider==='grok'&&options.grokModel?options.grokModel:config.model;return {config:{...config,model:currentModel},turns:rows.slice(-size),more:rows.length>size,...(options.unread?{unreadSupported:true}:{}),...(officeEnabled?{officeArtifacts:1,...(options.noOfficeStorage?{}:{officeStorage:1})}:{}),...(options.imageGeneration&&provider==='gpt'?{imageGeneration:1}:{}),...(options.attachmentAnalysis?{attachmentAnalysis:{version:1,model:currentModel,formats:provider==='grok'&&options.grokTextOnly?['text/plain']:['image/jpeg','image/png','text/plain'],imageMax:1024*1024,textMax:12000}}:{})};}
    if(path.startsWith('ai-dialogs/artifact?')){const q=new URLSearchParams(path.split('?')[1]),record=savedOffice.get(q.get('id'));if(!record||record.provider!==q.get('provider'))throw Error('missing');return record;}
    if(path==='ai-image/quote')return {id:'a'.repeat(32),expires:Date.now()+60000,signature:'b'.repeat(64),model:'gpt-image-2.6-flare',size:816,quality:'low',format:'webp',priceVariable:true,dailyLimit:1,textInputPerMillionUsd:5,imageOutputPerMillionUsd:30};
    if(path==='ai-dialogs/read'){for(const t of turns)if(body.ids.includes(t.id))t.unread=false;return {unread:turns.filter(t=>t.unread===true).length};}
@@ -492,4 +492,31 @@ test('lost Office ACK history reveals saved Word download without retry; old mar
  field.value='Создай Word: тест';field.oninput();await f.click(body,'Отправить');await f.click(body,'Подтвердить создание файла');
  assert.ok(find(body,e=>e.className==='ai-office-file-card'));await f.click(body,'Скачать файл');assert.ok(f.downloads.at(-1).name.endsWith('.docx'));assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,1);
  const off=fixture(true,'ru',true,true,{noOfficeStorage:true});await off.ui.refresh();await off.ui.select('gpt');const b=off.es['modal-body'],draft=find(b,e=>e.tag==='textarea');draft.value='Создай Word: тест';draft.oninput();await off.click(b,'Отправить');assert.equal(off.requests.filter(x=>x.path==='ai-dialogs/send').length,0);assert.equal(find(b,e=>e.className==='ai-chat-office-consent').hidden,true);
+});
+test('private Grok photo entry: no attachment means no paid text fallback, valid selected PNG preview sends once using Grok model',async()=>{
+ class FakeImage{constructor(){this.naturalWidth=32;this.naturalHeight=16;}decode(){return Promise.resolve();}removeAttribute(){}}
+ const f=fixture(true,'ru',false,true,{attachmentAnalysis:true,grokModel:'grok-4.7',Image:FakeImage});await f.ui.refresh();await f.ui.select('grok');
+ const screen=f.es['modal-body'],field=find(screen,e=>e.className==='ai-chat-field'),fileInput=find(screen,e=>e.type==='file');
+ assert.equal(find(screen,e=>e.attrs['aria-label']==='Выбрать файл для анализа').hidden,false);
+ field.value='Что на последнем фото?';field.oninput();await f.click(screen,'Отправить');
+ assert.equal(f.requests.filter(x=>x.body).length,0);assert.match(find(screen,e=>e.className==='ai-chat-live').textContent,/Прикрепи фото через плюс/);
+ const bytes=Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAIAAAD4YuoOAAAAIElEQVR4nGNsaGhgoCVgoqnpoxaMWjBqwagFoxZQCQAAfJcBoOX3c/8AAAAASUVORK5CYII=','base64'));
+ fileInput.files=[{name:'fixture.png',type:'image/png',size:bytes.length,arrayBuffer:async()=>bytes.buffer}];await fileInput.onchange();
+ assert.ok(find(screen,e=>e.className==='ai-chat-attachment-preview'&&!e.hidden));assert.equal(f.requests.filter(x=>x.body).length,0);
+ await f.click(screen,'Отправить файл выбранному ИИ');
+ const req=f.requests.filter(x=>x.path==='ai-dialogs/analyze');assert.equal(req.length,1);assert.equal(req[0].body.provider,'grok');assert.equal(req[0].body.model,'grok-4.7');assert.equal(req[0].body.analysisConsent,true);assert.deepEqual(Object.keys(req[0].body).sort(),['analysisConsent','attachment','consent','id','model','prompt','provider']);
+ assert.equal(req[0].body.attachment.base64,Buffer.from(bytes).toString('base64'));assert.equal(f.requests.filter(x=>x.path==='ai-dialogs/send').length,0);
+});
+test('Grok local tiny-image rejection and disabled/unsupported image capability preserve the draft, no text fallback or model switch',async()=>{
+ class FakeImage{constructor(){this.naturalWidth=1;this.naturalHeight=1;}decode(){return Promise.resolve();}removeAttribute(){}}
+ const f=fixture(true,'ru',false,true,{attachmentAnalysis:true,grokModel:'grok-4.7',Image:FakeImage});await f.ui.refresh();await f.ui.select('grok');
+ const screen=f.es['modal-body'],field=find(screen,e=>e.className==='ai-chat-field'),fileInput=find(screen,e=>e.type==='file');
+ field.value='Опиши фото';field.oninput();const bytes=Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC','base64'));
+ fileInput.files=[{name:'tiny.png',type:'image/png',size:bytes.length,arrayBuffer:async()=>bytes.buffer}];await fileInput.onchange();assert.ok(find(screen,e=>e.textContent.includes('Фото слишком маленькое для Grok')));
+ assert.equal(find(screen,e=>e.className==='ai-chat-send').disabled,true);await find(screen,e=>e.className==='ai-chat-send').onclick();assert.equal(f.requests.filter(x=>x.body).length,0);assert.equal(field.value,'Опиши фото');
+ for(const opts of [{grokModel:'grok-4.7'},{attachmentAnalysis:true,grokTextOnly:true,grokModel:'text-only-fixture'}]){
+  const off=fixture(true,'ru',false,true,opts);await off.ui.refresh();await off.ui.select('grok');const body=off.es['modal-body'],draft=find(body,e=>e.className==='ai-chat-field');draft.value='Что на фото?';draft.oninput();await off.click(body,'Отправить');
+  assert.equal(off.requests.filter(x=>x.body).length,0);assert.match(find(body,e=>e.className==='ai-chat-live').textContent,/Анализ фото Grok недоступен/);assert.equal(draft.value,'Что на фото?');
+  draft.value='Привет';draft.oninput();await off.click(body,'Отправить');assert.equal(off.requests.filter(x=>x.path==='ai-dialogs/send').length,1);
+ }
 });
