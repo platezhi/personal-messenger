@@ -65,3 +65,8 @@ test('photo response actual byte count is checked, rejects MIME/declared length/
  await assert.rejects(read(new Response('abc',{headers:{'content-type':'image/jpeg','content-length':'4'}})));
  assert.equal((await read(new Response('abc',{headers:{'content-type':'image/jpeg','content-length':'3'}}))).length,3);
 });
+
+test('channel source links are blue text on a transparent background in every state',()=>{
+ const rules=[...css.matchAll(/#modal \.channel-source-link\{([^}]*)\}/g)];assert.equal(rules.length,2);for(const r of rules){assert.match(r[1],/background:transparent/);assert.match(r[1],/color:var\(--link\)/);assert.match(r[1],/box-shadow:none/);assert.match(r[1],/text-decoration:underline/);}
+ assert.match(css,/#modal \.channel-source-link:focus-visible\{outline:2px solid var\(--link\)/);assert.match(css,/#modal \.channel-source-link:hover,#modal \.channel-source-link:active,#modal \.channel-source-link:focus-visible\{background:transparent;box-shadow:none\}/);
+});
