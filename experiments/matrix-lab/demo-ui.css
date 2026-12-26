@@ -1,0 +1,18 @@
+/* Only the experimental shell; never imported in production. */
+.lab-banner{margin:8px 16px 4px;padding:8px 11px;border-radius:10px;background:#edf5ff;color:#315d85;font-size:12px;font-weight:550}
+.lab-security{padding:7px 14px;background:#eef4fd;color:#475c70;text-align:center;font-size:12px;line-height:1.35}
+.lab-sender{display:block;color:#365b7a;font-size:12px;margin-bottom:3px;font-weight:650}
+.lab-body{white-space:pre-wrap;overflow-wrap:anywhere}
+.lab-list-empty{color:var(--muted);text-align:center;padding:20px 16px;font-size:14px}
+.lab-invite{margin:12px 6px;background:#edf5ff;border-radius:18px;padding:16px;line-height:1.5}
+.lab-invite h3{font-size:18px;margin:0 0 10px}
+.lab-note{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+#modal-body input,#modal-body textarea{width:100%;max-width:100%;box-sizing:border-box}
+#modal-body label{display:block;margin:12px 0 6px}
+#contacts .contact{display:flex;width:100%;padding:12px;gap:10px;text-align:left}
+#contacts .contact .desc{display:flex;flex-direction:column;gap:4px}
+#contacts .contact .desc small{color:var(--muted);font-size:12px}
+#modal-body .primary,.lab-invite .primary{width:100%}
+.lab-member{padding:13px 0;display:grid;gap:5px;border-bottom:1px solid var(--line)}
+.lab-member small{color:var(--muted)}
+.lab-sas-code{display:block;font-size:27px;letter-spacing:1px;text-align:center;font-variant-numeric:tabular-nums;margin:18px 0;color:#265f9b}

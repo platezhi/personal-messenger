@@ -16,14 +16,24 @@ keys, updater, production PWA, calling, channels and version remain untouched.
   called. A real agent would need explicit membership consent; @mention alone
   does not restrict what a joined agent can decrypt. Do not add an agent invisibly.
 - Copy of existing Svyaz HTML and CSS, official browser SDK and encrypted IndexedDB
-  with an ephemeral laboratory storage key: real Chromium browser contexts created
-  a private encrypted room, accepted an invitation and exchanged text both ways.
-  The production application and browser identity/recovery were NOT migrated.
+  with an ephemeral laboratory storage key. Three real Chromium contexts log into
+  distinct nodes, create and join a private encrypted room. Each pair compares
+  real SAS numbers in the UI before confirming identity, and sends are blocked
+  before verification. Devices must be cross-signed, and individual event badges
+  require the SDK shield NONE. The creator's homeserver is stopped; the other two
+  continue exchanging verified encrypted messages, then the creator restarts and
+  decrypts the missed message. Search, chat and composer are tested at 390×844,
+  844×390, 768×1024 and 1440×900.
+- The separate [strict checkpoint](STRICT-CHECKPOINT.md) exercises unknown and revoked
+  devices, recovery of history, wrong keys and a full Chromium process restart.
+  **The demo UI does not provide production recovery, key escrow, automatic sign-in,
+  calls, media, push or integration with real AI providers.** It requires fresh
+  synthetic accounts. An existing cross-signing identity is not reset.
 
 ## Reproduce locally
 
 Use a new disposable directory. No real accounts or keys. Ports 18008–18010 and
-18448–18450 must be free; the optional UI uses 18108–18109.
+18448–18450 must be free; the optional UI uses 18108–18110.
 Linux x86_64, Python 3.12, Node 24, OpenSSL. Dependencies are downloaded separately
 during preparation. Only synthetic loopback traffic is used in the experiment.
 Do not use SQLite as a Synapse production database.
@@ -42,17 +52,23 @@ Configuration is generated locally with randomly created synthetic secrets and a
 short-lived private TLS CA. All listener binds are localhost. Public federation,
 registration, URL previews, public key servers and reporting are disabled/restricted.
 The IP blocklist permits only the loopback IPv4 address for outbound requests.
+The test runner stops only a synthetic child process and starts it again.
 No credentials, TLS keys, generated databases, screenshots or logs should be committed.
+For QA, browser screenshots can be inspected locally; synthetic user data only.
+For a fresh UI run, use a new disposable lab directory, not existing accounts.
+For strict-device and recovery tests use a separate fresh disposable directory with
+the distinct setup and ports described in STRICT-CHECKPOINT.md.
 These scripts deliberately stop and restart a synthetic local process; do not run them
 against a real server or use production ports.
 
 ## Next gates (before considering migration)
 
-1. Verify browser session persistence and encrypted key storage with a properly managed
-   key, recovery on a fresh device, same-device reload, logout and revoke.
-2. Strict device isolation: a manual fingerprint match alone does not configure
-   a policy to refuse untrusted devices. Test unknown/replaced/revoked devices,
-   cross-signing, key backup, and group membership changes. No automatic downgrade.
+1. Integrate the verified browser recovery harness into an explicit secure
+   session-unlock UX with a user-held recovery key. No automatic downgrade or
+   reset of an existing identity.
+2. The strict checkpoint exercises unknown/revoked devices, rotation and recovery;
+   a production design must automatically rotate after membership/device changes,
+   evaluate races and provide secure backup, revocation and multi-device UX.
 3. Implement a real transport adapter to the existing UI, preserve message history
    and native IDs, correct receipt semantics (homeserver ACK is not read/delivered).
    Existing personal channels and API receiver can remain local initially.
