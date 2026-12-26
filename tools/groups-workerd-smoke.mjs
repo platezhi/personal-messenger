@@ -1,3 +1,4 @@
+import {workerModuleOptions} from './workerd-module-options.mjs';
 // Explicit optional local Workerd/D1 smoke. Uses Miniflare bundled with local Wrangler.
 // Runs three isolated synthetic servers, never connects to Cloudflare or the Internet.
 import assert from 'node:assert/strict';
@@ -12,7 +13,8 @@ function parseStatements(source){
 const parsed=spawnSync('python',['-c',"import sqlite3,sys,json\na=[];buf=''\nfor line in sys.stdin:\n buf+=line\n if sqlite3.complete_statement(buf): a.append(buf);buf=''\nif buf.strip() and not all(x.strip().startswith('--') for x in buf.splitlines() if x.strip()): raise Exception('incomplete migration')\nprint(json.dumps(a))"],{input:source,encoding:'utf8'});
 assert.equal(parsed.status,0,parsed.stderr);return JSON.parse(parsed.stdout);
 }
-const readBase=dir=>parseStatements(readdirSync(dir).filter(f=>f.endsWith('.sql')&&f!==groupFile&&f!==issuanceFile&&f!==aiFile).sort().map(f=>readFileSync(new URL(f,dir),'utf8')).join('\n'));
+const dependentPrefixes=['0029_','0030_','0031_','0035_','0042_','0044_'];
+const readBase=dir=>parseStatements(readdirSync(dir).filter(f=>f.endsWith('.sql')&&f!==groupFile&&f!==issuanceFile&&f!==aiFile&&!dependentPrefixes.some(prefix=>f.startsWith(prefix))).sort().map(f=>readFileSync(new URL(f,dir),'utf8')).join('\n'));
 const baseStatements=readBase(migrationDir);
 const compatDir=process.env.GROUPS_COMPAT_MIGRATIONS?pathToFileURL(process.env.GROUPS_COMPAT_MIGRATIONS.replace(/\/+$/,'')+'/'):null;
 const compatStatements=compatDir?readBase(compatDir):baseStatements;
@@ -31,7 +33,7 @@ try{
  for(const letter of ['a','b','c']){
   const origin='https://'+letter+'.group-workerd.workers.dev',key=letter.repeat(32);
   const mf=new Miniflare(convertV4MiniflareOptions({log:new Log(LogLevel.NONE),handleStructuredLogs:entry=>runtimeLogs.push(entry),telemetry:{enabled:false},cf:false,logRequests:false,workers:[{
-   name:'synthetic-'+letter,unsafeRegisterWorker:false,...(letter==='b'&&process.env.GROUPS_COMPAT_WORKER?{modules:true,scriptPath:process.env.GROUPS_COMPAT_WORKER,modulesRoot:dirname(process.env.GROUPS_COMPAT_WORKER)}:{modulesRoot:fileURLToPath(new URL('../',import.meta.url)),modules:[{type:'ESModule',path:'src/worker.js'},{type:'ESModule',path:'src/receiver.js'},{type:'ESModule',path:'public/office-artifacts.js'}]}),compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],
+   name:'synthetic-'+letter,unsafeRegisterWorker:false,...(letter==='b'&&process.env.GROUPS_COMPAT_WORKER?{modules:true,scriptPath:process.env.GROUPS_COMPAT_WORKER,modulesRoot:dirname(process.env.GROUPS_COMPAT_WORKER)}:{...workerModuleOptions(new URL('../',import.meta.url))}),compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],
    bindings:{OWNER_KEY:key,...(letter==='c'?{}:{SVYAZ_GROUPS_MVP:'1'}),...(letter==='a'?{SVYAZ_AI_DIALOGS:'1'}:{})},d1Databases:{DB:'groups-smoke-'+letter},
    outboundService:async incoming=>{
     const u=new URL(incoming.url);
@@ -66,6 +68,7 @@ try{
  await a.db.prepare("INSERT INTO gm_members(group_id,member_id,origin,invite_hash,contact_id,name,role,status,expires) VALUES(?,?,?,?,?,'','member','invited',?)").bind(oldGroup,oldInvite,b.origin,'f'.repeat(64),pair,Date.now()+60000).run();
  for(const n of nodes.values())for(const statement of issuanceStatements)await n.db.prepare(statement).run();
  for(const n of nodes.values())for(const statement of aiStatements)await n.db.prepare(statement).run();
+ for(const n of nodes.values()){const schemaDir=n.letter==='b'&&compatDir?compatDir:migrationDir;for(const f of readdirSync(schemaDir).filter(f=>dependentPrefixes.some(prefix=>f.startsWith(prefix))).sort())for(const statement of parseStatements(readFileSync(new URL(f,schemaDir),'utf8')))await n.db.prepare(statement).run();}
  const migrated=await ok(await api(a,'state',{group:oldGroup}));assert.equal(migrated.group.title,'Existing');assert.equal(migrated.events.length,1);assert.equal(migrated.invitations[0].recoverable,false);
  assert.equal((await api(a,'recover-invite',{group:oldGroup,member:oldInvite})).status,409);
  assert.equal((await ok(await api(a,'revoke-invite',{group:oldGroup,member:oldInvite,confirm:true}))).status,'revoked');

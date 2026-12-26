@@ -1,3 +1,4 @@
+import {workerModuleOptions} from './workerd-module-options.mjs';
 // Opt-in local Workerd/D1 smoke. Provider calls are intercepted by outboundService;
 // every other outbound address is blocked, never contacts Cloudflare or a live API.
 import assert from 'node:assert/strict';
@@ -12,19 +13,19 @@ function parseStatements(source){
  const parsed=spawnSync('python',['-c',"import sqlite3,sys,json\na=[];buf=''\nfor line in sys.stdin:\n buf+=line\n if sqlite3.complete_statement(buf): a.append(buf);buf=''\nif buf.strip() and not all(x.strip().startswith('--') for x in buf.splitlines() if x.strip()): raise ValueError('incomplete')\nprint(json.dumps(a))"],{input:source,encoding:'utf8'});
  assert.equal(parsed.status,0,parsed.stderr);return JSON.parse(parsed.stdout);
 }
-const base=parseStatements(readdirSync(migrationDir).filter(f=>f.endsWith('.sql')&&!f.startsWith('0025_')).sort().map(f=>readFileSync(new URL(f,migrationDir),'utf8')).join('\n'));
+const base=parseStatements(readdirSync(migrationDir).filter(f=>f.endsWith('.sql')&&!['0025_','0031_','0035_'].some(prefix=>f.startsWith(prefix))).sort().map(f=>readFileSync(new URL(f,migrationDir),'utf8')).join('\n'));
 const ai=parseStatements(readFileSync(new URL('0025_ai_dialogs.sql',migrationDir),'utf8'));
 const origin='https://local.ai-dialogs.workers.dev',owner='a'.repeat(32),requests=[],logs=[];
 const configs={gpt:['sk-local-gpt-fixture-abcdefghijkl','gpt-6-luna','https://api.openai.com/v1/responses'],grok:['xai-local-fixture-abcdefghijkl','grok-4.7','https://api.grok.com/v1/responses'],claude:['sk-ant-local-fixture-abcdefghijkl','claude-haiku-5-5','https://api.anthropic.com/v1/messages'],gemini:['localfixtureabcdefghijklmnop','gemini-helium','https://generativelanguage.googleapis.com/v1beta/interactions'],deepseek:['sk-local-fixture-abcdefghijkl','deepseek-flash','https://api.deepseek.com/chat/completions']};
 const id=n=>n.toString(16).padStart(32,'0');
 let mf,disabled;
 try{
- disabled=new Miniflare(convertV4MiniflareOptions({log:new Log(LogLevel.NONE),telemetry:{enabled:false},cf:false,logRequests:false,workers:[{name:'synthetic-ai-off',unsafeRegisterWorker:false,modulesRoot:fileURLToPath(new URL('../',import.meta.url)),modules:[{type:'ESModule',path:'src/worker.js'},{type:'ESModule',path:'src/receiver.js'},{type:'ESModule',path:'public/office-artifacts.js'}],compatibilityDate:'2026-12-01',bindings:{OWNER_KEY:owner},d1Databases:{DB:'ai-dialogs-disabled'},outboundService:()=>{throw Error('Network must stay disabled');}}]}));
+ disabled=new Miniflare(convertV4MiniflareOptions({log:new Log(LogLevel.NONE),telemetry:{enabled:false},cf:false,logRequests:false,workers:[{name:'synthetic-ai-off',unsafeRegisterWorker:false,...workerModuleOptions(new URL('../',import.meta.url)),compatibilityDate:'2026-12-01',bindings:{OWNER_KEY:owner},d1Databases:{DB:'ai-dialogs-disabled'},outboundService:()=>{throw Error('Network must stay disabled');}}]}));
  const off=await disabled.dispatchFetch(origin+'/api/ai-dialogs/list',{headers:{Authorization:'Bearer '+owner}});assert.equal(off.status,404);
  const offSend=await disabled.dispatchFetch(origin+'/api/ai-dialogs/send',{method:'POST',headers:{Authorization:'Bearer '+owner,'Content-Type':'application/json'},body:JSON.stringify({provider:'gpt',id:id(1),prompt:'disabled',consent:true})});assert.equal(offSend.status,404);
 
  mf=new Miniflare(convertV4MiniflareOptions({log:new Log(LogLevel.NONE),handleStructuredLogs:entry=>logs.push(entry),telemetry:{enabled:false},cf:false,logRequests:false,workers:[{
-  name:'synthetic-ai-dialogs',unsafeRegisterWorker:false,modulesRoot:fileURLToPath(new URL('../',import.meta.url)),modules:[{type:'ESModule',path:'src/worker.js'},{type:'ESModule',path:'src/receiver.js'},{type:'ESModule',path:'public/office-artifacts.js'}],compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],
+  name:'synthetic-ai-dialogs',unsafeRegisterWorker:false,...workerModuleOptions(new URL('../',import.meta.url)),compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],
   bindings:{OWNER_KEY:owner,SVYAZ_AI_DIALOGS:'1',SVYAZ_AI_OFFICE_ARTIFACTS:'1',ENABLE_API_RECEIVER:'1'},d1Databases:{DB:'ai-dialogs-smoke'},
   outboundService:async incoming=>{
    const provider=Object.keys(configs).find(p=>configs[p][2]===incoming.url);
@@ -42,6 +43,7 @@ try{
  const early=await api('ai-dialogs/send',{provider:'gpt',id:id(1),prompt:'not migrated',consent:true});assert.notEqual(early.status,200);assert.equal(requests.length,0);
  await ok(await api('profile',{name:'Synthetic owner'}));const before=await ok(await api('sync'));
  for(const statement of ai)await db.prepare(statement).run();
+ for(const f of readdirSync(migrationDir).filter(f=>['0031_','0035_'].some(prefix=>f.startsWith(prefix))).sort())for(const statement of parseStatements(readFileSync(new URL(f,migrationDir),'utf8')))await db.prepare(statement).run();
  assert.equal((await ok(await api('sync?since='+before.token))).unchanged,true);
  assert.equal((await api('ai-dialogs/list',undefined,'wrong')).status,401);
  // Co-enabled isolated receiver: a real signed synthetic event must not

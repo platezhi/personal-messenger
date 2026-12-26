@@ -1,3 +1,4 @@
+import {workerModuleOptions} from './workerd-module-options.mjs';
 // Local-only mixed-version compatibility, real Workerd + D1; no remote traffic.
 // Requires exact legacy revisions in local git object store and local Wrangler.
 import assert from 'node:assert/strict';
@@ -23,10 +24,10 @@ function parse(sql){
 }
 const bindings={LOGIN_FAILURE_RATE:12,FED_SOURCE_RATE:180,FED_CONTACT_RATE:40,FED_MEDIA_RATE:600};
 async function node(label,version,enabled=false){
- const number=++nseq,origin='https://'+label+'.rate-legacy.workers.dev',key=(number.toString(16)).repeat(32),dir=roots[version],files=['src/worker.js','src/receiver.js','public/office-artifacts.js'].filter(f=>existsSync(join(dir,f)));
+ const number=++nseq,origin='https://'+label+'.rate-legacy.workers.dev',key=(number.toString(16)).repeat(32),dir=roots[version];
  const ratelimits=Object.fromEntries(Object.entries(bindings).map(([name,limit],i)=>[name,{namespace_id:String(10000+number*10+i),simple:{limit,period:60}}]));
  const mf=new Miniflare(convertV4MiniflareOptions({log:new Log(LogLevel.NONE),handleStructuredLogs:x=>runtimeLogs.push(x),telemetry:{enabled:false},cf:false,logRequests:false,workers:[{
-  name:'synthetic-'+label,unsafeRegisterWorker:false,modulesRoot:dir,modules:files.map(f=>({type:'ESModule',path:join(dir,f),contents:readFileSync(join(dir,f),'utf8')})),compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],
+  name:'synthetic-'+label,unsafeRegisterWorker:false,...workerModuleOptions(dir),compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],
   bindings:{OWNER_KEY:key,...(enabled?{RATE_LIMIT_MVP_ENABLED:'1',RATE_LIMIT_MVP_KEY:'fixture-rate-only-'+number+'-'.repeat(40)}:{})},...(enabled?{ratelimits}:{}),d1Databases:{DB:'legacy-'+label},
   outboundService:async incoming=>{
    const u=new URL(incoming.url),target=byOrigin.get(u.origin);if(!target)throw Error('blocked external request');

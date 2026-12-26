@@ -1,3 +1,4 @@
+import {workerModuleOptions} from './workerd-module-options.mjs';
 // Synthetic Grok metadata response only. No inference, external network or actual key.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -10,7 +11,7 @@ const parsed=spawnSync('python',['-c',"import sqlite3,sys,json\na=[];buf=''\nfor
 assert.equal(parsed.status,0,parsed.stderr);
 const owner='owner-synthetic-grok-'+ 'a'.repeat(32),key='xai-synthetic-grok-'+ 'b'.repeat(24),origin='https://acl.synthetic.workers.dev',calls=[],logs=[];let status=200;
 const mf=new Miniflare(convertV4MiniflareOptions({log:new Log(LogLevel.NONE),handleStructuredLogs:x=>logs.push(x),telemetry:{enabled:false},cf:false,logRequests:false,workers:[{
- name:'grok-access-local',unsafeRegisterWorker:false,modulesRoot:fileURLToPath(new URL('../',import.meta.url)),modules:[{type:'ESModule',path:'src/worker.js'},{type:'ESModule',path:'src/receiver.js'},{type:'ESModule',path:'public/office-artifacts.js'}],compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],bindings:{OWNER_KEY:owner},d1Databases:{DB:'grok-access-local'},
+ name:'grok-access-local',unsafeRegisterWorker:false,...workerModuleOptions(new URL('../',import.meta.url)),compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],bindings:{OWNER_KEY:owner},d1Databases:{DB:'grok-access-local'},
  outboundService:async incoming=>{
   assert.equal(incoming.url,'https://api.grok.com/v1/api-key');assert.equal(incoming.method,'GET');assert.equal(incoming.headers.get('authorization'),'Bearer '+key);assert.equal(await incoming.text(),'');
   calls.push(incoming.url);return Response.json({api_key_blocked:false,api_key_disabled:false,team_blocked:false,acls:['api-key:endpoint:*','api-key:model:grok-4.7'],name:owner,api_key_id:key},{status});

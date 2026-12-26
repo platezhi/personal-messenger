@@ -1,3 +1,4 @@
+import {workerModuleOptions} from './workerd-module-options.mjs';
 // Optional local Workerd + D1 smoke. No Cloudflare account / external fetches.
 // If the dev dependency is installed elsewhere, set SVYAZ_MINIFLARE to its index.js.
 import assert from 'node:assert/strict';
@@ -10,9 +11,9 @@ const dir=new URL('../migrations/',import.meta.url),migration='0026_api_receiver
 function statements(source){
  const r=spawnSync('python',['-c',"import sqlite3,sys,json\na=[];buf=''\nfor line in sys.stdin:\n buf+=line\n if sqlite3.complete_statement(buf): a.append(buf);buf=''\nif buf.strip() and not all(x.strip().startswith('--') for x in buf.splitlines() if x.strip()): raise Exception('incomplete migration')\nprint(json.dumps(a))"],{input:source,encoding:'utf8'});assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout);
 }
-const base=statements(readdirSync(dir).filter(f=>f.endsWith('.sql')&&f!==migration&&f!==preferences).sort().map(f=>readFileSync(new URL(f,dir),'utf8')).join('\n')),late=statements(readFileSync(new URL(migration,dir),'utf8'));
+const base=statements(readdirSync(dir).filter(f=>f.endsWith('.sql')&&f!==migration&&f!==preferences&&!f.startsWith('0041_')).sort().map(f=>readFileSync(new URL(f,dir),'utf8')).join('\n')),late=statements(readFileSync(new URL(migration,dir),'utf8'));
 const owner='synthetic-owner-do-not-use-'.repeat(2),origin='https://receiver.local-smoke.workers.dev',logs=[],outbound=[];
-const mf=new Miniflare(convertV4MiniflareOptions({log:new Log(LogLevel.NONE),handleStructuredLogs:x=>logs.push(x),telemetry:{enabled:false},cf:false,logRequests:false,workers:[{name:'synthetic-receiver',unsafeRegisterWorker:false,modulesRoot:fileURLToPath(new URL('../',import.meta.url)),modules:['src/worker.js','src/receiver.js','public/office-artifacts.js'].map(f=>({type:'ESModule',path:fileURLToPath(new URL('../'+f,import.meta.url)),contents:readFileSync(new URL('../'+f,import.meta.url),'utf8')})),compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],bindings:{OWNER_KEY:owner,ENABLE_API_RECEIVER:'1'},d1Databases:{DB:'receiver-smoke'},outboundService:async incoming=>{outbound.push(new URL(incoming.url).origin);throw Error('External network blocked by local test');}}]}));
+const mf=new Miniflare(convertV4MiniflareOptions({log:new Log(LogLevel.NONE),handleStructuredLogs:x=>logs.push(x),telemetry:{enabled:false},cf:false,logRequests:false,workers:[{name:'synthetic-receiver',unsafeRegisterWorker:false,...workerModuleOptions(new URL('../',import.meta.url)),compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],bindings:{OWNER_KEY:owner,ENABLE_API_RECEIVER:'1'},d1Databases:{DB:'receiver-smoke'},outboundService:async incoming=>{outbound.push(new URL(incoming.url).origin);throw Error('External network blocked by local test');}}]}));
 const api=(op,body,auth=owner)=>mf.dispatchFetch(origin+'/api/'+op,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
 const res=async(r,status)=>{assert.equal(r.status,status,await r.clone().text());return r.json();};
 const id=n=>n.toString(16).padStart(32,'0');
@@ -35,6 +36,7 @@ try{
  await db.prepare('INSERT INTO receiver_sources(id,name,generation,active,allowed_kind,blocked_terms,created,changed) VALUES(?,?,?,?,?,?,?,?)').bind(legacySource,'Legacy fixture','e'.repeat(64),1,'both','[]',legacyTime,legacyTime).run();
  await db.prepare('INSERT INTO receiver_events(source_id,event_id,digest,kind,title,body,outcome,visible,received_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(legacySource,legacyEvent,'a'.repeat(64),'message','Old','Existing event','accepted',1,legacyTime).run();
  for(const s of statements(readFileSync(new URL(preferences,dir),'utf8')))await db.prepare(s).run();
+ for(const f of readdirSync(dir).filter(f=>f.startsWith('0041_')).sort())for(const s of statements(readFileSync(new URL(f,dir),'utf8')))await db.prepare(s).run();
  const installed=await db.prepare('SELECT body,read_at,priority,digest FROM receiver_events WHERE source_id=? AND event_id=?').bind(legacySource,legacyEvent).first();
  assert.deepEqual(installed,{body:'Existing event',read_at:legacyTime,priority:'normal',digest:'a'.repeat(64)});
  assert.equal((await res(await api('sync'),200)).token,before.token);

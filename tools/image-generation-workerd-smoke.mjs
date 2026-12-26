@@ -1,3 +1,4 @@
+import {workerModuleOptions} from './workerd-module-options.mjs';
 // Local Workerd/D1, all outbound requests intercepted; no live provider calls.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -10,7 +11,7 @@ const sql=readdirSync(dir).filter(x=>x.endsWith('.sql')).sort().map(f=>readFileS
 const parsed=spawnSync('python',['-c',"import sqlite3,sys,json\na=[];buf=''\nfor line in sys.stdin:\n buf+=line\n if sqlite3.complete_statement(buf): a.append(buf);buf=''\nif buf.strip() and not all(x.strip().startswith('--') for x in buf.splitlines() if x.strip()): raise ValueError('incomplete')\nprint(json.dumps(a))"],{input:sql,encoding:'utf8'});assert.equal(parsed.status,0,parsed.stderr);
 const schema=JSON.parse(parsed.stdout),owner='a'.repeat(32),key='sk-local-gpt-image-fixture-abcdefghijkl',origin='https://synthetic-image.workers.dev',calls=[];
 const image=spawnSync('python',['-c',"from PIL import Image\nimport random,sys,io\nr=random.Random(12); im=Image.frombytes('RGB',(816,816),r.randbytes(816*816*3));im.save(sys.stdout.buffer,'WEBP',quality=50,method=6)"],{maxBuffer:2*1024*1024});assert.equal(image.status,0,image.stderr?.toString());const raster=image.stdout;assert.ok(raster.length>200000&&raster.length<768*1024);
-const make=enabled=>new Miniflare(convertV4MiniflareOptions({log:new Log(LogLevel.NONE),telemetry:{enabled:false},cf:false,logRequests:false,workers:[{name:'synthetic-image-'+enabled,unsafeRegisterWorker:false,modulesRoot:fileURLToPath(root),modules:['src/worker.js','src/receiver.js','src/group-ai.js','src/image-generation.js','public/office-artifacts.js'].map(path=>({type:'ESModule',path:fileURLToPath(new URL(path,root))})),compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],bindings:{OWNER_KEY:owner,SVYAZ_AI_DIALOGS:'1',...(enabled?{SVYAZ_AI_IMAGE_GENERATION:'1'}:{})},d1Databases:{DB:'image-'+enabled},outboundService:async req=>{
+const make=enabled=>new Miniflare(convertV4MiniflareOptions({log:new Log(LogLevel.NONE),telemetry:{enabled:false},cf:false,logRequests:false,workers:[{name:'synthetic-image-'+enabled,unsafeRegisterWorker:false,...workerModuleOptions(root),compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],bindings:{OWNER_KEY:owner,SVYAZ_AI_DIALOGS:'1',...(enabled?{SVYAZ_AI_IMAGE_GENERATION:'1'}:{})},d1Databases:{DB:'image-'+enabled},outboundService:async req=>{
   if(!enabled||req.url!=='https://api.openai.com/v1/images/generations'||req.method!=='POST')throw Error('blocked outbound request');
   const body=await req.json();calls.push({body,auth:req.headers.get('authorization')});return Response.json({data:[{b64_json:raster.toString('base64')}]});
 }}]}));

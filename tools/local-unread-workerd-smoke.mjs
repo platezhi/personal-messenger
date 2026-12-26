@@ -1,3 +1,4 @@
+import {workerModuleOptions} from './workerd-module-options.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {readFileSync,readdirSync} from 'node:fs';
@@ -14,7 +15,7 @@ try{
  for(const letter of ['a','b','c']){
   const dir=letter==='c'?oldRoot:root,origin='https://'+letter+'.local-unread.workers.dev',key=letter.repeat(32);
   const mf=new Miniflare(convertV4MiniflareOptions({log:new Log(LogLevel.NONE),telemetry:{enabled:false},cf:false,logRequests:false,workers:[{
-   name:'synthetic-'+letter,unsafeRegisterWorker:false,modulesRoot:fileURLToPath(dir),modules:['src/worker.js','src/receiver.js','src/group-ai.js','public/office-artifacts.js'].map(path=>({type:'ESModule',path:fileURLToPath(new URL(path,dir))})),compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],bindings:{OWNER_KEY:key,SVYAZ_GROUPS_MVP:'1',SVYAZ_AI_GROUPS:'1',SVYAZ_AI_DIALOGS:'1'},d1Databases:{DB:'unread-'+letter},
+   name:'synthetic-'+letter,unsafeRegisterWorker:false,...workerModuleOptions(dir),compatibilityDate:'2026-12-01',compatibilityFlags:['global_fetch_strictly_public','fetch_redirect_error'],bindings:{OWNER_KEY:key,SVYAZ_GROUPS_MVP:'1',SVYAZ_AI_GROUPS:'1',SVYAZ_AI_DIALOGS:'1'},d1Databases:{DB:'unread-'+letter},
    outboundService:async incoming=>{const u=new URL(incoming.url),body=incoming.method==='GET'||incoming.method==='HEAD'?undefined:await incoming.text();outgoing.push({url:u.href,body});
     if(letter==='a'&&providers.has(u.href))return Response.json({output:[{type:'message',content:[{type:'output_text',text:'Synthetic answer'}]}]});
     const target=nodes.get(u.origin);if(!target)throw Error('Blocked non-synthetic network');return target.mf.dispatchFetch(u.href,{method:incoming.method,headers:incoming.headers,body,redirect:'error'});
