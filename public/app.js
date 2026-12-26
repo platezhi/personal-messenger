@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.163-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.165-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -456,9 +456,10 @@ function syncGroupPickerHeader(children){
 }
 function syncGroupChatHeader(children){
  const slot=$('group-chat-heading');if(!slot)return;
- const screen=children.find(child=>child.className==='group-chat-screen');
- slot.replaceChildren();slot.hidden=!screen;$('modal').classList.toggle('group-chat-modal',!!screen);
- if(screen?.groupHeader)slot.append(screen.groupHeader);
+ const screen=children.find(child=>child.className==='group-chat-screen'),channel=children.find(child=>child.className==='channel-chat-screen');
+ slot.replaceChildren();slot.hidden=!screen&&!channel;$('modal').classList.toggle('group-chat-modal',!!screen);$('modal').classList.toggle('channel-chat-modal',!!channel);
+ $('modal').setAttribute?.('aria-labelledby',channel?'channel-feed-title':'modal-title');
+ if(screen?.groupHeader)slot.append(screen.groupHeader);else if(channel?.channelHeader){slot.append(channel.channelHeader);channel.channelPhotoResume?.();}
 }
 function renderModalScreen(title,children,scroll=0){
  if(typeof clearOwnerKeyView==='function')clearOwnerKeyView();
@@ -2174,7 +2175,7 @@ function channelSourceUrl(raw){
   return u;
  }catch{return null;}
 }
-function channelPostText(text){
+function channelPostText(text,current=()=>true){
  const p=node('p'),pattern=/(^|[\s\(\[\{<"«])https:\/\/[^\s<>"'«»]+/giu;let end=0,match,found=false;
  while((match=pattern.exec(text))){
   const start=match.index+match[1].length,raw=match[0].slice(match[1].length);
@@ -2184,14 +2185,46 @@ function channelPostText(text){
   }
   const url=channelSourceUrl(link);if(!url)continue;
   if(start>end)p.append(node('span',text.slice(end,start)));
-  const action=node('button',link,'channel-source-link');action.type='button';action.title=url.href;
+  const action=node('button',uiText('Источник')+' · '+url.hostname,'channel-source-link');action.type='button';action.title=url.href;
   action.setAttribute('aria-label',uiText('Открыть источник: ')+link);
-  action.onclick=()=>{window.open(url.href,'_blank','noopener,noreferrer');};
+  action.onclick=()=>{if(current())window.open(url.href,'_blank','noopener,noreferrer');};
   p.append(action);end=start+link.length;found=true;
  }
  if(!found){p.textContent=text;return p;}
  if(end<text.length)p.append(node('span',text.slice(end)));
  return p;
+}
+// Existing notes can contain a numbered/Markdown digest. Only explicit,
+// separated headings produce distinct visual cards; the stored note remains
+// unchanged, including introductory text and every full body.
+function channelPostSections(text){
+ const lines=String(text||'').split(/\r?\n/),headings=[];
+ const titleOf=line=>{
+  const m=line.trim().match(/^(?:#{1,3}\s+|\d{1,2}[.)]\s+)(.+)$/u)||line.trim().match(/^\*\*(.{1,140})\*\*$/u);
+  if(!m)return null;const title=m[1].replace(/^\*\*|\*\*$/g,'').trim();
+  return title&&title.length<=140&&!/https?:\/\//i.test(title)?title:null;
+ };
+ lines.forEach((line,index)=>{const title=titleOf(line);if(title)headings.push({index,title});});
+ if(headings.length>=2&&headings.every((h,i)=>lines.slice(h.index+1,headings[i+1]?.index??lines.length).some(x=>x.trim()))){
+  const result=[],intro=lines.slice(0,headings[0].index).join('\n').trim();if(intro)result.push({title:'',body:intro});
+  for(let i=0;i<headings.length;i++){const h=headings[i];result.push({title:h.title,body:lines.slice(h.index+1,headings[i+1]?.index??lines.length).join('\n').trim()});}
+  return result;
+ }
+ const first=lines.findIndex(x=>x.trim());
+ if(first>=0&&first<lines.length-1){
+  const candidate=lines[first].trim(),explicit=titleOf(candidate),body=lines.slice(first+1).join('\n').trim();
+  // A short plain first line with a blank separator is a real supplied title,
+  // not text created by the client. Otherwise keep the original note whole.
+  if(body&&(explicit||(!lines[first+1].trim()&&candidate.length<=110&&!/https?:\/\//i.test(candidate))))return [{title:explicit||candidate,body}];
+ }
+ return [{title:'',body:String(text||'')}];
+}
+function channelFeedArticle(post,section,current){
+ const row=node('article',undefined,'channel-feed-post');
+ if(section.title)row.append(node('h3',section.title,'channel-feed-post-title'));
+ if(section.body)row.append(channelPostText(section.body,current));
+ const stamp=node('time',new Date(post.created).toLocaleString(uiLocale()),'channel-feed-stamp');if(Number.isFinite(new Date(post.created).getTime()))stamp.dateTime=new Date(post.created).toISOString();row.append(stamp);
+ return row;
 }
 function channelOpenAvatar(c){
  if(!channelIdValid(c?.id)||!key||!me||$('app').hidden)return;
@@ -2307,42 +2340,110 @@ function channelOpenCreate(initial={},onCreated=null){
  modal(uiText('Новый канал'),screen);
  void refreshChannels().then(ok=>{if(!current())return;notice.textContent=uiText(ok?'Выбери тему и ИИ. Создание канала бесплатно, без вызова API ИИ.':channelStatus==='off'?'Каналы пока недоступны на твоём сервере':'Не удалось загрузить каналы');create.disabled=!ok;});
 }
-function channelPostValid(c,p){return !!p&&channelIdValid(p.id)&&p.channel===c&&p.source==='owner'&&typeof p.text==='string'&&p.text.length<=4000&&Number.isSafeInteger(p.created);}
+async function channelPhotoPrepare(file){
+ if(!file||!['image/jpeg','image/png'].includes(file.type)||!file.size||file.size>20*1024*1024)throw Error(uiText('Выбери JPEG или PNG до 20 МБ'));
+ const url=URL.createObjectURL(file);try{
+  const image=new Image();image.src=url;await image.decode();const w=image.naturalWidth,h=image.naturalHeight;if(!w||!h||w*h>40_000_000)throw Error(uiText('Слишком большое разрешение фото. Выбери меньший файл.'));
+  const canvas=node('canvas'),ctx=canvas.getContext('2d');if(!ctx)throw Error(uiText('Браузер не поддерживает изменение размера фото'));
+  for(const size of [1280,960,720]){const scale=Math.min(1,size/Math.max(w,h));canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+   for(const quality of [.84,.72,.6]){const data=canvas.toDataURL('image/jpeg',quality),prefix='data:image/jpeg;base64,';if(data.startsWith(prefix)&&data.length-prefix.length<=699048&&atob(data.slice(prefix.length)).length<=524288)return data.slice(prefix.length);}
+  }throw Error(uiText('Не удалось уменьшить фото'));
+ }finally{URL.revokeObjectURL(url);}
+}
+// Same-origin owner-authenticated photo only. No URL in a message is ever
+// used as an image source. Bound the actual response before decoding.
+async function channelPhotoRead(response){
+ const size=Number(response.headers.get('content-length'));
+ if(!response.ok||response.headers.get('content-type')!=='image/jpeg'||!Number.isSafeInteger(size)||size<1||size>524288){try{await response.body?.cancel();}catch{}throw Error(uiText('Не удалось открыть фото'));}
+ const reader=response.body?.getReader();if(!reader)throw Error(uiText('Не удалось открыть фото'));
+ const raw=new Uint8Array(size);let offset=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;if(!value||offset+value.length>size){await reader.cancel();throw Error(uiText('Не удалось открыть фото'));}raw.set(value,offset);offset+=value.length;}}
+ finally{reader.releaseLock();}
+ if(offset!==size)throw Error(uiText('Не удалось открыть фото'));return raw;
+}
+function channelPhotoOpen(row,post,current,session,controllers){
+ const open=btn(uiText('Показать фото'),()=>open.channelPhotoLoad(true),'secondary channel-post-photo-open');
+ open.channelPhotoLoad=async explicit=>{
+  if(!current()||!row.isConnected||open.disabled||open.dataset.photoLoaded||!channelIdValid(post.channel)||!channelIdValid(post.id)||post.photo!==1)return;
+  open.disabled=true;const controller=new AbortController();controllers.add(controller);const timer=setTimeout(()=>controller.abort(),15000);
+  try{
+   const url='/api/channels/photo?channel='+encodeURIComponent(post.channel)+'&id='+encodeURIComponent(post.id),r=await fetch(url,{headers:{Authorization:'Bearer '+session},cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+   const raw=await channelPhotoRead(r);if(!current()||!row.isConnected||controller.signal.aborted)return;
+   // Use a bounded local data URI after reading; unlike a revoked blob URL,
+   // it remains renderable when the same channel sheet is suspended for Back.
+   const image=node('img');image.alt=uiText('Фото записи');image.className='channel-post-photo';image.src='data:image/jpeg;base64,'+aiAnalysisB64(raw);await image.decode();
+   if(current()&&row.isConnected&&!controller.signal.aborted){open.dataset.photoLoaded='true';open.replaceWith(image);}
+  }catch(e){if(explicit&&current()&&!controller.signal.aborted)toast(e.message||uiText('Не удалось открыть фото'));}
+  finally{clearTimeout(timer);controllers.delete(controller);open.disabled=false;}
+ };
+ return open;
+}
+function suspendChannelPhotos(){const screen=[...($('modal-body')?.children||[])].find(x=>x.dataset?.channelView==='feed');screen?.channelPhotoSuspend?.();}
+function channelPostValid(c,p){return !!p&&channelIdValid(p.id)&&p.channel===c&&p.source==='owner'&&typeof p.text==='string'&&p.text.length<=4000&&Number.isSafeInteger(p.created)&&(!Object.hasOwn(p,'photo')||p.photo===0||p.photo===1);}
 async function channelOpenFeed(channel){
  if(!channelIdValid(channel)||!key||!me||$('app').hidden)return;
  $('app').classList.remove?.('chat-open');
  const epoch=channelEpoch,session=key,screen=node('section',undefined,'channel-chat-screen');screen.dataset.channelView='feed';screen.dataset.channelChatId=channel;
- const current=()=>channelScreenCurrent(screen,epoch,session),heading=node('div',undefined,'channel-feed-heading'),history=node('div',undefined,'channel-feed-history'),notice=node('small',uiText('Загружаем канал…'),'channel-feed-notice'),field=node('textarea'),form=node('div',undefined,'channel-feed-compose');
+ const current=()=>channelScreenCurrent(screen,epoch,session),heading=node('div',undefined,'channel-feed-heading'),identity=node('div',undefined,'channel-avatar-line'),history=node('div',undefined,'channel-feed-history'),notice=node('small',uiText('Загружаем канал…'),'channel-feed-notice'),field=node('textarea'),form=node('div',undefined,'channel-feed-compose'),actions=node('div',undefined,'channel-feed-actions');
+ const title=node('strong',uiText('Канал'),'channel-feed-title');title.id='channel-feed-title';
+ const desc=node('div',undefined,'channel-avatar-desc');desc.append(title);
+ const menu=node('button','⋯','channel-feed-menu');menu.type='button';menu.title=uiText('Действия канала');menu.setAttribute('aria-label',menu.title);menu.setAttribute('aria-expanded','false');
+ const openMenu=on=>{actions.hidden=!on;menu.setAttribute('aria-expanded',String(on));};
+ menu.onclick=()=>{if(current())openMenu(actions.hidden);};menu.disabled=false;
+ const paintHeading=c=>{title.textContent=c.title;identity.replaceChildren(channelAvatarElement(c),desc);};
+ paintHeading(channelRows.find(c=>c.id===channel)||{title:uiText('Канал')});heading.append(identity,menu);screen.channelHeader=heading;
  field.maxLength=4000;field.placeholder=uiText('Добавить заметку…');field.setAttribute('aria-label',field.placeholder);field.value=channelPostDrafts.get(channel)?.text||'';
- field.disabled=true;history.setAttribute('role','log');
- let loaded=false,busy=false,more=false,nextBefore=null,posts=[];
- const remember=()=>{const value=field.value;if(!value.trim())channelPostDrafts.delete(channel);else if(channelPostDrafts.get(channel)?.text!==value)channelPostDrafts.set(channel,{text:value,id:id()});};
- field.oninput=()=>{if(current())remember();};
- const render=()=>{history.replaceChildren();if(more&&channelIdValid(nextBefore))history.append(btn(uiText('Загрузить предыдущие'),()=>load(nextBefore),'older'));
-  if(!posts.length)history.append(node('p',uiText('Пока нет записей. Добавляй заметки вручную; автоматических новостей нет.'),'pending'));
-  for(const post of [...posts].sort((a,b)=>a.created-b.created||a.id.localeCompare(b.id))){const row=node('article',undefined,'channel-feed-post');row.append(channelPostText(post.text),node('small',uiText('Твоя запись')+' · '+new Date(post.created).toLocaleString(uiLocale())));history.append(row);}
+ field.disabled=true;history.setAttribute('role','log');form.hidden=true;actions.hidden=true;
+ let loaded=false,busy=false,more=false,nextBefore=null,posts=[],channelData=null,photos=false,preparing=false,photo=channelPostDrafts.get(channel)?.jpeg||null,photoObserver=null;
+ const photoControllers=new Set(),photoTargets=[];
+ screen.channelPhotoSuspend=()=>{photoObserver?.disconnect();photoObserver=null;for(const c of photoControllers)c.abort();};
+ screen.channelPhotoResume=()=>{
+  photoObserver?.disconnect();photoObserver=null;if(!current()||typeof IntersectionObserver!=='function')return;
+  photoObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting||!current()||document.hidden)continue;const button=entry.target;photoObserver?.unobserve(button);void button.channelPhotoLoad(false);}}, {root:history,rootMargin:'0px',threshold:0.1});
+  for(const target of photoTargets)if(target.isConnected&&!target.dataset.photoLoaded)photoObserver.observe(target);
  };
+ const picker=node('input'),preview=node('div',undefined,'channel-photo-draft');picker.type='file';picker.accept='image/jpeg,image/png';picker.hidden=true;
+ const choose=btn(uiText('Фото записи'),()=>{if(current()&&photos&&!busy&&!preparing&&!form.hidden)picker.click();},'secondary');choose.hidden=true;
+ const remember=()=>{const value=field.value,old=channelPostDrafts.get(channel);if(!value.trim()&&!photo)channelPostDrafts.delete(channel);else if(old?.text!==value||old?.jpeg!==photo)channelPostDrafts.set(channel,{text:value,jpeg:photo,id:id()});};
+ function paintPhoto(){preview.replaceChildren();if(!photo)return;const image=node('img');image.src='data:image/jpeg;base64,'+photo;image.alt=uiText('Фото записи');preview.append(image,btn(uiText('Убрать фото'),()=>{if(current()&&!busy&&!preparing){photo=null;remember();paintPhoto();}},'secondary'));}
+ picker.onchange=async()=>{const file=picker.files?.[0];picker.value='';if(!file||!current()||busy||!photos||form.hidden)return;preparing=true;send.disabled=true;choose.disabled=true;try{const jpeg=await channelPhotoPrepare(file);if(current()&&photos){photo=jpeg;remember();paintPhoto();}}catch(e){if(current())toast(e.message);}finally{preparing=false;if(current()){send.disabled=!loaded;choose.disabled=!loaded;}}};
+ field.oninput=()=>{if(current())remember();};
+ const render=()=>{screen.channelPhotoSuspend();photoTargets.length=0;history.replaceChildren();if(more&&channelIdValid(nextBefore))history.append(btn(uiText('Загрузить предыдущие'),()=>load(nextBefore),'older'));
+  if(!posts.length)history.append(node('p',uiText('Пока нет записей. Добавляй заметки вручную; автоматических новостей нет.'),'pending'));
+  for(const post of [...posts].sort((a,b)=>a.created-b.created||a.id.localeCompare(b.id))){
+   const sections=channelPostSections(post.text),imageIndex=Math.max(0,sections.findIndex(section=>section.title));sections.forEach((section,i)=>{const row=channelFeedArticle(post,section,current);if(i===imageIndex&&post.photo===1&&photos){const photoButton=channelPhotoOpen(row,post,current,session,photoControllers);row.prepend(photoButton);photoTargets.push(photoButton);}history.append(row);});
+  }
+  screen.channelPhotoResume();
+ };
+ function unavailable(){screen.channelPhotoSuspend();photoTargets.length=0;photos=false;choose.hidden=true;channelGateUnavailable();loaded=false;field.disabled=true;send.disabled=true;add.disabled=true;avatarAction.hidden=true;form.hidden=true;openMenu(false);history.replaceChildren();}
  async function load(before=null){
-  if(!current()||busy)return;busy=true;
+  if(!current()||busy||preparing)return;busy=true;openMenu(false);
   try{
    const data=await api('channels/posts?channel='+encodeURIComponent(channel)+(before?'&before='+encodeURIComponent(before):''));
    if(!current())return;
    if(!channelRowValid(data?.channel)||data.channel.id!==channel||!Array.isArray(data.posts)||data.posts.length>200||!data.posts.every(p=>channelPostValid(channel,p))||typeof data.more!=='boolean'||(data.more&&!channelIdValid(data.nextBefore)))throw Error(uiText('Не удалось загрузить канал'));
-   const dedup=new Map((before?[...posts,...data.posts]:data.posts).map(p=>[p.id,p]));posts=[...dedup.values()];more=data.more;nextBefore=data.nextBefore;if(data.avatarSupported===true){const line=node('div',undefined,'channel-avatar-line'),desc=node('div',undefined,'channel-avatar-desc');desc.append(node('strong',data.channel.title),node('small',data.channel.topic+' · '+agentInfo[data.channel.provider].name));line.append(channelAvatarElement(data.channel),desc,btn(uiText('Фото канала'),()=>{if(current()&&!busy)channelOpenAvatar(data.channel);},'secondary channel-avatar-action'));heading.replaceChildren(line);}else heading.replaceChildren(node('strong',data.channel.title),node('small',data.channel.topic+' · '+agentInfo[data.channel.provider].name));notice.textContent=uiText('Личный канал · ручные записи · без автоматических новостей');loaded=true;field.disabled=false;send.disabled=false;render();if(!before)history.scrollTop=history.scrollHeight;
-  }catch(e){if(current()){if([404,405].includes(e.status)){channelGateUnavailable();loaded=false;field.disabled=true;send.disabled=true;history.replaceChildren();heading.replaceChildren();}notice.textContent=e.message||uiText('Не удалось загрузить канал');}}
+   const dedup=new Map((before?[...posts,...data.posts]:data.posts).map(p=>[p.id,p]));posts=[...dedup.values()];more=data.more;nextBefore=data.nextBefore;
+   channelData=data.channel;paintHeading(channelData);avatarAction.hidden=data.avatarSupported!==true;photos=data.photoSupported===true;choose.hidden=!photos;paintPhoto();notice.textContent='';notice.hidden=true;loaded=true;menu.disabled=false;add.disabled=false;field.disabled=false;send.disabled=false;render();if(!before)history.scrollTop=history.scrollHeight;
+  }catch(e){if(current()){if([404,405].includes(e.status))unavailable();notice.hidden=false;notice.textContent=e.message||uiText('Не удалось загрузить канал');}}
   finally{busy=false;}
  }
  const send=node('button',uiText('Добавить запись'),'primary');send.type='button';send.onclick=async()=>{
-  if(!current()||!loaded||busy||!field.value.trim()||field.value.trim().length>4000)return;remember();const draft=channelPostDrafts.get(channel);if(!draft)return;busy=true;send.disabled=true;
+  if(!current()||!loaded||busy||preparing||form.hidden||!field.value.trim()||field.value.trim().length>4000||photo&&!photos)return;remember();const draft=channelPostDrafts.get(channel);if(!draft)return;busy=true;send.disabled=true;field.disabled=true;choose.disabled=true;
   try{
-   const result=await api('channels/post',{channel,id:draft.id,text:draft.text.trim(),consent:true});
+   const result=await api(draft.jpeg?'channels/photo-post':'channels/post',{channel,id:draft.id,text:draft.text.trim(),consent:true,...(draft.jpeg?{jpeg:draft.jpeg}:{})});
    if(!channelOwner(epoch,session))return;
-   if(!channelPostValid(channel,result?.post)||result.post.id!==draft.id)throw Error(uiText('Запись не подтверждена. Повтори вручную.'));
-   if(channelPostDrafts.get(channel)?.id===draft.id)channelPostDrafts.delete(channel);if(!current())return;posts=[...posts.filter(x=>x.id!==draft.id),result.post];if(field.value===draft.text)field.value='';render();history.scrollTop=history.scrollHeight;void refreshChannels();
-  }catch(e){if(current()){notice.textContent=(e.message||uiText('Запись не подтверждена. Повтори вручную.'))+' '+uiText('Автоповтора нет.');if([404,405].includes(e.status)){channelGateUnavailable();loaded=false;field.disabled=true;send.disabled=true;history.replaceChildren();heading.replaceChildren();}}}
-  finally{busy=false;if(current())send.disabled=!loaded;}
+   if(!channelPostValid(channel,result?.post)||result.post.id!==draft.id||(draft.jpeg?result.post.photo!==1:result.post.photo===1))throw Error(uiText('Запись не подтверждена. Повтори вручную.'));
+   if(channelPostDrafts.get(channel)?.id===draft.id)channelPostDrafts.delete(channel);if(!current())return;posts=[...posts.filter(x=>x.id!==draft.id),result.post];if(field.value===draft.text){field.value='';photo=null;paintPhoto();form.hidden=true;}notice.textContent='';notice.hidden=true;render();history.scrollTop=history.scrollHeight;void refreshChannels();
+  }catch(e){if(current()){notice.hidden=false;notice.textContent=(e.message||uiText('Запись не подтверждена. Повтори вручную.'))+' '+uiText('Автоповтора нет.');if([404,405].includes(e.status))unavailable();}}
+  finally{busy=false;if(current()){send.disabled=!loaded;field.disabled=!loaded;choose.disabled=!loaded;}}
  };send.disabled=true;
- const refresh=btn(uiText('Обновить'),()=>load(),'secondary');form.append(field,send);screen.append(heading,notice,history,refresh,form);modal(uiText('Канал'),screen);await load();
+ const add=btn(uiText('Добавить запись'),()=>{if(!current()||!loaded||busy)return;openMenu(false);form.hidden=false;field.focus?.();},'channel-feed-action');
+ add.disabled=true;
+ const refresh=btn(uiText('Обновить'),()=>load(),'channel-feed-action');
+ const avatarAction=btn(uiText('Фото канала'),()=>{if(current()&&!busy&&!preparing&&channelData){openMenu(false);channelOpenAvatar(channelData);}},'channel-feed-action');
+ avatarAction.hidden=true;actions.append(add,refresh,avatarAction);
+ const cancel=btn(uiText('Закрыть'),()=>{if(!current()||busy||preparing)return;remember();form.hidden=true;},'secondary');
+ form.append(picker,preview,field,choose,send,cancel);screen.append(actions,notice,history,form);modal(uiText('Канал'),screen);await load();
 }
 
 // Owner-marked external contact schedules. Local-only preferences; never poll
@@ -2695,7 +2796,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.163';
+const CLIENT_VERSION='1.9.165';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -3066,7 +3167,7 @@ const mediaSize=n=>n>=1024*1024?(n/(1024*1024)).toFixed(1)+uiText(' МБ'):Math.
 const mediaTitle=m=>safeMediaMime(m.mime).startsWith('image/')?uiText('Фото'):safeMediaMime(m.mime).startsWith('video/')?uiText('Видео'):safeMediaMime(m.mime).startsWith('audio/')?uiText('Аудио'):uiText('Файл');
 let mediaUploadBusy=false,mediaChosenContact=null,mediaRecordSession=null,mediaModalUrls=new Set(),mediaModalPending=null,mediaDownloadUrls=new Map(),mediaDraftView=null;
 const mediaUploadDrafts=new Map();
-function cleanupMediaModal(){if(typeof disposeAiImageSession==="function")disposeAiImageSession();if(typeof closeAttachmentPicker==='function')closeAttachmentPicker();mediaModalPending?.abort();mediaModalPending=null;for(const u of [...mediaModalUrls])if(u!==mediaDraftView?.url){URL.revokeObjectURL(u);mediaModalUrls.delete(u);}const s=mediaRecordSession;mediaRecordSession=null;if(s){s.keep=false;clearTimeout(s.timer);try{if(s.recorder&&s.recorder.state!=='inactive')s.recorder.stop();}catch{}s.stream?.getTracks().forEach(t=>t.stop());}}
+function cleanupMediaModal(){if(typeof suspendChannelPhotos==='function')suspendChannelPhotos();if(typeof disposeAiImageSession==="function")disposeAiImageSession();if(typeof closeAttachmentPicker==='function')closeAttachmentPicker();mediaModalPending?.abort();mediaModalPending=null;for(const u of [...mediaModalUrls])if(u!==mediaDraftView?.url){URL.revokeObjectURL(u);mediaModalUrls.delete(u);}const s=mediaRecordSession;mediaRecordSession=null;if(s){s.keep=false;clearTimeout(s.timer);try{if(s.recorder&&s.recorder.state!=='inactive')s.recorder.stop();}catch{}s.stream?.getTracks().forEach(t=>t.stop());}}
 function mediaObjectUrl(blob){const url=URL.createObjectURL(blob);mediaModalUrls.add(url);return url;}
 function releaseMediaDownload(blob){const item=mediaDownloadUrls.get(blob);if(!item)return;clearTimeout(item.timer);URL.revokeObjectURL(item.url);mediaDownloadUrls.delete(blob);}
 function clearMediaDownloads(){for(const blob of mediaDownloadUrls.keys())releaseMediaDownload(blob);}

@@ -481,7 +481,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-163;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-165;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -1286,20 +1286,41 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 #modal.detail-sheet:has(.channel-chat-screen)[open]{width:min(580px,calc(100% - 24px));height:min(760px,92dvh);max-height:92dvh;overflow:hidden}
 #modal.detail-sheet:has(.channel-chat-screen) #modal-body{display:flex;flex:1;min-height:0;padding:0;overflow:hidden;background:var(--bg)}
 .channel-chat-screen{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;width:100%;overflow:hidden}
-.channel-feed-heading{display:grid;gap:4px;padding:12px 15px;background:var(--panel);overflow-wrap:anywhere}
-.channel-feed-notice{padding:6px 15px}
-.channel-feed-history{flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:10px;padding:14px max(14px,5%);overscroll-behavior:contain}
-.channel-feed-post{background:var(--panel);border-radius:16px;padding:12px;overflow-wrap:anywhere}
-.channel-feed-post p{white-space:pre-wrap;color:var(--text)}
-.channel-feed-post small{display:block;text-align:right;margin-top:6px}
-.channel-feed-compose{display:flex;gap:8px;padding:10px max(14px,5%) max(12px,env(safe-area-inset-bottom,0px));align-items:flex-end;background:var(--panel)}
-.channel-feed-compose textarea{flex:1;min-width:0;max-height:120px;font-size:16px}
-.channel-feed-compose button{flex:none;max-width:44%;min-height:44px;padding:8px;white-space:normal}
+#modal.channel-chat-modal .modal-head{grid-template-columns:36px minmax(0,1fr);gap:8px}
+#modal.channel-chat-modal #modal-title{position:absolute;width:1px;height:1px;clip-path:inset(50%);white-space:nowrap}
+#modal.channel-chat-modal #group-chat-heading{min-width:0;grid-column:2;grid-row:1}
+#modal.channel-chat-modal #close{grid-column:1;grid-row:1}
+.channel-feed-heading{display:flex;align-items:center;gap:8px;min-width:0;width:100%}
+.channel-feed-heading .channel-avatar-line{flex:1;min-width:0;gap:8px}
+.channel-feed-title{display:block;font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+#modal .channel-feed-menu{flex:0 0 44px;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--compose-tool-ink);font-size:25px;line-height:1}
+#modal .channel-feed-menu[aria-expanded="true"]{background:var(--selected)}
+.channel-feed-actions{align-self:flex-end;display:grid;gap:0;margin:6px 14px 0;padding:4px;background:var(--panel);border-radius:16px;box-shadow:0 3px 14px #2223;max-width:calc(100% - 28px)}
+#modal .channel-feed-action{min-height:44px;text-align:start;background:transparent;color:var(--text);padding:8px 16px;border-radius:10px}
+#modal .channel-feed-action:hover,#modal .channel-feed-action:focus-visible{background:var(--selected)}
+.channel-feed-notice{padding:6px 15px;color:var(--danger-ink)}
+.channel-feed-history{flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:14px;padding:14px max(14px,5%);overscroll-behavior:contain}
+.channel-feed-post{flex:none;background:var(--panel);border-radius:18px;padding:16px;overflow-wrap:anywhere;display:grid;gap:10px}
+.channel-post-photo{display:block;width:100%;max-height:460px;object-fit:contain;border-radius:12px}
+.channel-post-photo-open{min-height:44px;width:100%;color:var(--muted)}
+.channel-photo-draft:empty{display:none}
+.channel-photo-draft{flex:1 0 100%;display:flex;gap:8px;align-items:center}
+.channel-photo-draft img{max-width:96px;max-height:84px;border-radius:10px;object-fit:contain}
+.channel-feed-post-title{margin:0;color:var(--text);font-size:18px;line-height:1.32;font-weight:700}
+.channel-feed-post p{white-space:pre-wrap;color:var(--text);font-size:15px;line-height:1.55}
+.channel-feed-stamp{display:block;text-align:right;color:var(--muted);font-size:11px;line-height:1.3}
+#modal .channel-source-link{display:inline-block;min-height:32px;max-width:100%;padding:5px 9px;border-radius:9px;background:var(--surface);color:var(--link);font-size:13px;font-weight:600;line-height:1.4;text-decoration:none;overflow-wrap:anywhere;vertical-align:middle}
+.channel-feed-compose{display:flex;flex-wrap:wrap;gap:8px;padding:10px max(14px,5%) max(12px,env(safe-area-inset-bottom,0px));align-items:flex-end;background:var(--panel)}
+.channel-feed-compose textarea{flex:1 0 100%;min-width:0;max-height:120px;font-size:16px}
+.channel-feed-compose button{flex:1;min-width:0;min-height:44px;padding:8px;white-space:normal}
+@media(max-width:680px){#modal.channel-chat-modal .modal-head{min-height:calc(var(--svyaz-head-row) + var(--svyaz-head-top) + var(--svyaz-head-bottom));padding-top:var(--svyaz-head-top);padding-bottom:var(--svyaz-head-bottom);padding-inline:12px}}
+@media(max-width:350px){.channel-feed-post{padding:12px}.channel-feed-post-title{font-size:17px}.channel-feed-history{padding-inline:10px}}
+
 @media(max-width:680px){#modal.detail-sheet:has(.channel-chat-screen)[open]{position:fixed;inset:var(--app-vtop,0px) 0 auto;margin:0;width:100%;height:var(--app-vh,100dvh);max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}}
 /* Approved clay accents: existing controls only, no dimensions or layout changes. */
 :is(#notification-button,#update-button,#settings,#new-compose,#back),
 .chat-head :is(#e2ee-toggle,#chat-menu),#e2ee-toggle.verified,
-#modal.detail-sheet:is(.settings-screen,.attachment-sheet,.photo-gallery,.group-chat-modal,:has(.ai-chat-screen)) #close,
+#modal.detail-sheet:is(.settings-screen,.attachment-sheet,.photo-gallery,.group-chat-modal,.channel-chat-modal,:has(.ai-chat-screen)) #close,
 #modal.detail-sheet #close{
  color:#fff;background:radial-gradient(circle at 30% 22%,#388bd6 0%,#3384d6 48%,#2566b3 100%);
  border-color:transparent;box-shadow:0 2px 5px #152b4030;
@@ -1310,7 +1331,7 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 }
 :is(#notification-button,#update-button,#settings,#new-compose,#back) svg,
 .chat-head :is(#e2ee-toggle,#chat-menu) svg,
-#modal.detail-sheet:is(.settings-screen,.attachment-sheet,.photo-gallery,.group-chat-modal,:has(.ai-chat-screen)) #close svg,
+#modal.detail-sheet:is(.settings-screen,.attachment-sheet,.photo-gallery,.group-chat-modal,.channel-chat-modal,:has(.ai-chat-screen)) #close svg,
 #modal.detail-sheet #close svg{stroke-width:2.65;filter:drop-shadow(0 1px 1px #173b6e55)}
 #notification-button svg path:first-child{fill:#fff}
 #settings svg circle,#chat-menu svg circle{fill:#fff;r:1.65px}

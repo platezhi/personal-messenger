@@ -121,3 +121,33 @@ test('first valid confirmed Create may bootstrap identical fixed 0032 DDL; no in
  n.local.exec('DROP TABLE personal_channel_avatars');assert.equal((await ok(await list(n))).avatarSupported,undefined);assert.equal((await save(png)).status,404);
  assert.equal((await ok(await history(n,1))).posts.length,1);assert.equal(n.local.prepare('SELECT count(*) n FROM gpt_requests').get().n,0);
  });
+
+const photoJPEG='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCnRRRX0x88f//Z';
+
+test('owner-only JPEG photo posts are atomic, idempotent, bounded, and readable only in their own channel',async t=>{
+ prohibitFetch(t);const n=node(t),other=node(t,true,false,'b');await ok(await create(n,1));await ok(await create(n,2));await ok(await create(other,1));
+ const body={channel:id(1),id:id(501),text:'Photo source note https://example.org/source',jpeg:photoJPEG,consent:true};
+ const write=(fields={})=>req(n,'/api/channels/photo-post',{...body,...fields});
+ const read=(channel,post,key=n.env.OWNER_KEY)=>req(n,'/api/channels/photo?channel='+id(channel)+'&id='+id(post),undefined,key);
+ for(const bad of [{jpeg:'https://example.org/image.jpg'},{jpeg:'data:image/jpeg;base64,'+photoJPEG},{jpeg:'a'.repeat(699052)},{jpeg:'iVBORw0KGgo='},{jpeg:photoJPEG.slice(0,-8)},{consent:false},{provider:'gpt'},{text:''}])assert.ok([400,413].includes((await write(bad)).status));
+ assert.equal((await req(n,'/api/channels/photo-post',body,'wrong')).status,401);assert.equal((await req(n,'/federation/channels/photo-post',body)).status,404);
+ assert.equal((await write({channel:id(99)})).status,404);assert.equal(n.local.prepare('SELECT count(*) n FROM personal_channel_posts').get().n,0);
+ const pair=await Promise.all([write(),write()]);const a=await ok(pair[0]),b=await ok(pair[1]);assert.deepEqual(a,b);assert.equal(a.post.photo,1);assert.equal(a.post.text,body.text);
+ assert.equal((await write({text:'Changed'})).status,409);assert.equal((await write({channel:id(2)})).status,409);assert.equal((await post(n,1,501,body.text)).status,409);
+ await ok(await post(n,1,502,body.text));assert.equal((await write({id:id(502)})).status,409);
+ const feed=await ok(await history(n,1));assert.equal(feed.photoSupported,true);assert.equal(feed.posts.find(x=>x.id===id(501)).photo,1);assert.equal(feed.posts.find(x=>x.id===id(502)).photo,0);assert.ok(feed.posts.every(x=>!('jpeg' in x)&&!('data' in x)));
+ const photo=await read(1,501);assert.equal(photo.status,200);assert.equal(photo.headers.get('content-type'),'image/jpeg');assert.equal(photo.headers.get('cache-control'),'no-store');assert.deepEqual(Buffer.from(await photo.arrayBuffer()),Buffer.from(photoJPEG,'base64'));
+ assert.equal((await read(2,501)).status,404);assert.equal((await read(1,501,'wrong')).status,401);assert.equal((await req(other,'/api/channels/photo?channel='+id(1)+'&id='+id(501))).status,404);assert.equal((await req(n,'/api/channels/photo?channel='+id(1)+'&id='+id(501)+'&id='+id(502))).status,400);
+ n.local.exec('DROP TRIGGER personal_channel_photo_quota');assert.equal((await ok(await history(n,1))).photoSupported,undefined);assert.equal((await write({id:id(503)})).status,404);assert.equal((await read(1,501)).status,404);assert.equal((await post(n,1,504)).status,200);
+});
+test('photo quota and total post cap roll back atomically without deleting old rows',async t=>{
+ prohibitFetch(t);const n=node(t);await ok(await create(n,1));await ok(await create(n,2));
+ const raw=Buffer.alloc(524288),addPost=n.local.prepare('INSERT INTO personal_channel_posts(id,channel,text,created) VALUES(?,?,?,1)'),addImage=n.local.prepare('INSERT INTO personal_channel_post_photos(post,size,digest,data) VALUES(?,?,?,?)');
+ for(let i=0;i<40;i++){addPost.run(id(1000+i),id(1),'old');addImage.run(id(1000+i),raw.length,'0'.repeat(64),raw);}
+ const submit=(channel,i)=>req(n,'/api/channels/photo-post',{channel:id(channel),id:id(i),text:'a picture',jpeg:photoJPEG,consent:true});
+ assert.equal((await submit(1,9000)).status,409);assert.equal(n.local.prepare('SELECT count(*) n FROM personal_channel_posts WHERE id=?').get(id(9000)).n,0);
+ assert.equal((await submit(2,9001)).status,200);assert.equal(n.local.prepare('SELECT count(*) n FROM personal_channel_post_photos').get().n,41);
+ for(let i=0;i<199;i++)addPost.run(id(2000+i),id(2),'old');
+ assert.equal((await submit(2,9002)).status,409);assert.equal(n.local.prepare('SELECT count(*) n FROM personal_channel_posts WHERE id=?').get(id(9002)).n,0);
+ assert.equal((await submit(2,9001)).status,200);
+});
