@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.171-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.173-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -1537,7 +1537,30 @@ function homeUnreadFilter(source=aiDialogFilter){return source==='personal'?home
 function homeSetUnreadFilter(source,value){if(source==='personal')homePersonalFilter=value;else homeUnreadFilters[source]=value;}
 function homeUnreadOnly(source=aiDialogFilter){return homeUnreadKnown(source)&&homeUnreadFilter(source)==='unread';}
 function homeUnreadLabel(count){return uiText('Непрочитанных: ')+count;}
-function homeFolderDot(){const dot=node('span',undefined,'home-folder-dot');dot.setAttribute('aria-hidden','true');return dot;}
+// Folder awareness is independent of message/record read receipts.
+ const homeTabAcknowledged=new Map();
+ function homeFolderUnreadEntries(source){
+  const rows=[];
+  const add=(prefix,id,n,ts)=>{if(typeof id==='string'&&homeValidUnread(n)&&n>0)rows.push([prefix+id,{n,ts:Number.isSafeInteger(ts)?ts:0}]);};
+  if(source==='personal'){for(const c of contacts.filter(c=>c.peer))add('p:',c.id,c.unread,c.last_message_at);if(homeAiUnreadSupported)for(const c of aiDialogRows)add('a:',c.provider,c.unread,c.updated);}
+  if(source==='ai'&&homeAiUnreadSupported)for(const c of aiDialogRows)add('a:',c.provider,c.unread,c.updated);
+  if(source==='groups'&&homeGroupUnreadSupported)for(const c of groupsMvpRows)add('g:',c.id,c.unread,c.updated||c.last_message_at);
+  if(source==='channels'&&typeof channelUnreadKnown==='function'&&channelUnreadKnown())for(const c of channelRows)if(channelHasUnread(c))add('c:',c.id,c.posts,c.updated);
+  if(source==='receiver'&&homeUnreadKnown(source))for(const c of receiverCatalog.filter(s=>s.active&&s.lastReceived>0&&(homeReceiverFilter==='all'||receiverCategory(s)===homeReceiverFilter)))add('r:',c.id,c.unreadCount,c.lastReceived);
+  return rows;
+ }
+ function homeFolderHasNew(source,visible){
+  if(!homeUnreadKnown(source))return false;
+  const rows=homeFolderUnreadEntries(source),seen=homeTabAcknowledged.get(source)||new Map();
+  if(visible&&source===aiDialogFilter&&!document.hidden){homeTabAcknowledged.set(source,new Map(rows));return false;}
+  // Acknowledge only entering the folder. A second unread publication lights up again.
+  const currentIds=new Set(rows.map(([id])=>id));for(const id of seen.keys())if(!currentIds.has(id))seen.delete(id);
+  let fresh=false;
+  for(const [id,entry] of rows){const prior=seen.get(id);if(!prior||entry.n>prior.n||entry.ts>prior.ts)fresh=true;else seen.set(id,{n:entry.n,ts:Math.max(prior.ts,entry.ts)});}
+  homeTabAcknowledged.set(source,seen);
+  return visible&&fresh&&source!==aiDialogFilter;
+ }
+ function homeFolderDot(){const dot=node('span',undefined,'home-folder-dot');dot.setAttribute('aria-hidden','true');return dot;}
 function homeUnreadBadge(count){const badge=node('span',count>99?'99+':String(count),'unread-badge');badge.setAttribute('aria-label',homeUnreadLabel(count));return badge;}
 // Only actually visible, authenticated unread bubbles generate receipts.
 function homeVisibleUnreadRows(area,attribute){
@@ -1627,11 +1650,12 @@ function aiDialogFilterBar(){
  if(visible&&toolbar&&sidebar&&toolbar.parentNode===sidebar&&filters.parentNode===sidebar&&filters.nextElementSibling!==toolbar)sidebar.insertBefore(filters,toolbar);
 
  if(visible){const label=choices.find(([v])=>v===aiDialogFilter)?.[1]||'Чаты';$('contacts-title').textContent=uiText(label);}
- const signature=JSON.stringify([visible,aiDialogFilter,homeUnreadFilter(),unreadKnown,unreadCount,aiDialogEntry,homeAiUnreadSupported,sourceSelection,sourceChoices,choices.map(([v,label])=>[v,uiText(label),homeUnreadCount(v)])]);
+ const tabDots=new Map(choices.map(([v])=>[v,homeFolderHasNew(v,visible)]));
+ const signature=JSON.stringify([visible,aiDialogFilter,homeUnreadFilter(),unreadKnown,unreadCount,aiDialogEntry,homeAiUnreadSupported,sourceSelection,sourceChoices,choices.map(([v,label])=>[v,uiText(label),homeUnreadCount(v),tabDots.get(v)])]);
  if(homeTabSignature===signature)return;homeTabSignature=signature;tabs.replaceChildren();filters.replaceChildren();
  for(const [value,label] of choices){
   const b=btn(uiText(label),()=>setHomeChatCategory(value),'home-chat-tab');
-  b.dataset.category=value;b.setAttribute('aria-pressed',String(value===aiDialogFilter));const count=homeUnreadCount(value);if(count>0){b.append(homeFolderDot());b.setAttribute('aria-label',uiText(label)+' · '+homeUnreadLabel(count));}tabs.append(b);
+  b.dataset.category=value;b.setAttribute('aria-pressed',String(value===aiDialogFilter));const count=homeUnreadCount(value);if(tabDots.get(value)&&count>0){b.append(homeFolderDot());b.setAttribute('aria-label',uiText(label)+' · '+homeUnreadLabel(count));}tabs.append(b);
  }
  if(visible){
   const dots=node('div',undefined,'home-unread-dots');
@@ -2169,11 +2193,13 @@ let channelEpoch=0,channelSequence=0,channelStatus='unknown',channelRows=[],chan
    if(Array.isArray(pair)&&pair.length===2&&channelIdValid(pair[0])&&Number.isSafeInteger(pair[1]?.updated)&&pair[1].updated>0&&Number.isSafeInteger(pair[1]?.posts)&&pair[1].posts>=0&&pair[1].posts<=200)channelSeen.set(pair[0],{updated:pair[1].updated,posts:pair[1].posts});
   }}catch{}return channelSeen;
  }
- function channelHasUnread(c){
-  if(!c||c.posts<=0)return false;const seen=channelReadMarkers().get(c.id);return !seen||c.updated>seen.updated||c.posts>seen.posts;
+ function channelUnreadPosts(c){
+  if(!c||c.posts<=0)return 0;const seen=channelReadMarkers().get(c.id);if(!seen)return c.posts;
+  return Math.min(c.posts,Math.max(0,c.posts-seen.posts,c.updated>seen.updated?1:0));
  }
+ function channelHasUnread(c){return channelUnreadPosts(c)>0;}
  function channelUnreadKnown(){return channelStatus==='ready';}
- function channelUnreadCount(){return channelUnreadKnown()?channelRows.filter(channelHasUnread).length:null;}
+ function channelUnreadCount(){return channelUnreadKnown()?channelRows.reduce((n,c)=>n+channelUnreadPosts(c),0):null;}
  function channelMarkSeen(c){
   if(!channelRowValid(c)||document.hidden)return;
   const marks=channelReadMarkers(),old=marks.get(c.id);
@@ -2294,7 +2320,7 @@ function channelRowValid(c){return !!c&&channelIdValid(c.id)&&typeof c.title==='
 function channelOwner(epoch,session){return epoch===channelEpoch&&!!key&&key===session&&!!me&&!$('app').hidden;}
 function channelScreenCurrent(screen,epoch,session){return channelOwner(epoch,session)&&$('modal')?.open&&[...$('modal-body').children].includes(screen);}
 function resetChannels(){
- channelEpoch++;channelSequence++;channelRows=[];channelStatus='unknown';channelJob=null;channelSeen=null;homeFolderPollAt=0;channelCreateReceipts.clear();channelPostDrafts.clear();
+ channelEpoch++;channelSequence++;channelRows=[];channelStatus='unknown';channelJob=null;channelSeen=null;homeFolderPollAt=0;if(typeof homeTabAcknowledged!=='undefined')homeTabAcknowledged.clear();channelCreateReceipts.clear();channelPostDrafts.clear();
  const channelScreen=x=>x?.dataset?.channelView;
  if(($('modal')?.open&&[...$('modal-body').children].some(channelScreen))||modalHistory.some(x=>x.children?.some(channelScreen)))closeModal();
 }
@@ -2326,7 +2352,7 @@ function channelAppendCards(list,q){
  const term=String(q||'').toLocaleLowerCase(uiLocale());
  const rows=channelRows.filter(c=>(!homeUnreadOnly('channels')||channelHasUnread(c))&&(c.title+' '+c.topic).toLocaleLowerCase(uiLocale()).includes(term)).sort((a,b)=>b.updated-a.updated);
  for(const c of rows){const row=node('div',undefined,'contact channel-chat-row'),b=btn('',()=>channelOpenFeed(c.id),'contact-main'),avatar=channelAvatarElement(c),desc=node('span',undefined,'desc');
-  row.dataset.homeChatSelection='channel:'+c.id;desc.append(node('strong',c.title),node('small',agentInfo[c.provider].name+' · '+c.posts+' '+uiText('записей')));b.append(avatar,desc);if(channelHasUnread(c)){b.append(homeFolderDot());b.setAttribute('aria-label',c.title+' · '+uiText('Непрочитанные'));}row.append(b);list.append(row);}
+  row.dataset.homeChatSelection='channel:'+c.id;desc.append(node('strong',c.title),node('small',agentInfo[c.provider].name+' · '+c.posts+' '+uiText('записей')));b.append(avatar,desc);const unread=channelUnreadPosts(c);if(unread>0)b.append(homeUnreadBadge(unread));row.append(b);list.append(row);}
  if(!rows.length&&(q||homeUnreadOnly('channels')))list.append(node('p',uiText(q?'Каналы не найдены':'Нет непрочитанных чатов'),'pending'));
 }
 function channelCommand(text){
@@ -2831,7 +2857,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.171';
+const CLIENT_VERSION='1.9.173';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}

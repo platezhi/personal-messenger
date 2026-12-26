@@ -481,7 +481,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-171;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-173;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -1792,5 +1792,4 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 .home-chat-tab{position:relative}
 .home-folder-dot{display:inline-block;width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#e34c55;box-shadow:0 1px 2px #23303c25;pointer-events:none}
 .home-chat-tab>.home-folder-dot{position:absolute;top:6px;right:7px}
-.channel-chat-row .home-folder-dot{margin-inline:5px 7px}
 @media(forced-colors:active){.home-folder-dot{background:ButtonText;border:1px solid Canvas;box-shadow:none}}
