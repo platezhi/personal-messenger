@@ -514,3 +514,29 @@ test('gated group media: authenticated atomic upload, legacy readable descriptor
  const before=a.local.prepare('SELECT seq FROM gm_groups WHERE id=?').get(group).seq;assert.equal((await media(a,'send',{...request,id:id(806)})).status,409);assert.equal(a.local.prepare('SELECT seq FROM gm_groups WHERE id=?').get(group).seq,before);a.local.prepare('DELETE FROM gm_recordings WHERE seq IS NULL').run();
  await ok(await api(a,'clear',{group,confirm:true}));assert.equal((await media(a,'get',{seq:third.seq})).status,404);await syncAll(b,group);assert.equal((await ok(await media(b,'get',{seq:third.seq}))).digest,digest);
 });
+
+test('group delete-for-me is local scoped and idempotent; unread falls, remote copies and sequence remain',async t=>{
+ const {a,b,c,ab,ac}=await fixture(t),group=await create(a),bi=await invite(a,group,ab),ci=await invite(a,group,ac);await accept(b,bi);await accept(c,ci);
+ const sent=await ok(await textEvent(a,group,1337,'synthetic local deletion'));await syncAll(b,group);await syncAll(c,group);
+ const bv=await view(b,group),cv=await view(c,group),host=await view(a,group);
+ assert.equal(bv.hiddenSupported,true);assert.equal(bv.events.find(e=>e.seq===sent.seq).unread,true);
+ const req={group,member:bv.member,seq:sent.seq,confirm:true};
+ assert.equal((await api(b,'hide',{...req,confirm:false})).status,400);
+ assert.equal((await api(b,'hide',{...req,member:cv.member})).status,409);
+ assert.equal((await api(b,'hide',{...req,seq:1})).status,409);
+ assert.equal((await call(b,'/api/groups/hide',req,'bad')).status,401);
+ assert.equal((await fetchGroup(a,bi,'hide',{seq:sent.seq,confirm:true})).status,404);
+ const removed=await ok(await api(b,'hide',req));assert.deepEqual(removed,{hidden:true,unread:0});
+ assert.deepEqual(await ok(await api(b,'hide',req)),removed);
+ const hidden=(await view(b,group)).events.find(e=>e.seq===sent.seq);assert.equal(hidden.hidden,true);assert.equal(hidden.kind,'hidden');assert.equal(hidden.unread,false);assert.equal(hidden.body.text,'');
+ assert.equal((await view(c,group)).events.find(e=>e.seq===sent.seq).body.text,'synthetic local deletion');
+ assert.equal((await view(a,group)).events.find(e=>e.seq===sent.seq).body.text,'synthetic local deletion');
+ assert.equal((await ok(await api(b,'list',{}))).memberships.find(e=>e.id===group).unread,0);
+ assert.equal(a.local.prepare('SELECT seq FROM gm_groups WHERE id=?').get(group).seq,host.cursor);
+ assert.equal(b.local.prepare('SELECT body FROM gm_local_events WHERE group_id=? AND seq=?').get(group,sent.seq).body,JSON.stringify({text:'synthetic local deletion'}));
+ await ok(await api(a,'hide',{group,member:host.member,seq:sent.seq,confirm:true}));
+ assert.equal((await view(a,group)).events.find(e=>e.seq===sent.seq).hidden,true);assert.equal((await view(c,group)).events.find(e=>e.seq===sent.seq).body.text,'synthetic local deletion');
+ // Migration absent: old client/server keeps reading and cannot hide.
+ c.local.exec('DROP TRIGGER gm_hidden_rejoin_cleanup;DROP TRIGGER gm_hidden_local_delete;DROP TRIGGER gm_hidden_host_delete;DROP TRIGGER gm_hidden_local_clear;DROP TRIGGER gm_hidden_host_clear;DROP TABLE gm_hidden_events;');
+ assert.equal((await view(c,group)).unreadSupported,true);assert.equal((await view(c,group)).hiddenSupported,undefined);assert.equal((await api(c,'hide',{group,member:cv.member,seq:sent.seq,confirm:true})).status,404);
+});
