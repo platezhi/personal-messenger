@@ -504,6 +504,9 @@ function syncHomeChatSelection(){
 
 function syncChatPresentation(children=null,closeOnly=false){
  const dialog=$('modal'),app=$('app'),body=$('modal-body');
+ // A delayed sheet render or rotation must not put the application dialog
+ // above a live call in the native dialog top layer. Closing is still allowed.
+ if(!closeOnly&&typeof currentCall!=='undefined'&&currentCall?.dialog?.open&&!currentCall.closed)return;
  const chatScreen=(children||[...(body?.children||[])]).find(child=>child.className==='group-chat-screen'||child.className==='ai-chat-screen'||child.className==='channel-chat-screen');
  const dock=!!(!closeOnly&&chatScreen&&app&&!app.hidden&&desktopChatWidth());
  const wasDocked=!!dialog.classList.contains?.('desktop-chat-docked');
@@ -1083,6 +1086,32 @@ function callCode(e,fallback){return Object.hasOwn(CALL_DIAGNOSTICS,e?.callCode)
 function permissionCode(e){return ['NotAllowedError','SecurityError','PermissionDeniedError'].includes(e?.name)?'PERMISSION-DENIED':['NotFoundError','NotReadableError','DevicesNotFoundError','TrackStartError'].includes(e?.name)?'PERMISSION-DEVICE':['OverconstrainedError','ConstraintNotSatisfiedError'].includes(e?.name)?'PERMISSION-PROFILE':'PERMISSION-FAILED';}
 function callDiagnosticText(code){return uiText(CALL_DIAGNOSTICS[code]||CALL_DIAGNOSTICS['MEDIA-FAILED'])+' ['+(Object.hasOwn(CALL_DIAGNOSTICS,code)?code:'MEDIA-FAILED')+']';}
 function setCallDiagnostic(c,code){if(!liveCall(c))return;if(c.detail)c.detail.textContent=callDiagnosticText(code);lastCallDiagnostic={contact:c.contact,code};}
+// These terminal/accept controls are one-shot per button. Touch/pen release
+// is a direct user activation as well as click (keyboard/assistive/mouse).
+// WebKit can suppress the synthetic click after an asynchronous dialog opens.
+// Never accept on pointerdown or after a drag, cancellation or stale call.
+function callDecisionButton(c,label,action,cl,allowed=()=>true){
+ const button=node('button',label,cl);button.type='button';
+ let press=null,activated=false,ignoreClickUntil=0;
+ const activate=()=>{
+  if(activated||!liveCall(c)||!allowed()||button.disabled)return;
+  activated=true;button.disabled=true;
+  try{return Promise.resolve(action()).catch(()=>{if(liveCall(c))void failCall(c,'MEDIA-FAILED');});}
+  catch{if(liveCall(c))void failCall(c,'MEDIA-FAILED');}
+ };
+ button.onclick=e=>{if(e?.detail>0&&Date.now()<ignoreClickUntil)return;return activate();};
+ button.addEventListener('pointerdown',e=>{press=null;ignoreClickUntil=0;if(e.isTrusted&&e.isPrimary!==false&&e.button===0&&['touch','pen'].includes(e.pointerType))press={id:e.pointerId,x:e.clientX,y:e.clientY};},{passive:true});
+ const clear=()=>{if(press)ignoreClickUntil=Date.now()+800;press=null;};
+ button.addEventListener('pointercancel',clear);button.addEventListener('pointerleave',clear);
+ button.addEventListener('pointermove',e=>{if(press&&press.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10)clear();},{passive:true});
+ button.addEventListener('pointerup',e=>{
+  const start=press;clear();
+  if(!e.isTrusted||!start||e.pointerId!==start.id||Math.hypot(e.clientX-start.x,e.clientY-start.y)>10)return;
+  const r=button.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
+  void activate();
+ },{passive:true});
+ return button;
+}
 function callDialog(c){
  const d=node('dialog',undefined,'call-dialog'),title=node('h2',c.name||uiText('Контакт')),status=node('p',uiText('Подключение…'),'call-status'),detail=node('p','','call-diagnostic'),remote=node(c.mode==='video'?'video':'audio',undefined,'call-remote'),local=node('video',undefined,'call-local'),controls=node('div',undefined,'call-controls');
  status.setAttribute('role','status');detail.setAttribute('aria-live','polite');
@@ -1091,9 +1120,12 @@ function callDialog(c){
  // This button is deliberately available after tracks arrive, including
  // after autoplay success. play() runs directly in the click handler.
  const sound=btn(uiText('Включить звук / видео'),()=>playRemoteCall(c),'secondary');sound.hidden=true;
- const hang=btn(uiText('Завершить'),()=>endCall(c,true,explicitCallOutcome(c)),'call-end');controls.append(hang);
- const peer=contacts.find(x=>x.id===c.contact);if(peer)d.append(contactProfileAvatar(peer));d.append(title,status,detail,remote,local,sound,controls);document.body.append(d);d.addEventListener('cancel',e=>{e.preventDefault();void endCall(c,true,explicitCallOutcome(c));});d.showModal();
+ const hang=callDecisionButton(c,uiText(c.direction==='in'?'Отклонить':'Завершить'),()=>endCall(c,true,explicitCallOutcome(c)),'call-end');controls.append(hang);
+ const peer=contacts.find(x=>x.id===c.contact);if(peer)d.append(contactProfileAvatar(peer));d.append(title,status,detail,remote,local,sound,controls);document.body.append(d);d.addEventListener('cancel',e=>{e.preventDefault();if(liveCall(c))void endCall(c,true,explicitCallOutcome(c));});
  Object.assign(c,{dialog:d,status,detail,remote,local,controls,sound,hang});
+ // For incoming calls populate both controls before showModal's focus and
+ // hit-test initialization, rather than changing the focused dialog afterward.
+ if(c.direction!=='in')d.showModal();
 }
 function createCall(contact,mode,callId=id(),direction='out'){
  return {contact:contact.id,name:contact.name,mode,callId,session:key,epoch:callEpoch,direction,phase:'new',pc:null,stream:null,incoming:null,closed:false,signaled:false,audioOnly:false,processing:false,remoteAnswer:false,historyAccepted:false,historyConnected:false,historySince:null,historyElapsed:0,historyOutcome:null,bytes:0,month:new Date().toISOString().slice(0,7),lastStats:new Map(),statBusy:false};
@@ -1254,7 +1286,7 @@ async function startCall(contact,mode){
 function incomingCall(contact,event){
  const c=createCall(contact,event.mode,event.callId,'in');c.signaled=true;c.offer=event.sdp;currentCall=c;lastCallDiagnostic=null;
  callDialog(c);phaseCall(c,'incoming',event.mode==='video'?uiText('Входящий видеозвонок'):uiText('Входящий звонок'),Math.max(1000,60000-(Date.now()-event.created)),'SIGNAL-INCOMING-EXPIRED');c.hang.textContent=uiText('Отклонить');
- const accept=btn(uiText('Принять'),()=>{if(!liveCall(c)||c.phase!=='incoming')return;c.historyAccepted=true;accept.remove();c.hang.textContent=uiText('Завершить');return continueCall(c);},'primary');c.controls.prepend(accept);scheduleCallPoll(0);
+ const accept=callDecisionButton(c,uiText('Принять'),()=>{c.historyAccepted=true;accept.remove();c.hang.textContent=uiText('Завершить');return continueCall(c);},'primary',()=>c.phase==='incoming');c.controls.prepend(accept);c.dialog.showModal();scheduleCallPoll(0);
 }
 async function saveCallStats(c,final=false){
  if(!c.pc||c.statBusy||key!==c.session||c.epoch!==callEpoch||(!final&&!liveCall(c)))return;c.statBusy=true;
@@ -1273,8 +1305,11 @@ async function endCall(c,notify,outcome=null){
  for(const element of [c.remote,c.local])if(element){try{element.pause();}catch{}try{element.srcObject=null;}catch{}}
  if(pc){pc.ontrack=null;pc.onconnectionstatechange=null;pc.oniceconnectionstatechange=null;pc.onicecandidateerror=null;try{pc.close();}catch{}}
  c.offer=null;c.stream=null;c.incoming=null;c.pc=null;c.dialog?.close();c.dialog?.remove();
+ // A previously open conversation may need its normal desktop/mobile
+ // presentation restored after a rotation during the call.
  if(notify&&c.signaled)void sendCallSignal(c,'hangup').catch(()=>{});
  scheduleCallPoll();
+ if(typeof desktopChatResize==='function')try{desktopChatResize();}catch{}
 }
 function rejectCallEvent(e,session,epoch){rememberTerminal(e.contact,e.callId);void sendCallSignal({contact:e.contact,callId:e.callId,mode:e.mode,session,epoch},'hangup').catch(()=>{});}
 const validCallEvent=e=>e&&typeof e.contact==='string'&&/^[a-f0-9]{32}$/.test(e.contact)&&typeof e.callId==='string'&&/^[a-f0-9]{32}$/.test(e.callId)&&['offer','answer','hangup'].includes(e.kind)&&['audio','video'].includes(e.mode)&&Number.isFinite(e.created)&&typeof e.sdp==='string';
@@ -2957,7 +2992,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.189';
+const CLIENT_VERSION='1.9.191';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}

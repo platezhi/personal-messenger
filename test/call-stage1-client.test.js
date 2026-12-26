@@ -23,7 +23,7 @@ function harness(){
  let historyClock=1000,refreshes=0,nextTimer=1,playBlocked=false,captureOverride=null,signalCode=null,gathering='complete',localSDP=SDP,pollEvents=[];
  const schedule=(fn,ms)=>{const id=nextTimer++;timers.set(id,{fn,ms});return id;},clear=id=>timers.delete(id);
  function element(tag,text,cl){
-  const el={tag,textContent:text??'',cl,hidden:false,children:[],attributes:{},classList:{toggle(){}},playCalls:0,append(...x){this.children.push(...x);},prepend(x){this.children.unshift(x);},setAttribute(k,v){this.attributes[k]=v;},remove(){this.removed=true;},replaceWith(x){this.replacement=x;},addEventListener(){},showModal(){this.open=true;},close(){this.open=false;},pause(){this.paused=true;},play(){this.playCalls++;if(playBlocked&&this.cl==='call-remote')return Promise.reject(Object.assign(Error('synthetic 192.0.2.55 secret SDP'),{name:'NotAllowedError'}));return Promise.resolve();}};
+  const el={tag,textContent:text??'',cl,hidden:false,children:[],attributes:{},classList:{toggle(){}},playCalls:0,append(...x){this.children.push(...x);},prepend(x){this.children.unshift(x);},setAttribute(k,v){this.attributes[k]=v;},remove(){this.removed=true;},replaceWith(x){this.replacement=x;},listeners:{},addEventListener(n,fn){this.listeners[n]=fn;},getBoundingClientRect(){return {left:0,right:80,top:0,bottom:44};},showModal(){this.open=true;this.shownControls=this.children.find(x=>x.cl==='call-controls')?.children.map(x=>x.textContent);},close(){this.open=false;},pause(){this.paused=true;},play(){this.playCalls++;if(playBlocked&&this.cl==='call-remote')return Promise.reject(Object.assign(Error('synthetic 192.0.2.55 secret SDP'),{name:'NotAllowedError'}));return Promise.resolve();}};
   elements.push(el);return el;
  }
  const node=(...a)=>element(...a),btn=(text,fn,cl)=>{const e=element('button',text,cl);e.onclick=fn;return e;};
@@ -174,4 +174,35 @@ test('history duration conservatively excludes background intervals in case disc
  const h=harness();await h.api.startCall(contact,'audio');const c=h.api.current(),pc=c.pc;await process(h,[ev(c.callId,'answer')]);pc.connectionState='connected';pc.onconnectionstatechange();
  h.advanceHistoryTime(2000);h.visibility(true);h.advanceHistoryTime(10000);h.visibility(false);h.advanceHistoryTime(3000);await h.api.endCall(c,true);await tick();
  const finished=h.requests.find(x=>x.path==='/api/call-history-report'&&x.data.event==='finished').data;assert.equal(finished.connectedMs,5000);
+});
+
+test('incoming dialog initial controls, touch without synthetic click, duplicate click and separate hangup',async()=>{
+ const h=harness();await process(h,[ev('1'.repeat(32),'offer','video')]);const c=h.api.current(),accept=c.controls.children.find(x=>x.textContent==='Принять');
+ assert.deepEqual(c.dialog.shownControls,['Принять','Отклонить']);assert.equal(h.captures.length,0);
+ let resolveCapture;h.captureOverride(()=>new Promise(r=>resolveCapture=r));
+ const event={isTrusted:true,pointerType:'touch',isPrimary:true,button:0,pointerId:11,clientX:40,clientY:22};
+ accept.listeners.pointerdown(event);accept.listeners.pointerup(event);
+ assert.equal(h.captures.length,1,'permission starts within the real pointer handler');assert.equal(c.historyAccepted,true);
+ await accept.onclick();assert.equal(h.captures.length,1,'synthetic click cannot repeat permission');
+ c.hang.listeners.pointerdown(event);c.hang.listeners.pointerup(event);assert.equal(h.api.current(),null);assert.equal(c.dialog.open,false);
+ await c.hang.onclick();assert.equal(h.signals().filter(s=>s.kind==='hangup').length,1);
+ const late=new Stream([new Track('audio'),new Track('video')]);resolveCapture(late);await tick();assert.ok(late.getTracks().every(t=>t.stopped));assert.equal(h.signals().filter(s=>s.kind==='answer').length,0);
+});
+test('decline tap and keyboard activation, canceled/dragged/stale touch never accepts',async()=>{
+ const h=harness();await process(h,[ev('2'.repeat(32),'offer')]);const c=h.api.current(),accept=c.controls.children[0],event={isTrusted:true,pointerType:'touch',isPrimary:true,button:0,pointerId:12,clientX:40,clientY:22};
+ accept.listeners.pointerdown(event);accept.listeners.pointermove({...event,clientX:55});accept.listeners.pointerup(event);await accept.onclick({detail:1});assert.equal(h.captures.length,0);
+ accept.listeners.pointerdown(event);accept.listeners.pointercancel(event);accept.listeners.pointerup(event);assert.equal(h.captures.length,0);
+ accept.listeners.pointerdown({...event,isTrusted:false});accept.listeners.pointerup(event);assert.equal(h.captures.length,0);
+ c.hang.listeners.pointerdown(event);c.hang.listeners.pointerup(event);await tick();
+ assert.equal(h.api.current(),null);assert.equal(h.captures.length,0);assert.equal(h.signals().length,1);assert.equal(h.requests.find(x=>x.path==='/api/call-history-report').data.outcome,'declined');
+ await accept.onclick();assert.equal(h.captures.length,0);
+ const k=harness();await process(k,[ev('3'.repeat(32),'offer')]);await k.api.current().controls.children[0].onclick();assert.equal(k.signals()[0].kind,'answer');
+});
+test('delayed sheet or rotation cannot put another native modal above current call',()=>{
+ const source=app.slice(app.indexOf('function syncChatPresentation('),app.indexOf('function desktopChatNavigation('));
+ let shown=0;const dialog={open:false,classList:{contains:()=>false,toggle(){}},showModal(){shown++;this.open=true;}};
+ const elements={modal:dialog,app:{hidden:false},'modal-body':{children:[]}};
+ const call={closed:false,dialog:{open:true}};
+ const render=new Function('$','currentCall','desktopChatWidth','syncHomeChatSelection',source+';return syncChatPresentation;')(x=>elements[x],call,()=>false,()=>{});
+ render([]);assert.equal(shown,0);call.closed=true;render([]);assert.equal(shown,1);
 });
