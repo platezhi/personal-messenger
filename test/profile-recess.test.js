@@ -7,10 +7,11 @@ const section=app.slice(app.indexOf('let profileRecessSerial=0;'),app.indexOf('f
 const iconCode=app.slice(app.indexOf('function uiIcon('),app.indexOf('\n',app.indexOf('function uiIcon(')));
 const make=(tag,text='',cl='')=>({tag,textContent:text,cl,attrs:{},children:[],setAttribute(k,v){this.attrs[k]=v;},append(...nodes){for(const x of nodes){if(x.parentNode)x.parentNode.children=x.parentNode.children.filter(y=>y!==x);x.parentNode=this;this.children.push(x);}}});
 const find=(x,p)=>p(x)?x:x.children.map(c=>find(c,p)).find(Boolean);
-function fixture(archived=false,open=false,width=390,connected=true){
+function fixture(archived=false,open=false,width=390,connected=true,marked=false){
  const modalChildren=[];const c={id:'a',peer:connected?'https://example.invalid':'',name:'Fixture',archived},actions=[],events=[],heroes=[];
  const ctx=vm.createContext({document:{createElementNS:(_,tag)=>make(tag)},contacts:[c],node:make,uiText:x=>x,contactProfileAvatar:()=>make('span'),btn:(text,fn,cl)=>Object.assign(make('button',text,cl),{onclick:fn}),currentCall:null,startCall:(contact,mode)=>events.push(['call',contact.id,mode]),closeModal:()=>events.push(['close']),select:(contact,open)=>events.push(['chat',contact.id,open]),callUsageByContact:{},callBytes:()=>'',contactCallBytes:()=>0,lastCallDiagnostic:null,contactConnections:()=>[c],active:open?'a':null,window:{innerWidth:width},clearChatSearch:()=>events.push(['clear-search']),toggleChatSearch:()=>events.push(['open-search']),modal:(title,...children)=>{modalChildren.push(...children);actions.push(children.find(x=>x.cl==='contact-profile-actions'));heroes.push(children.find(x=>x.cl==='contact-profile-hero'));},toast:t=>events.push(['toast',t])});
  vm.runInContext(iconCode+'\n'+section+'\nglobalThis.showProfile=showContactProfile;globalThis.icon=profileRecessIcon;',ctx);
+ ctx.agentCheckForContact=contact=>marked&&contact.id===c.id&&!contact.archived?{anchor:null}:null;ctx.showAgentCheckSettings=contact=>events.push(['agent-settings',contact.id]);ctx.toggleAgentContact=contact=>events.push(['mark-agent',contact.id]);
  ctx.showProfile(c);return {ctx,actions:actions[0],events,c,hero:heroes[0],modalChildren};
 }
 test('profile action row keeps three existing accessible outline buttons and exact Chat/Call/Video actions',()=>{
@@ -89,3 +90,14 @@ test('existing chat header magnifier opens and closes real search input for ordi
 });
 
 test('AI profile chat glyph uses the same thin stroke and graphite, existing capsule geometry and forced-color fallback',()=>{assert.match(app,/chat.append\(profileRecessIcon\('chat'\)\)/);assert.match(css,/#modal \.ai-profile-chat\.deep-ai-chat svg\{width:28px;height:28px;stroke-width:1.5;color:#545b65\}/);assert.match(css,/:root\[data-theme="dark"\] #modal \.ai-profile-chat\.deep-ai-chat svg\{color:#dce2e9\}/);assert.match(css,/#modal \.ai-profile-chat\.deep-ai-chat\{width:100%;min-height:52px;display:grid;place-items:center;border-radius:999px;border:0;background:var\(--deep-disc\)/);});
+
+test('one compact gear appears only in a marked agent profile, opens existing schedule settings; contact actions remain three',()=>{
+ const person=fixture(false,false,320,true,false),agent=fixture(false,false,320,true,true),archived=fixture(true,false,320,true,true);
+ const gear=f=>find(f.hero,x=>x.cl==='agent-gear-button');
+ assert.equal(gear(person),undefined);assert.equal(gear(archived),undefined);
+ const b=gear(agent);assert.ok(b);assert.equal(b.tag,'button');assert.equal(b.attrs['aria-label'],'Настройки агента');assert.equal(b.children[0].attrs['stroke-width'],'1.5');
+ assert.equal(b.children[0].children[0].tag,'polygon');assert.equal(agent.actions.children.length,3);b.onclick();assert.deepEqual(agent.events.at(-1),['agent-settings','a']);
+ assert.ok(person.modalChildren.some(x=>find(x,y=>y.textContent==='Пометить как агента')));
+ assert.ok(!agent.modalChildren.some(x=>find(x,y=>y.textContent==='Пометить как агента'||y.textContent==='Плановая проверка агента')));
+ assert.match(css,/\.agent-gear-button\{[^}]*width:44px;height:44px[^}]*background-clip:content-box/);
+});
