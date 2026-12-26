@@ -198,8 +198,9 @@ async function searchByProtection(contact,q,seq){const c=contacts.find(x=>x.id==
 // Local notification preferences and unread badge. No message text leaves the local server for push.
 let lastUnread=null,readBusy=false,pushReg=null,pushPublicKey=null,pushSubscription=null,pushEnabled=false,audioContext=null;
 const pref=k=>localStorage.getItem('svyaz-'+k)!=='off';
-function unlockSound(){if(!pref('sound'))return;try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;if(!audioContext)audioContext=new Audio();if(audioContext.state==='suspended')void audioContext.resume().catch(()=>{});}catch{}}
+function unlockSound(){if(!pref('sound'))return;try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;if(!audioContext){audioContext=new Audio();audioContext.addEventListener?.('statechange',()=>syncCallCue());}if(audioContext.state==='suspended'||audioContext.state==='interrupted')void audioContext.resume().then(()=>syncCallCue()).catch(()=>{});else syncCallCue();}catch{}}
 document.addEventListener('pointerdown',unlockSound,{passive:true});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')unlockSound();});
 // Safari may focus the first round control when a pointer opens a dialog. Suppress
 // only pointer-origin rings across buttons/interactive rows; keyboard navigation restores focus-visible immediately.
 function installRoundInputMode(doc){
@@ -222,7 +223,7 @@ function publicKeyBytes(s){return Uint8Array.from(atob(s.replace(/-/g,'+').repla
 async function disablePush(){if(!pushSubscription)return;const s=pushSubscription;try{await api('push-unsubscribe',{endpoint:s.endpoint});}catch{}try{await s.unsubscribe();}catch{}pushSubscription=null;pushEnabled=false;}
 async function showNotifications(){
  const title=uiText('Уведомления');
- const sound=sheetSwitch(uiText('Звук'),pref('sound'),()=>{const on=!pref('sound');localStorage.setItem('svyaz-sound',on?'on':'off');sheetSwitchState(sound,on);if(on)unlockSound();});
+ const sound=sheetSwitch(uiText('Звук'),pref('sound'),()=>{const on=!pref('sound');localStorage.setItem('svyaz-sound',on?'on':'off');sheetSwitchState(sound,on);if(on)unlockSound();else stopCallCue();});
  const vibration=sheetSwitch(uiText('Вибрация'),pref('vibration'),()=>{const on=!pref('vibration');localStorage.setItem('svyaz-vibration',on?'on':'off');sheetSwitchState(vibration,on);if(on)try{navigator.vibrate?.(100);}catch{}});
  const note=node('small',uiText('Звук и вибрация в открытом приложении зависят от браузера. Для фоновых уведомлений на iPhone открой «Связь» с экрана «Домой». Системные звуки настраиваются на телефоне.'),'sheet-note');
  const statusLine=node('small',uiText('Проверяем поддержку push…'),'sheet-note'),pushCard=sheetCard(node('h3',uiText('Фоновые уведомления'),'sheet-card-title'),statusLine);
@@ -1131,8 +1132,47 @@ function createCall(contact,mode,callId=id(),direction='out'){
  return {contact:contact.id,name:contact.name,mode,callId,session:key,epoch:callEpoch,direction,phase:'new',pc:null,stream:null,incoming:null,closed:false,signaled:false,audioOnly:false,processing:false,remoteAnswer:false,historyAccepted:false,historyConnected:false,historySince:null,historyElapsed:0,historyOutcome:null,bytes:0,month:new Date().toISOString().slice(0,7),lastStats:new Map(),statBusy:false};
 }
 function liveCall(c){return currentCall===c&&key===c.session&&c.epoch===callEpoch&&!c.closed;}
+// Local telephone tones, never mixed into microphone tracks or sent to the
+// peer. Use the already unlocked Web Audio context; autoplay remains opt-in.
+let callCue=null;
+function stopCallCue(){
+ const cue=callCue;callCue=null;if(!cue)return;clearTimeout(cue.timer);
+ for(const item of cue.nodes){try{item.gain.disconnect();}catch{}try{item.osc.stop();}catch{}try{item.osc.disconnect();}catch{}}
+ cue.nodes.clear();
+}
+function desiredCallCue(c){
+ if(!c||!liveCall(c)||syncTransition||document.hidden||!pref('sound')||audioContext?.state!=='running')return null;
+ if(c.direction==='in'&&c.phase==='incoming'&&!c.historyAccepted)return 'incoming';
+ if(c.direction==='out'&&c.phase==='ringing'&&!c.remoteAnswer&&!c.answerReceived)return 'ringback';
+ return null;
+}
+function syncCallCue(){
+ const c=currentCall,kind=desiredCallCue(c);
+ if(!kind){stopCallCue();return;}
+ if(callCue?.call===c&&callCue.kind===kind)return;
+ stopCallCue();const cue={call:c,kind,nodes:new Set(),timer:null};callCue=cue;
+ function pulse(){
+  if(callCue!==cue)return;if(desiredCallCue(c)!==kind){stopCallCue();return;}
+  const ctx=audioContext,now=ctx.currentTime;
+  // Two short higher notes for incoming, a familiar low waiting tone for
+  // outgoing. Short bounded envelopes, low gain; no media requests.
+  const notes=kind==='incoming'?[[660,0,.18],[880,.24,.18]]:[[425,0,.85]];
+  try{
+   for(const [hz,delay,duration] of notes){
+    const osc=ctx.createOscillator(),gain=ctx.createGain(),item={osc,gain};cue.nodes.add(item);
+    osc.type='sine';osc.frequency.value=hz;const at=now+delay+.015;
+    gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(.035,at+.035);gain.gain.setValueAtTime(.035,at+duration-.045);gain.gain.linearRampToValueAtTime(0,at+duration);
+    osc.connect(gain);gain.connect(ctx.destination);
+    osc.onended=()=>{cue.nodes.delete(item);try{osc.disconnect();gain.disconnect();}catch{}};
+    osc.start(at);osc.stop(at+duration+.005);
+   }
+  }catch{stopCallCue();return;}
+  cue.timer=setTimeout(pulse,kind==='incoming'?2000:3000);
+ }
+ pulse();
+}
 function setCallStatus(c,s){if(liveCall(c)&&c.status)c.status.textContent=s;}
-function phaseCall(c,phase,label,ms,timeoutCode){if(!liveCall(c))return;c.phase=phase;setCallStatus(c,label);clearTimeout(c.timeout);c.timeout=null;if(ms)c.timeout=setTimeout(()=>{if(liveCall(c)&&c.phase===phase)void failCall(c,timeoutCode);},ms);}
+function phaseCall(c,phase,label,ms,timeoutCode){if(!liveCall(c))return;c.phase=phase;setCallStatus(c,label);syncCallCue();clearTimeout(c.timeout);c.timeout=null;if(ms)c.timeout=setTimeout(()=>{if(liveCall(c)&&c.phase===phase)void failCall(c,timeoutCode);},ms);}
 function stopCallStream(stream){for(const track of stream?.getTracks?.()||[])try{track.stop();}catch{}}
 async function callRequest(path,body,session=key,ms=12000){
  if(key!==session||!session)throw callFailureError('SIGNAL-NETWORK');
@@ -1280,13 +1320,14 @@ async function startCall(contact,mode){
  if(callCaptureBusy()){toast(uiText('Сначала заверши или удали текущую запись'));return;}
  if(syncTransition||currentCall||!contact?.peer||contact.archived||!['audio','video'].includes(mode))return;
  const c=createCall(contact,mode);currentCall=c;lastCallDiagnostic=null;
+ unlockSound();
  try{closeModal();callDialog(c);scheduleCallPoll(0);await continueCall(c);}
  catch{if(liveCall(c))await failCall(c,'MEDIA-FAILED');}
 }
 function incomingCall(contact,event){
  const c=createCall(contact,event.mode,event.callId,'in');c.signaled=true;c.offer=event.sdp;currentCall=c;lastCallDiagnostic=null;
  callDialog(c);phaseCall(c,'incoming',event.mode==='video'?uiText('Входящий видеозвонок'):uiText('Входящий звонок'),Math.max(1000,60000-(Date.now()-event.created)),'SIGNAL-INCOMING-EXPIRED');c.hang.textContent=uiText('Отклонить');
- const accept=callDecisionButton(c,uiText('Принять'),()=>{c.historyAccepted=true;accept.remove();c.hang.textContent=uiText('Завершить');return continueCall(c);},'primary',()=>c.phase==='incoming');c.controls.prepend(accept);c.dialog.showModal();scheduleCallPoll(0);
+ const accept=callDecisionButton(c,uiText('Принять'),()=>{c.historyAccepted=true;syncCallCue();accept.remove();c.hang.textContent=uiText('Завершить');return continueCall(c);},'primary',()=>c.phase==='incoming');c.controls.prepend(accept);c.dialog.showModal();scheduleCallPoll(0);
 }
 async function saveCallStats(c,final=false){
  if(!c.pc||c.statBusy||key!==c.session||c.epoch!==callEpoch||(!final&&!liveCall(c)))return;c.statBusy=true;
@@ -1300,7 +1341,7 @@ const callMarker=(contact,callId)=>contact+':'+callId;
 function rememberTerminal(contact,callId){const t=Date.now();terminalCalls.set(callMarker(contact,callId),t);for(const [k,at] of terminalCalls)if(t-at>120000)terminalCalls.delete(k);while(terminalCalls.size>500)terminalCalls.delete(terminalCalls.keys().next().value);}
 function isTerminal(contact,callId){const at=terminalCalls.get(callMarker(contact,callId));return at!==undefined&&Date.now()-at<=120000;}
 async function endCall(c,notify,outcome=null){
- if(c.closed)return;observeCallHistoryConnection(c,false);reportObservedCallHistory(c,'finished',outcome);c.closed=true;rememberTerminal(c.contact,c.callId);if(currentCall===c)currentCall=null;clearTimeout(c.timeout);clearTimeout(c.mediaTimer);clearInterval(c.statsTimer);c.cancelGather?.();
+ if(c.closed)return;if(callCue?.call===c)stopCallCue();observeCallHistoryConnection(c,false);reportObservedCallHistory(c,'finished',outcome);c.closed=true;rememberTerminal(c.contact,c.callId);if(currentCall===c)currentCall=null;clearTimeout(c.timeout);clearTimeout(c.mediaTimer);clearInterval(c.statsTimer);c.cancelGather?.();
  const pc=c.pc;void saveCallStats(c,true);stopCallStream(c.stream);stopCallStream(c.incoming);
  for(const element of [c.remote,c.local])if(element){try{element.pause();}catch{}try{element.srcObject=null;}catch{}}
  if(pc){pc.ontrack=null;pc.onconnectionstatechange=null;pc.oniceconnectionstatechange=null;pc.onicecandidateerror=null;try{pc.close();}catch{}}
@@ -1340,7 +1381,7 @@ async function processCallEvents(events,session,epoch,syncEpoch=syncSession){
      await endCall(c,true);if(sessionCurrent()&&!currentCall){incomingCall(contact,e);setCallDiagnostic(currentCall,'SIGNAL-COLLISION');}
     }else if(c.contact!==e.contact||c.callId!==e.callId)rejectCallEvent(e,session,epoch);
    }else if(e.kind==='answer'&&currentCall?.callId===e.callId&&currentCall.contact===e.contact&&currentCall.direction==='out'&&currentCall.mode===e.mode&&currentCall.pc?.signalingState==='have-local-offer'){
-    const c=currentCall;await c.pc.setRemoteDescription({type:'answer',sdp:e.sdp});if(sessionCurrent()&&liveCall(c)){c.remoteAnswer=true;if(c.phase!=='connected'&&c.phase!=='disconnected')phaseCall(c,'connecting',uiText('Устанавливаем прямое соединение…'),CALL_LIMITS.connect,'ICE-TIMEOUT');}
+    const c=currentCall;c.answerReceived=true;syncCallCue();await c.pc.setRemoteDescription({type:'answer',sdp:e.sdp});if(sessionCurrent()&&liveCall(c)){c.remoteAnswer=true;if(c.phase!=='connected'&&c.phase!=='disconnected')phaseCall(c,'connecting',uiText('Устанавливаем прямое соединение…'),CALL_LIMITS.connect,'ICE-TIMEOUT');}
    }
   }catch{if(sessionCurrent()&&currentCall?.callId===e.callId&&currentCall.contact===e.contact)await failCall(currentCall,'SIGNAL-SDP');}
  }
@@ -1363,8 +1404,8 @@ async function pollCalls(){
  catch{if(session===key&&epoch===callEpoch&&syncEpoch===syncSession&&!syncTransition&&currentCall&&liveCall(currentCall)&&!currentCall.connected)setCallDiagnostic(currentCall,'SIGNAL-POLL');}
  finally{callPolling=false;scheduleCallPoll();}
 }
-function resetCalls(){if(currentCall)void endCall(currentCall,true);callEpoch++;callUsageByContact={};callUsageMonth='';callUsageChecked=0;seenCallEvents.clear();terminalCalls.clear();lastCallDiagnostic=null;if(typeof resetCallHistory==='function')resetCallHistory();}
-scheduleCallPoll();document.addEventListener('visibilitychange',()=>{if(currentCall?.pc){const c=currentCall,state=c.pc.connectionState||c.pc.iceConnectionState;observeCallHistoryConnection(c,state==='connected'||state==='completed');}scheduleCallPoll(document.hidden?4000:0);});window.addEventListener('pagehide',()=>{if(currentCall)void endCall(currentCall,true);});
+function resetCalls(){stopCallCue();if(currentCall)void endCall(currentCall,true);callEpoch++;callUsageByContact={};callUsageMonth='';callUsageChecked=0;seenCallEvents.clear();terminalCalls.clear();lastCallDiagnostic=null;if(typeof resetCallHistory==='function')resetCallHistory();}
+scheduleCallPoll();document.addEventListener('visibilitychange',()=>{syncCallCue();if(currentCall?.pc){const c=currentCall,state=c.pc.connectionState||c.pc.iceConnectionState;observeCallHistoryConnection(c,state==='connected'||state==='completed');}scheduleCallPoll(document.hidden?4000:0);});window.addEventListener('pagehide',()=>{if(currentCall)void endCall(currentCall,true);});
 
 async function login(value){ordinaryResetDrafts();if(typeof resetLocalAiLogos==='function')resetLocalAiLogos();if(typeof setReceiverAvailability==='function')setReceiverAvailability(false);aiDialogReset();resetGroupsMvp();clearInlineGptSession();resetSyncSession();resetCalls();clearChatCache();if(key!==value){resetRecordingOwnerSession();clearAddressSession();clearInlineRecordedPlayers();closeMediaViewIfOpen();clearMediaUploadDrafts();avatarCache.clear();active=null;messages=[];more=false;contacts=[];lastSignature='';}key=value;const loginSession=syncSession;try{const d=await api('state');if(loginSession!==syncSession||key!==value)return;localStorage.setItem('svyaz-key',key);settleProfileLanguage(!!d.name);setReceiverAvailability(d.receiver_enabled===true);me=d.name||'';contacts=d.contacts;if(typeof agentCheckApplyState==='function')agentCheckApplyState(d);storageByChat={};storageCheckedAt=0;void refreshStorage(true);lastUnread=null;updateUnread();void initPush();if(!me){show('setup');return;}syncTransition=false;show('app');setHomeSection('chats');if(typeof agentCheckLoad==='function')void agentCheckLoad();setMyProfile(d);renderContacts();status(true);void prefetchChats();if(!pendingPushRoute&&!active&&contacts.filter(c=>c.peer).length===1)select(contacts.find(c=>c.peer),false);await refresh();if(pendingPushRoute)await openPendingPushRoute();void pollUpdate(true);if(sessionStorage.getItem(pendingKey))await acceptPending();}catch(e){if(loginSession!==syncSession||key!==value)return;resetSyncSession();resetCalls();resetRecordingOwnerSession();closeMediaViewIfOpen();clearMediaUploadDrafts();key='';localStorage.removeItem('svyaz-key');show('login');$('login-error').textContent=e.message;}}
 $('login-form').onsubmit=e=>{e.preventDefault();$('login-error').textContent='';login($('key').value.trim());};$('setup-form').onsubmit=async e=>{e.preventDefault();try{await api('profile',{name:$('name').value});await login(key);}catch(e){$('setup-error').textContent=e.message;}};
@@ -2992,7 +3033,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.191';
+const CLIENT_VERSION='1.9.193';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const vars=app.match(/^let currentCall=.*$/m)[0]+'\nconst seenCallEvents=new Set();\n';
+const unlock=app.match(/^function unlockSound\(\).*$/m)[0];
 const block=app.slice(app.indexOf('const CALL_DIAGNOSTICS='),app.indexOf('async function login(value)'));
 const headerBlock=app.slice(app.indexOf('function updateChatCallActions('),app.indexOf('function contactProfileAvatar('));
 const contact={id:'a'.repeat(32),peer:'https://synthetic.test.workers.dev',name:'Fixture'};
@@ -20,6 +21,8 @@ class Stream{
 function harness(){
  const timers=new Map(),requests=[],toasts=[],pcs=[],captures=[],localStreams=[],elements=[];
  const headerElements=Object.fromEntries(['chat-call-actions','chat-call-audio','chat-call-video'].map(i=>[i,{}]));
+ const oscillators=[],gains=[];let sound=false,holdResume=false,resumeAudio=null;
+ const audio={state:'running',currentTime:10,destination:{localAudioDestination:true},createOscillator(){const osc={frequency:{},connect(g){this.gain=g;},disconnect(){this.disconnected=true;},start(at){this.started=at;},stop(at){this.stops=(this.stops||[]).concat(at);}};oscillators.push(osc);return osc;},createGain(){const g={gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(target){this.target=target;},disconnect(){this.disconnected=true;}};gains.push(g);return g;},resume(){if(holdResume)return new Promise(r=>resumeAudio=()=>{audio.state='running';r();});audio.state='running';return Promise.resolve();}};
  let historyClock=1000,refreshes=0,nextTimer=1,playBlocked=false,captureOverride=null,signalCode=null,gathering='complete',localSDP=SDP,pollEvents=[];
  const schedule=(fn,ms)=>{const id=nextTimer++;timers.set(id,{fn,ms});return id;},clear=id=>timers.delete(id);
  function element(tag,text,cl){
@@ -27,7 +30,7 @@ function harness(){
   elements.push(el);return el;
  }
  const node=(...a)=>element(...a),btn=(text,fn,cl)=>{const e=element('button',text,cl);e.onclick=fn;return e;};
- const docListeners={},document={hidden:false,body:element('body'),addEventListener(name,fn){docListeners[name]=fn;}},window={RTCPeerConnection:true,performance:{now:()=>historyClock},addEventListener(){}};
+ const docListeners={},document={hidden:false,body:element('body'),addEventListener(name,fn){docListeners[name]=fn;}},window={RTCPeerConnection:true,AudioContext:function(){return audio;},performance:{now:()=>historyClock},addEventListener(){}};
  class PC{
   constructor(config){this.config=config;this.iceGatheringState=gathering;this.connectionState='new';this.signalingState='stable';this.listeners=new Map();this.transceivers=[{receiver:{track:new Track('video')},direction:'recvonly'}];this.tracks=[];pcs.push(this);}
   addTrack(t){this.tracks.push(t);}getTransceivers(){return this.transceivers;}
@@ -39,9 +42,9 @@ function harness(){
  }
  const navigator={mediaDevices:{getUserMedia:async constraints=>{captures.push(constraints);if(captureOverride)return captureOverride(constraints);const stream=new Stream([new Track('audio'),...(constraints.video?[new Track('video')]:[])]);localStreams.push(stream);return stream;}}};
  const fetch=async(path,init)=>{const data=init.body?JSON.parse(init.body):undefined;requests.push({path,data});if(path==='/api/call-send'&&signalCode)return Response.json({error:'raw SDP 192.0.2.55',call_code:signalCode},{status:502});if(path==='/api/call-events')return Response.json({events:pollEvents});return Response.json({ok:true});};
- const run=new Function('key','me','contacts','id','node','btn','document','window','navigator','RTCPeerConnection','MediaStream','fetch','setTimeout','clearTimeout','setInterval','clearInterval','toast','closeModal','contactProfileAvatar','refreshCallUsage','inlineRecord','syncTransition','syncSession','refresh','$','active',vars+headerBlock+block+'\nreturn {startCall,incomingCall,processCallEvents,pollCalls,endCall,resetCalls,current:()=>currentCall,diagnostic:()=>lastCallDiagnostic,epoch:()=>callEpoch,limits:CALL_LIMITS,seen:seenCallEvents,setRecorder:v=>inlineRecord=v,setSyncTransition:v=>syncTransition=v,changeSyncSession:()=>++syncSession,addContact:c=>contacts.push(c),setActive:v=>active=v,updateChatCallActions};');
- const api=run('synthetic','Fixture',[contact],()=> 'f'.repeat(32),node,btn,document,window,navigator,PC,Stream,fetch,schedule,clear,schedule,clear,x=>toasts.push(x),()=>{},()=>element('avatar'),async()=>{},null,false,0,async()=>{refreshes++;},id=>headerElements[id],contact.id);
- return {api,headerElements,timers,requests,toasts,pcs,captures,localStreams,document,elements,advanceHistoryTime:ms=>historyClock+=ms,visibility:v=>{document.hidden=v;docListeners.visibilitychange?.();},refreshes:()=>refreshes,playBlocked:v=>playBlocked=v,captureOverride:v=>captureOverride=v,signalCode:v=>signalCode=v,gathering:v=>gathering=v,localSDP:v=>localSDP=v,pollEvents:v=>pollEvents=v,trigger(ms){const match=[...timers].find(([,v])=>v.ms===ms);assert.ok(match,'Timer missing: '+ms);timers.delete(match[0]);match[1].fn();},signals:()=>requests.filter(x=>x.path==='/api/call-send').map(x=>x.data)};
+ const run=new Function('key','me','contacts','id','node','btn','document','window','navigator','RTCPeerConnection','MediaStream','fetch','setTimeout','clearTimeout','setInterval','clearInterval','toast','closeModal','contactProfileAvatar','refreshCallUsage','inlineRecord','syncTransition','syncSession','refresh','$','active','pref','audioContext',vars+unlock+'\n'+headerBlock+block+'\nreturn {startCall,incomingCall,processCallEvents,pollCalls,endCall,resetCalls,current:()=>currentCall,diagnostic:()=>lastCallDiagnostic,epoch:()=>callEpoch,limits:CALL_LIMITS,seen:seenCallEvents,setRecorder:v=>inlineRecord=v,setSyncTransition:v=>syncTransition=v,changeSyncSession:()=>++syncSession,addContact:c=>contacts.push(c),setActive:v=>active=v,updateChatCallActions,unlockSound,syncCallCue,stopCallCue,cue:()=>callCue};');
+ const api=run('synthetic','Fixture',[contact],()=> 'f'.repeat(32),node,btn,document,window,navigator,PC,Stream,fetch,schedule,clear,schedule,clear,x=>toasts.push(x),()=>{},()=>element('avatar'),async()=>{},null,false,0,async()=>{refreshes++;},id=>headerElements[id],contact.id,k=>k==='sound'&&sound,audio);
+ return {api,headerElements,timers,requests,toasts,pcs,captures,localStreams,document,elements,oscillators,gains,audio,setSound:v=>{sound=v;api.syncCallCue();},holdResume:v=>holdResume=v,resumeAudio:()=>resumeAudio?.(),advanceHistoryTime:ms=>historyClock+=ms,visibility:v=>{document.hidden=v;docListeners.visibilitychange?.();},refreshes:()=>refreshes,playBlocked:v=>playBlocked=v,captureOverride:v=>captureOverride=v,signalCode:v=>signalCode=v,gathering:v=>gathering=v,localSDP:v=>localSDP=v,pollEvents:v=>pollEvents=v,trigger(ms){const match=[...timers].find(([,v])=>v.ms===ms);assert.ok(match,'Timer missing: '+ms);timers.delete(match[0]);match[1].fn();},signals:()=>requests.filter(x=>x.path==='/api/call-send').map(x=>x.data)};
 }
 const process=(h,events)=>h.api.processCallEvents(events,'synthetic',h.api.epoch());
 
@@ -205,4 +208,29 @@ test('delayed sheet or rotation cannot put another native modal above current ca
  const call={closed:false,dialog:{open:true}};
  const render=new Function('$','currentCall','desktopChatWidth','syncHomeChatSelection',source+';return syncChatPresentation;')(x=>elements[x],call,()=>false,()=>{});
  render([]);assert.equal(shown,0);call.closed=true;render([]);assert.equal(shown,1);
+});
+
+test('audible incoming repeats local bounded tones and stops on accept/decline',async()=>{
+ const h=harness();h.setSound(true);await process(h,[ev('4'.repeat(32),'offer')]);let c=h.api.current();
+ assert.equal(h.api.cue().kind,'incoming');assert.deepEqual(h.oscillators.map(o=>o.frequency.value),[660,880]);assert.ok(h.gains.every(g=>g.target===h.audio.destination));assert.equal(h.captures.length,0);
+ const cue=h.api.cue(),timer=h.timers.get(cue.timer);h.trigger(2000);assert.equal(h.oscillators.length,4);
+ let resolve;h.captureOverride(()=>new Promise(r=>resolve=r));const pending=c.controls.children[0].onclick();
+ assert.equal(h.api.cue(),null);assert.ok(h.gains.every(g=>g.disconnected));assert.equal(h.captures.length,1);const count=h.oscillators.length;timer.fn();assert.equal(h.oscillators.length,count);
+ resolve(new Stream([new Track('audio')]));await pending;assert.equal(h.api.cue(),null);await h.api.endCall(c,true);
+ await process(h,[ev('5'.repeat(32),'offer')]);c=h.api.current();assert.equal(h.api.cue().kind,'incoming');await c.hang.onclick();assert.equal(h.api.cue(),null);assert.ok(h.gains.every(g=>g.disconnected));
+});
+test('ringback waits for successful offer and stops immediately on answer before remote SDP settles',async()=>{
+ const h=harness();h.setSound(true);let release;h.captureOverride(()=>new Promise(r=>release=r));
+ const outgoing=h.api.startCall(contact,'audio');assert.equal(h.api.cue(),null);release(new Stream([new Track('audio')]));await outgoing;const c=h.api.current();
+ assert.equal(h.api.cue().kind,'ringback');assert.deepEqual(h.oscillators.map(o=>o.frequency.value),[425]);h.trigger(3000);assert.equal(h.oscillators.length,2);
+ let finish;const orig=c.pc.setRemoteDescription.bind(c.pc);c.pc.setRemoteDescription=d=>new Promise(r=>finish=()=>orig(d).then(r));
+ const answer=process(h,[ev(c.callId,'answer')]);assert.equal(h.api.cue(),null);assert.ok(h.gains.every(g=>g.disconnected));finish();await answer;assert.equal(c.phase,'connecting');assert.equal(h.api.cue(),null);
+ await h.api.endCall(c,true);
+ const fail=harness();fail.setSound(true);fail.signalCode('SIGNAL-NETWORK');await fail.api.startCall(contact,'audio');assert.equal(fail.oscillators.length,0);
+});
+test('sound off, hidden, suspended autoplay, timeout, session reset and delayed resume fail closed',async()=>{
+ const h=harness();h.audio.state='suspended';h.setSound(true);await process(h,[ev('6'.repeat(32),'offer')]);assert.equal(h.oscillators.length,0);h.holdResume(true);h.api.unlockSound();assert.equal(h.oscillators.length,0);h.resumeAudio();await tick();assert.equal(h.api.cue().kind,'incoming');
+ h.visibility(true);assert.equal(h.api.cue(),null);h.visibility(false);assert.equal(h.api.cue().kind,'incoming');h.setSound(false);assert.equal(h.api.cue(),null);h.setSound(true);assert.equal(h.api.cue().kind,'incoming');h.api.resetCalls();assert.equal(h.api.cue(),null);assert.ok(h.gains.every(g=>g.disconnected));
+ await process(h,[ev('7'.repeat(32),'offer')]);const c=h.api.current();h.timers.get(c.timeout).fn();await tick();assert.equal(h.api.cue(),null);
+ h.audio.state='suspended';await process(h,[ev('8'.repeat(32),'offer')]);h.api.unlockSound();await h.api.current().hang.onclick();const count=h.oscillators.length;h.resumeAudio();await tick();assert.equal(h.oscillators.length,count);assert.equal(h.api.cue(),null);
 });
