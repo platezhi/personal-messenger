@@ -7,6 +7,7 @@ const source=app.slice(app.indexOf('// Ordinary direct message actions.'),app.in
 class E{
  constructor(tag,text='',cl=''){this.tag=tag;this.textContent=text??'';this.className=cl;this.children=[];this.attrs={};this.events={};this.value='';this.scrollTop=0;this.isConnected=true;this.style={};this.classList={contains:x=>this.className.split(' ').includes(x)};}
  append(...n){for(const x of n){x.parent=this;x.isConnected=true;}this.children.push(...n);}
+ prepend(...n){for(const x of n){x.parent=this;x.isConnected=true;}this.children.unshift(...n);}
  replaceChildren(...n){for(const x of this.children)x.isConnected=false;this.children=[];this.append(...n);}
  remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);this.isConnected=false;}
  contains(x){return this===x||this.children.some(y=>y.contains(x));}
@@ -23,7 +24,7 @@ function fixture(options={}){
  const elements={modal:node('dialog'),'modal-title':node('h2'),'modal-body':node('div'),message:node('textarea'),messages:node('div'),body:node('body')};elements.modal.open=false;elements.message.value=options.draft||'';
  const events=[],timers=new Map(),requests=[],toasts=[];let seq=0,selection=false,holdProtection=null;
  const drafts=new Map(options.targetDraft?[['b',{text:options.targetDraft}]]:[]),setConnected=(e,v)=>{e.isConnected=v;e.children.forEach(x=>setConnected(x,v));};
- const ctx=vm.createContext({key:'synthetic-session-not-real',syncSession:1,syncTransition:false,active:'a',contacts:[c,target],messages:[m],document:{body:elements.body,hidden:false,events:{},addEventListener(k,f){this.events[k]=f;},removeEventListener(k){delete this.events[k];},getSelection:()=>({isCollapsed:!selection,toString:()=>selection?'selected':''})},window:{innerWidth:390,innerHeight:844,addEventListener(){},removeEventListener(){}},$:x=>elements[x],uiText:x=>x,node,btn:(t,f,cl)=>Object.assign(node('button',t,cl),{onclick:f}),
+ const ctx=vm.createContext({createUiGlyph:(id,size)=>{const svg=node('svg');svg.setAttribute('data-glyph',id);svg.setAttribute('width',size);return svg;},key:'synthetic-session-not-real',syncSession:1,syncTransition:false,active:'a',contacts:[c,target],messages:[m],document:{body:elements.body,hidden:false,events:{},addEventListener(k,f){this.events[k]=f;},removeEventListener(k){delete this.events[k];},getSelection:()=>({isCollapsed:!selection,toString:()=>selection?'selected':''})},window:{innerWidth:390,innerHeight:844,addEventListener(){},removeEventListener(){}},$:x=>elements[x],uiText:x=>x,node,btn:(t,f,cl)=>Object.assign(node('button',t,cl),{onclick:f}),
   modal(title,...children){elements['modal-body'].children.forEach(x=>setConnected(x,false));elements['modal-body'].children=children;children.forEach(x=>setConnected(x,true));elements['modal-title'].textContent=title;elements.modal.open=true;},closeModal(){elements['modal-body'].children.forEach(x=>setConnected(x,false));elements.modal.open=false;events.push('close');},modalBack(){elements.modal.open=false;},
   ordinaryHistoryVisible:()=>true,ordinaryRemember(){drafts.set(ctx.active,{text:elements.message.value,...(drafts.get(ctx.active)?.retry?{retry:drafts.get(ctx.active).retry}:{})});},ordinaryDrafts:drafts,mediaUploadDrafts:new Map(),recordDrafts:new Map(),busy:false,inlineRecord:null,recordUpload:null,
   securePrefix:'SVYAZ_E2EE1:',parseAgentLabel:x=>/^GPT \(/.test(x),gptMention:/(^|\s)@(gpt|grok|claude|gemini|deepseek)(?=\s|$|[,.:!?])/i,hideGptSecrets:x=>x.includes('#key=')?'hidden':x,e2eeRequiresProtection:async id=>holdProtection?await holdProtection:!!((options.protected||options.pinned)&&id==='a'),
@@ -81,4 +82,8 @@ test('compact menu stays inside narrow viewport, Escape/outside/scroll dismiss w
  f.open();f.ctx.document.events.pointerdown({target:f.elements.messages});assert.equal(f.menu(),undefined);
  f.open();f.elements.messages.events.scroll();assert.equal(f.menu(),undefined);
  f.open();const copyButton=f.button('Копировать');f.c.e2ee_secure=1;await copyButton.onclick();assert.deepEqual(f.events,[]);assert.deepEqual(f.requests,[]);
+});
+
+test('five message actions use shared outline glyphs, existing names and matching line weight',()=>{
+ const f=fixture();f.open();assert.deepEqual(f.menu().children.map(b=>b.children[0].attrs['data-glyph']),['action.reply','action.forward','action.copy','action.pencil','record.trash']);for(const b of f.menu().children){assert.equal(b.children[0].attrs['stroke-width'],'1.5');assert.equal(b.children[0].attrs.width,19);}
 });

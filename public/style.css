@@ -1639,7 +1639,9 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 
 /* Direct action chooser is an anchored popover, not a full-height detail sheet. */
 .direct-message-actions{position:fixed;z-index:12;width:max-content;max-width:min(228px,calc(100vw - 16px));padding:5px;border:1px solid var(--input-line);border-radius:16px;background:var(--panel);box-shadow:0 6px 22px #0003;overflow-y:auto;overscroll-behavior:contain}
-.direct-message-actions>button{min-height:44px;min-width:150px;white-space:normal;overflow-wrap:anywhere}
+.direct-message-actions>button{min-height:44px;min-width:176px;white-space:normal;overflow-wrap:anywhere;display:flex;align-items:center;gap:10px}
+.direct-message-actions>button>svg{flex:0 0 19px;width:19px;height:19px;color:var(--compose-tool-ink);stroke-width:1.5}
+.direct-message-actions>button.danger>svg{color:inherit}
 .direct-message-actions>button:hover,.direct-message-actions>button:focus-visible{background:var(--selected)}
 @media(forced-colors:active){.direct-message-actions{background:Canvas;border:1px solid ButtonText;box-shadow:none}}
 

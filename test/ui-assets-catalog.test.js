@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {UI_ASSET_FILES,UI_AVATAR_INITIALS,UI_AVATAR_TONES,UI_ICON_SPECS,UI_NAV_RECESS,UI_COMPONENTS,createUiGlyph,uiAvatarInitialKey,markUiAvatarInitial,preloadUiAvatarAtlas} from '../public/ui-assets.js';
+import {UI_ASSET_FILES,UI_AVATAR_INITIALS,UI_AVATAR_TONES,UI_ICON_SPECS,UI_MESSAGE_ACTION_SPECS,UI_NAV_RECESS,UI_COMPONENTS,createUiGlyph,uiAvatarInitialKey,markUiAvatarInitial,preloadUiAvatarAtlas} from '../public/ui-assets.js';
 const read=n=>fs.readFileSync(new URL('../public/'+n,import.meta.url),'utf8'),app=read('app.js'),css=read('style.css'),atlas=read('ui-avatar-glyphs-v1.svg'),coords=read('ui-assets.css'),html=read('index.html');
 const expected='ABCDEFGHIJKLMNOPQRSTUVWXYZАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ0123456789?';
 test('all 70 immutable offline outlined letters, Ё and digits, no per-contact generated image or missing glyphs',()=>{
@@ -71,4 +71,9 @@ test('profile magnifier uses the existing exact shell search circle and handle',
  assert.deepEqual(plain.children.map(x=>x.attrs),source.children.map(x=>x.attrs));
  const engraved=ctx.profileRecessIcon('search');const g=find(engraved,x=>x.tag==='g'&&x.attrs.filter);
  assert.deepEqual(g.children.map(x=>x.attrs),source.children.map(x=>({...x.attrs,'stroke-width':'1.5'})));
+});
+
+test('three new shared message action outlines are immutable, thin, and clone without external content',()=>{
+ assert.ok(Object.isFrozen(UI_MESSAGE_ACTION_SPECS));
+ for(const key of ['action.reply','action.forward','action.copy']){const glyph=createUiGlyph(key,19,document);assert.equal(glyph.attrs['stroke-width'],'1.5');assert.equal(glyph.attrs.fill,'none');assert.equal(glyph.attrs['aria-hidden'],'true');assert.ok(glyph.children.length);assert.ok(glyph.children.every(x=>['path','rect'].includes(x.tag)));assert.ok(Object.isFrozen(UI_MESSAGE_ACTION_SPECS[key].children));}
 });

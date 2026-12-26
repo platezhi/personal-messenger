@@ -1,4 +1,4 @@
-import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
+import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=10';
 import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.187-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
@@ -2899,7 +2899,8 @@ function openDirectMessageActions(x,anchor){
  const {c,m}=v,plain=messageActionPlain(c,m),list=node('div',undefined,'direct-message-actions message-actions-list'),state={x,anchor,menu:list,cleanup:[]};
  list.setAttribute('role','menu');list.setAttribute('aria-label',uiText('Действия с сообщением'));
  const menuCurrent=()=>directMessageActions===state&&!!messageActionCurrent(x)&&anchor.isConnected!==false&&list.isConnected!==false&&!$('modal').open&&ordinaryHistoryVisible();
- const act=(name,fn,cl='')=>{const button=btn(uiText(name),fn,cl);button.setAttribute('role','menuitem');return button;};
+ const actionGlyphs={'Ответить':'action.reply','Переслать':'action.forward','Копировать':'action.copy','Изменить у себя':'action.pencil','Удалить у себя':'record.trash'};
+ const act=(name,fn,cl='')=>{const button=btn(uiText(name),fn,cl);button.setAttribute('role','menuitem');const glyph=typeof createUiGlyph==='function'?createUiGlyph(actionGlyphs[name],19):null;if(glyph){glyph.setAttribute('stroke-width','1.5');button.prepend(glyph);}return button;};
  const copyButton=plain?act('Копировать',async()=>{if(!menuCurrent())return;try{await navigator.clipboard.writeText(m.body);if(menuCurrent())closeDirectMessageActions(true);toast(uiText('Скопировано'));}catch{toast(uiText('Не удалось скопировать сообщение. Выдели текст вручную.'));}}):null;
  const remove=!c.archived&&(m.direction==='in'||m.delivered)?act('Удалить у себя',()=>{if(menuCurrent()){closeDirectMessageActions();messageActionLocalMutation(x,'delete');}},'danger'):null;
  const canUseDraft=!c.archived&&!c.e2ee_secure&&(plain||m.media),canReply=canUseDraft&&(!!m.media||messageActionSafeQuote(m.body));
