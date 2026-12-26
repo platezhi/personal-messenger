@@ -1,3 +1,4 @@
+import {safePeer} from './portable-peer.js';
 import {qrCodeModule} from './vendor/qr-browser.js';
 import {channelsOwner} from './personal-channels.js';
 import {imageGenerationEnabled,privateImageOwner} from './image-generation.js';
@@ -34,7 +35,7 @@ async function agentCheckOwnerSave(db,b){
  }catch(e){if(/no such table: (?:main\.)?contact_agent_checks/i.test(String(e)))return err('Расписание пока недоступно',503);throw e;}
 }
 const validText = x => typeof x === 'string' && x.trim().length > 0 && (x.startsWith(e2eePrefix)?!!e2eeEnvelope(x):x.length<=4000);
-const safePeer = x => {try { const u=new URL(x); return u.protocol==='https:' && u.hostname.endsWith('.workers.dev') && u.hostname.split('.').length>=4 && !u.port&&!u.username&&!u.password&&u.href===u.origin+'/' ? u.origin : null; }catch{return null;}};
+
 const baseHeaders={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"};
 const json=(data,status=200)=>Response.json(data,{status,headers:baseHeaders});
 const err=(message,status=400)=>json({error:message},status);

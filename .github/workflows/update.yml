@@ -3,95 +3,83 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Версия из мессенджера (например 1.9.187)"
+        description: "Версия из мессенджера (например 1.9.193)"
         required: true
         type: string
-permissions:
-  contents: write
+      expected_commit:
+        description: "Необязательно: ожидаемый точный SHA текущего upstream main"
+        required: false
+        type: string
+permissions: {}
 concurrency:
   group: messenger-update-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  update:
-    if: github.repository != 'platezhi/personal-messenger' && github.ref_name == github.event.repository.default_branch
+  resolve:
+    if: github.repository != 'platezhi/personal-messenger' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
+    outputs:
+      base: ${{ steps.select.outputs.base }}
+      upstream: ${{ steps.select.outputs.upstream }}
+      tree: ${{ steps.select.outputs.tree }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 1
-          # Do not leave a write credential available to downloaded test code.
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Fetch, verify and stage selected update
+      - name: Resolve immutable release and expected owner tree
+        id: select
         env:
           WANTED_VERSION: ${{ inputs.version }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          OWNER_BASE: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
+          [[ -z "$EXPECTED_COMMIT" || "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid expected commit'; exit 1; }
           git fetch --depth=1 --no-tags https://github.com/platezhi/personal-messenger.git main
-          release_commit=$(git rev-parse FETCH_HEAD^{commit})
-          echo "Selected upstream commit: $release_commit"
-          stage=$(mktemp -d)
-          trap 'rm -rf "$stage"' EXIT
-          # Copy complete application/test trees including nested fixtures and helper modules.
-          # Do not copy owner-specific root files, .github, or deployment configuration.
-          paths=(src public test package.json migrations)
-          for p in tools examples docs package-lock.json npm-shrinkwrap.json; do
-            if git cat-file -e "$release_commit:$p" 2>/dev/null; then paths+=("$p"); fi
-          done
-          git archive "$release_commit" -- "${paths[@]}" | tar -xf - -C "$stage"
-          STAGED_RELEASE="$stage/public/release.json" node --input-type=module - <<'JS'
-          import fs from 'node:fs';
-          const next = JSON.parse(fs.readFileSync(process.env.STAGED_RELEASE, 'utf8'));
-          const current = JSON.parse(fs.readFileSync('public/release.json', 'utf8'));
-          const parse = v => {
-            if (typeof v !== 'string' || !/^\d+\.\d+\.\d+$/.test(v)) throw Error('Invalid version: ' + v);
-            return v.split('.').map(BigInt);
-          };
-          const a = parse(next.version), b = parse(current.version);
-          if (next.version !== process.env.WANTED_VERSION) throw Error('Version changed. Check for updates again: ' + next.version);
-          for (let i=0; i<3; i++) {
-            if (a[i] > b[i]) break;
-            if (a[i] < b[i]) throw Error('Downgrade refused');
-          }
-          // Allow reinstalling the same version to repair a partially copied tree.
-          JS
-          # Never follow symlinks or copy special files in managed directories.
-          for p in "${paths[@]}"; do
-            if [ -e "$p" ] || [ -L "$p" ]; then
-              if [ -n "$(find "$p" ! -type f ! -type d -print -quit)" ]; then
-                echo "Unsupported local filesystem entry under $p"; exit 1
-              fi
-            fi
-          done
-          if [ -n "$(find "$stage" ! -type f ! -type d -print -quit)" ]; then
-            echo "Unsupported upstream filesystem entry"; exit 1
-          fi
-          # Existing migrations are immutable. Refuse divergent history before copying anything.
-          shopt -s nullglob
-          for p in migrations/*.sql; do
-            [[ -f "$stage/$p" ]] && cmp -s "$p" "$stage/$p" || { echo "Existing migration differs or is not in upstream: $p"; exit 1; }
-          done
-          for p in "$stage"/migrations/*.sql; do
-            [[ "$(basename "$p")" =~ ^[0-9A-Za-z_-]+\.sql$ ]] || { echo "Invalid migration name"; exit 1; }
-          done
-          for p in "${paths[@]}"; do
-            if [ "$p" = migrations ]; then
-              for migration in "$stage"/migrations/*.sql; do
-                target="migrations/$(basename "$migration")"
-                if [ ! -e "$target" ]; then cp -- "$migration" "$target"; fi
-              done
-            else
-              # Overlay the complete upstream subtree, retaining unrelated local files.
-              cp -a -- "$stage/$p" .
-            fi
-          done
+          upstream=$(git rev-parse FETCH_HEAD^{commit})
+          [[ -z "$EXPECTED_COMMIT" || "$upstream" = "$EXPECTED_COMMIT" ]] || exit 1
+          tree=$(bash .github/scripts/stage-update.sh "$WANTED_VERSION" "$OWNER_BASE" "$upstream")
+          [[ "$tree" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          printf 'base=%s\nupstream=%s\ntree=%s\n' "$OWNER_BASE" "$upstream" "$tree" >> "$GITHUB_OUTPUT"
+          printf 'Verified selection: %s; owner base: %s; tree: %s\n' "$upstream" "$OWNER_BASE" "$tree"
+
+  test:
+    needs: resolve
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.base }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Reconstruct selected tree before running downloaded tests
+        env:
+          WANTED_VERSION: ${{ inputs.version }}
+          OWNER_BASE: ${{ needs.resolve.outputs.base }}
+          UPSTREAM_COMMIT: ${{ needs.resolve.outputs.upstream }}
+          EXPECTED_TREE: ${{ needs.resolve.outputs.tree }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$UPSTREAM_COMMIT" =~ ^[0-9a-f]{40}$ && "$EXPECTED_TREE" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          git fetch --depth=1 --no-tags https://github.com/platezhi/personal-messenger.git "$UPSTREAM_COMMIT"
+          [[ "$(git rev-parse FETCH_HEAD^{commit})" = "$UPSTREAM_COMMIT" ]] || exit 1
+          bash .github/scripts/stage-update.sh "$WANTED_VERSION" "$OWNER_BASE" "$UPSTREAM_COMMIT" "$EXPECTED_TREE"
           node --check src/worker.js
           node --check public/app.js
-          # Stage only release-owned paths. Never stage workflow, owner config or secrets.
-          git add -- "${paths[@]}"
       - name: Install locked dependencies (if present)
         shell: bash
         run: |
@@ -99,21 +87,60 @@ jobs:
           if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then
             npm ci --ignore-scripts
           fi
-      - name: Run all offline tests
+      - name: Run all offline tests (read-only token)
         run: npm test
-      - name: Commit approved update
+      # This job supplies only success/failure. No artifact, executable,
+      # commit, checkout or output from the test runner is used by publish.
+
+  publish:
+    needs: [resolve, test]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.base }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Rebuild the independently resolved tree (no downloaded code executed)
         env:
           WANTED_VERSION: ${{ inputs.version }}
+          OWNER_BASE: ${{ needs.resolve.outputs.base }}
+          UPSTREAM_COMMIT: ${{ needs.resolve.outputs.upstream }}
+          EXPECTED_TREE: ${{ needs.resolve.outputs.tree }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$UPSTREAM_COMMIT" =~ ^[0-9a-f]{40}$ && "$EXPECTED_TREE" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          git fetch --depth=1 --no-tags https://github.com/platezhi/personal-messenger.git "$UPSTREAM_COMMIT"
+          [[ "$(git rev-parse FETCH_HEAD^{commit})" = "$UPSTREAM_COMMIT" ]] || exit 1
+          bash .github/scripts/stage-update.sh "$WANTED_VERSION" "$OWNER_BASE" "$UPSTREAM_COMMIT" "$EXPECTED_TREE"
+      - name: Commit only the approved tree and owner base
+        env:
+          WANTED_VERSION: ${{ inputs.version }}
+          OWNER_BASE: ${{ needs.resolve.outputs.base }}
+          EXPECTED_TREE: ${{ needs.resolve.outputs.tree }}
+          OWNER_BRANCH: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          # Refuse unexpected changes by scripts; tests must not modify the staged release.
-          git diff --quiet || { echo 'Tests modified tracked files'; exit 1; }
+          [[ "$WANTED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$OWNER_BASE" =~ ^[0-9a-f]{40}$ && "$EXPECTED_TREE" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          git check-ref-format "refs/heads/$OWNER_BRANCH"
+          [[ "$(git rev-parse HEAD^{commit})" = "$OWNER_BASE" && "$(git write-tree)" = "$EXPECTED_TREE" ]] || exit 1
+          git diff --quiet || exit 1
+          if [[ "$(git rev-parse "$OWNER_BASE^{tree}")" = "$EXPECTED_TREE" ]]; then echo 'Already up to date'; exit 0; fi
           git config user.name "messenger-update[bot]"
-          git config user.email "messenger-update@users.noreply.github.com"
-          if git diff --cached --quiet; then echo "Already up to date"; exit 0; fi
-          git commit -m "Update messenger to $WANTED_VERSION"
+          git config user.email "messenger-update[bot]@users.noreply.github.com"
+          commit=$(printf '%s\n' "Update messenger to $WANTED_VERSION" | git -c commit.gpgsign=false commit-tree "$EXPECTED_TREE" -p "$OWNER_BASE")
+          [[ "$(git rev-parse "$commit^{tree}")" = "$EXPECTED_TREE" && "$(git rev-parse "$commit^")" = "$OWNER_BASE" ]] || exit 1
           gh auth setup-git
-          # No force push: concurrent owner edits must not be overwritten.
-          git push origin HEAD
+          # Refuse concurrent owner edits. Push is an ordinary fast-forward;
+          # there is no force push or automated Cloudflare deployment here.
+          remote=$(git ls-remote --exit-code origin "refs/heads/$OWNER_BRANCH" | cut -f1)
+          [[ "$remote" = "$OWNER_BASE" ]] || { echo 'Owner branch changed; rerun update'; exit 1; }
+          git push origin "$commit:refs/heads/$OWNER_BRANCH"
