@@ -1,0 +1,1 @@
+{"name":"svyaz-matrix-lab","private":true,"type":"module","dependencies":{"@sparticuz/chromium":"158.0.1","matrix-js-sdk":"45.4.0","playwright":"1.62.1","vite":"8.4.6"}}
