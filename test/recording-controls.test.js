@@ -53,7 +53,7 @@ function fixture(opts={}){
  }
  const doc={hidden:false,getSelection:()=>opts.selection,createElementNS:()=>new Element('svg'),body:new Element('body'),addEventListener:(e,f)=>{if(e==='visibilitychange')visibilityListeners.push(f);elements.set('doc:'+e,f);}};
  const win={MediaRecorder:MR,AudioContext:opts.analyser===false?undefined:AC,addEventListener:(e,f)=>{if(e==='pagehide')pagehideListeners.push(f);elements.set('window:'+e,f);}};
- const nav={mediaDevices:{getUserMedia(constraints){mediaCalls.push(constraints);const raw=stream([track('audio'),...(constraints.video?[track('video')]:[])]);return opts.permission?opts.permission.then(()=>raw):Promise.resolve(raw);}}};
+ const nav={mediaDevices:{getUserMedia(constraints){mediaCalls.push(constraints);if(opts.permissionError)return Promise.reject(opts.permissionError);const raw=stream([track('audio'),...(constraints.video?[track('video')]:[])]);return opts.permission?opts.permission.then(()=>raw):Promise.resolve(raw);}}};
  const local={getItem(){return null;},setItem(){}};
  const url={createObjectURL(){const u='blob:mock-'+next++;urls.add(u);return u;},revokeObjectURL(u){urls.delete(u);revoked.push(u);}};
  const setTimer=(fn,ms)=>{const id=next++;timers.set(id,{fn,at:time+ms,interval:false});return id;};
@@ -62,7 +62,7 @@ function fixture(opts={}){
  const requestFrame=fn=>{const id=next++;frames.set(id,fn);return id;};
  const cancelFrame=id=>frames.delete(id);
  const check=()=>opts.allowed?opts.allowed:Promise.resolve();
- async function send(file,contact,progress,id){uploadCalls.push({file,contact,id});progress.textContent='Загружено';if(opts.failUploads&&uploadCalls.length<=opts.failUploads)throw Error('Сеть недоступна');}
+ async function send(file,contact,progress,id){uploadCalls.push({file,contact,id});progress.textContent='Загружено';if(opts.failUploads&&uploadCalls.length<=opts.failUploads)throw opts.uploadError||Error('Сеть недоступна');}
  const session=new Function('$','node','btn','toast','window','document','navigator','MediaRecorder','localStorage','URL','setTimeout','clearTimeout','setInterval','clearInterval','requestAnimationFrame','cancelAnimationFrame','Date','key','active','contacts','mediaUploadBusy','checkMediaAllowed','sendMediaFile','mediaDownload','mediaSize','safeMediaMime','mediaActualMime','mediaMax','id','mediaJson','clearInlineRecordedPlayers','mediaChosenContact','closeMediaViewIfOpen','mediaUploadDrafts','stopMediaDraftAttempt',source+'\nreturn {beginInlineRecording,finishInlineRecording,toggleRecordPause,sendInlineRecorded,discardRecordDraft,saveRecordDraft,cancelInlineRecording,resetRecordingOwnerSession,recordDrafts,record:()=>inlineRecord,upload:()=>recordUpload,switchChat(next){cancelInlineRecording();active=next;renderRecordDraft();},active:()=>active};')(
  $,makeNode,(label,fn)=>Object.assign(makeNode('button',label),{onclick:fn}),text=>toasts.push(text),win,doc,nav,MR,local,url,setTimer,clearTimer,setIntervalMock,clearTimer,requestFrame,cancelFrame,{now:()=>time},'owner','a',[{id:'a',peer:'https://a.workers.dev',e2ee_secure:false},{id:'b',peer:'https://b.workers.dev'}],false,check,send,()=>{},n=>String(n),x=>String(x||'').split(';')[0],actualMime,max,()=>String(next++),async(path,data,sessionKey)=>{assert.equal(sessionKey,'owner');cancelCalls.push({path,data});if(opts.failCancelOnce&&cancelCalls.length===1)throw Error('Связь прервалась');return {ok:true,complete:!!opts.cancelComplete};},()=>{}, {contact:'a'},()=>previewCleanup.push('closed'),new Map([['a',{id:'attachment'}]]),draft=>previewCleanup.push(draft.id));
  function advance(ms){time+=ms;for(const [id,t] of [...timers])if(t.at<=time){if(t.interval)t.at=time+t.ms;else timers.delete(id);t.fn();}}
@@ -241,4 +241,17 @@ test('late native selectionchange only clears a range crossing the current captu
  // Selection in the transcript only does not intersect the panel.
  intersect={};selection.isCollapsed=false;f.lateSelection();assert.equal(clears,2);
  f.click('record-delete');intersect=f.$('record-status');selection.isCollapsed=false;f.lateSelection();assert.equal(clears,2);
+});
+
+test('declining actual microphone/camera permission silently restores composer without retry or upload',async()=>{
+ for(const [mode,name] of [['audio','NotAllowedError'],['video','AbortError']]){
+  const f=fixture({permissionError:new DOMException('Raw browser technical message',name)});if(mode==='video')f.switchMode();
+  f.click('voice-record');await settle();assert.equal(f.mediaCalls.length,1);assert.equal(f.session.record(),null);assert.equal(f.rec(),null);assert.equal(f.toasts.length,0);assert.equal(f.uploadCalls.length,0);assert.equal(f.contexts[0].state,'closed');
+  assert.equal(f.$('record-status').hidden,true);assert.equal(f.$('attach-media').disabled,false);
+ }
+});
+test('real device and protection failures are localized, and later upload abort remains visible and retryable',async()=>{
+ const missing=fixture({permissionError:new DOMException('Raw hardware failure','NotFoundError')});missing.click('voice-record');await settle();assert.match(missing.toasts.at(-1),/Микрофон или камера не найдены/);
+ const protectedFailure=fixture({allowed:Promise.reject(new DOMException('Raw key storage failure','AbortError'))});protectedFailure.click('voice-record');await settle();assert.match(protectedFailure.toasts.at(-1),/Не удалось проверить защиту чата/);assert.equal(protectedFailure.uploadCalls.length,0);
+ const upload=fixture({failUploads:1,uploadError:new DOMException('Raw storage failure','AbortError')});upload.click('voice-record');await settle();upload.click('record-send');upload.rec().completed(chunk());await settle();assert.equal(upload.uploadCalls.length,1);assert.equal(upload.toasts.at(-1),'Ошибка отправки');assert.ok(upload.session.recordDrafts.get('a'));assert.equal(upload.session.recordDrafts.get('a').error,'Ошибка отправки');
 });

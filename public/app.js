@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.181-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.183-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -2857,7 +2857,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.181';
+const CLIENT_VERSION='1.9.183';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -3827,6 +3827,32 @@ function suppressLateRecordSelection(){
   clearRecordSelection([groupRecordCurrentRender.button,groupRecordCurrentRender.area],true);
  }
 }
+// Only the rejection from getUserMedia itself is interpreted as a declined
+// permission prompt. A later AbortError (recorder/protection/upload) is not.
+async function requestRecordingStream(constraints){
+ try{return await navigator.mediaDevices.getUserMedia(constraints);}
+ catch(e){
+  const silent=e?.name==='NotAllowedError'||e?.name==='AbortError';
+  const missing=['NotFoundError','NotReadableError','OverconstrainedError','DevicesNotFoundError','TrackStartError'].includes(e?.name);
+  const message=uiText(missing?'Микрофон или камера не найдены либо заняты другим приложением.':'Не удалось открыть микрофон или камеру');
+  throw Object.assign(Error(message),{recordPermissionFailure:true,silent});
+ }
+}
+function recordProtectionMessage(e){
+ const known=['Сеанс завершён','Это архивное подключение','Открой нужный чат','Защищённый чат: вложения пока нельзя отправлять без сквозного шифрования','Чат или сеанс изменился','На этом устройстве нет локального хранилища ключей','Нет доступа к ключам','Закрой другие вкладки Связи и попробуй снова'].map(uiText);
+ return known.includes(e?.message)?e.message:uiText('Не удалось проверить защиту чата. Повтори позже.');
+}
+function recordStartMessage(e){
+ if(e?.recordPermissionFailure)return e.silent?'':e.message;
+ if(e?.recordProtectionFailure)return e.message;
+ const known=['Камера ещё не готова. Попробуй записать снова.','Круглое видео не поддерживается этим браузером'].map(uiText);
+ return known.includes(e?.message)?e.message:uiText('Не удалось открыть микрофон или камеру');
+}
+function recordUploadMessage(e){
+ // Existing API/transfer errors are already localized. A browser DOMException
+ // from local file or crypto work is not a permission cancellation.
+ return e?.name&&e.name!=='Error'?uiText('Ошибка отправки'):e?.message||uiText('Ошибка отправки');
+}
 function paintRecordMode(){
  const b=$('voice-record'),voice=recordingMode==='audio';
  b.replaceChildren(recordIcon(recordingMode));b.dataset.recordGlyph=recordingMode;
@@ -4011,7 +4037,7 @@ async function sendInlineRecorded(file,contact,sessionKey,messageId=id()){
  inlineStatus(upload.progress,{remove:false});$('composer').classList.add('record-upload');$('record-wave').hidden=true;$('record-wave-fallback').hidden=true;
  const progress={set textContent(value){upload.progress=value;if(recordUpload===upload&&key===upload.key&&active===contact)$('record-hint').textContent=value;},get textContent(){return upload.progress;}};
  try{await sendMediaFile(file,contact,progress,messageId);if(recordDrafts.get(contact)===stored)recordDrafts.delete(contact);}
- catch(e){if(key===sessionKey&&recordOwnerEpoch===upload.epoch&&!upload.discarded){stored.error=e.message||uiText('Ошибка отправки');recordDrafts.set(contact,stored);toast(stored.error);}}
+ catch(e){if(key===sessionKey&&recordOwnerEpoch===upload.epoch&&!upload.discarded){stored.error=recordUploadMessage(e);recordDrafts.set(contact,stored);toast(stored.error);}}
  finally{if(recordUpload===upload){recordUpload=null;resetInlineStatus();}}
 }
 function finishInlineRecording(send){
@@ -4047,9 +4073,9 @@ async function beginInlineRecording(){
  // Call getUserMedia synchronously from the trusted release/keyboard gesture; complete local protection checks before starting MediaRecorder.
  createWaveContext(s);
  try{
-  const permission=navigator.mediaDevices.getUserMedia(s.mode==='video'?{video:{facingMode:'user',width:{ideal:480},height:{ideal:480},aspectRatio:{ideal:1},frameRate:{ideal:20,max:24}},audio:true}:{audio:true});
+  const permission=requestRecordingStream(s.mode==='video'?{video:{facingMode:'user',width:{ideal:480},height:{ideal:480},aspectRatio:{ideal:1},frameRate:{ideal:20,max:24}},audio:true}:{audio:true});
   const capture=Promise.resolve(permission).then(raw=>{if(!liveRecord(s)){stopTracks(raw);throw Error(uiText('Запись отменена'));}s.rawStream=raw;return raw;});
-  await Promise.all([capture,Promise.resolve().then(()=>checkMediaAllowed(s.contact,s.key))]);if(!liveRecord(s))return;if(document.hidden){cancelInlineRecording();return;}
+  await Promise.all([capture,Promise.resolve().then(()=>checkMediaAllowed(s.contact,s.key)).catch(e=>{throw Object.assign(Error(recordProtectionMessage(e)),{recordProtectionFailure:true});})]);if(!liveRecord(s))return;if(document.hidden){cancelInlineRecording();return;}
   s.stream=s.mode==='video'?await squareVideoStream(s):s.rawStream;if(!liveRecord(s)){cleanupInlineSession(s);return;}
   const types=s.mode==='video'?['video/mp4','video/webm;codecs=vp8,opus','video/webm']:['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];const supported=types.find(m=>MediaRecorder.isTypeSupported?.(m)),opts=s.mode==='video'?{videoBitsPerSecond:350000,audioBitsPerSecond:48000}:{audioBitsPerSecond:64000};
   if(supported)opts.mimeType=supported;let recorder;try{recorder=new MediaRecorder(s.stream,opts);}catch{recorder=supported?new MediaRecorder(s.stream,{mimeType:supported}):new MediaRecorder(s.stream);}s.recorder=recorder;
@@ -4063,7 +4089,7 @@ async function beginInlineRecording(){
   recorder.onstop=()=>{void finalizeInlineRecording(s).catch(e=>{if(liveRecord(s)){cancelInlineRecording();toast(e.message||uiText('Не удалось завершить запись'));}});};
   for(const track of s.rawStream.getTracks())track.addEventListener?.('ended',()=>{if(liveRecord(s)&&!s.stopping){s.stopHint=uiText('Запись прервана. Проверь файл перед отправкой.');finishInlineRecording(false);}});
   recorder.start(250);inlineStatus(uiText('Записываем…'),{pause:typeof recorder.pause==='function'&&typeof recorder.resume==='function',send:true});startRecordClock(s);connectWave(s);
- }catch(e){if(liveRecord(s)){cancelInlineRecording();toast(e.message||uiText('Не удалось открыть микрофон или камеру'));}else cleanupInlineSession(s);}
+ }catch(e){if(liveRecord(s)){const message=recordStartMessage(e);cancelInlineRecording();if(message)toast(message);}else cleanupInlineSession(s);}
 }
 // Perform activation on the trusted pointer release itself: a browser may omit
 // click after a long touch. The hold timer is visual only, never recording.
@@ -4439,7 +4465,7 @@ function installGroupRecording(group,epoch,screen,area,button,member,onSent){
  async function upload(draft){
   if(!current()||busy()||validDraft()!==draft)return;const attempt={epoch,id:draft.id};groupRecordBusy.set(group,attempt);draft.attempted=true;draft.error=uiText('Отправляем…');render();
   try{const bytes=new Uint8Array(await draft.blob.arrayBuffer());if(!current()||validDraft()!==draft)return;const digest=await mediaDigest(bytes);if(!current())return;const result=await api('group-media/send',{group,id:draft.id,mime:draft.blob.type,digest,data:groupRecordB64(bytes),consent:true},45000);if(!Number.isSafeInteger(result?.seq)||result.seq<1)throw Error(uiText('Отправка не подтверждена'));if(validDraft()===draft)groupRecordDrafts.delete(group);if(current()){if(groupRecordBusy.get(group)===attempt)groupRecordBusy.delete(group);await onSent();}}
-  catch(e){if(validDraft()===draft){draft.error=e.message||uiText('Ошибка отправки');if(current())toast(draft.error);}}
+  catch(e){if(validDraft()===draft){draft.error=recordUploadMessage(e);if(current())toast(draft.error);}}
   finally{if(groupRecordBusy.get(group)===attempt)groupRecordBusy.delete(group);if(current())render();else if(groupRecordCurrentRender?.group===group&&groupRecordCurrentRender.epoch===epoch)groupRecordCurrentRender.fn();}
  }
  function finish(s){if(groupRecordSession!==s||s.stopping||!s.recorder)return;s.stopping=true;clearTimeout(s.timer);clearInterval(s.clock);try{s.recorder.stop();}catch{groupRecordCancel();return;}s.stopTimer=setTimeout(()=>{if(groupRecordSession===s){groupRecordCancel();toast(uiText('Запись не завершилась. Попробуй снова.'));}},5000);render();}
@@ -4448,7 +4474,7 @@ function installGroupRecording(group,epoch,screen,area,button,member,onSent){
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast(uiText('Запись не поддерживается в этом браузере'));return;}
   const s={group,epoch,member,id:id(),mode,chunks:[],bytes:0,cancelled:false,stopping:false,render};groupRecordSession=s;const live=()=>groupRecordSession===s&&!s.cancelled&&current();render();
   try{
-   const raw=await navigator.mediaDevices.getUserMedia(s.mode==='video'?{video:{facingMode:'user',width:{ideal:480},height:{ideal:480},aspectRatio:{ideal:1},frameRate:{ideal:20,max:24}},audio:true}:{audio:true});
+   const raw=await requestRecordingStream(s.mode==='video'?{video:{facingMode:'user',width:{ideal:480},height:{ideal:480},aspectRatio:{ideal:1},frameRate:{ideal:20,max:24}},audio:true}:{audio:true});
    if(!live()){for(const t of raw.getTracks())t.stop();return;}s.raw=raw;s.stream=s.mode==='video'?await groupRecordingVideo(s,live):raw;if(!live()){for(const t of s.stream.getTracks())t.stop();return;}
    const types=s.mode==='video'?['video/mp4','video/webm;codecs=vp8,opus','video/webm']:['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
    const preferred=types.find(t=>MediaRecorder.isTypeSupported?.(t)),opts=s.mode==='video'?{videoBitsPerSecond:300000,audioBitsPerSecond:48000}:{audioBitsPerSecond:64000};if(preferred)opts.mimeType=preferred;
@@ -4462,7 +4488,7 @@ function installGroupRecording(group,epoch,screen,area,button,member,onSent){
    };
    for(const track of raw.getTracks())track.addEventListener?.('ended',()=>{if(live()&&!s.stopping)finish(s);});
    recorder.start(250);s.timer=setTimeout(()=>finish(s),s.mode==='video'?30000:120000);s.clock=setInterval(()=>{if(!live())groupRecordCancel();},250);render();
-  }catch(e){if(groupRecordSession===s){groupRecordCancel();if(current())toast(e.message||uiText('Не удалось открыть микрофон или камеру'));}else for(const t of s.raw?.getTracks?.()||[])t.stop();}
+  }catch(e){if(groupRecordSession===s){const message=recordStartMessage(e);groupRecordCancel();if(current()&&message)toast(message);}else for(const t of s.raw?.getTracks?.()||[])t.stop();}
  }
  guardRecordSelection(button,()=>groupRecordSession?.group===group);guardRecordSelection(area,()=>groupRecordSession?.group===group);paintMode();let armed=false;return ()=>{if(!armed){armed=true;groupRecordCurrentRender={group,epoch,fn:render,button,area};groupRecordGestureCleanup=groupRecordGesture(button,{current,idle:()=>!button.disabled&&!busy()&&!validDraft()&&!groupRecordSession,mode:()=>mode,toggle:()=>{mode=mode==='audio'?'video':'audio';paintMode();},start,now:()=>recordNow()});}render();};
 }

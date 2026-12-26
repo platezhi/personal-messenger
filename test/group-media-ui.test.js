@@ -29,3 +29,14 @@ test('unread-only polling preserves media player identity; actual message change
 test('group recording panel has selection guard, not the message input or history',()=>{assert.match(code,/guardRecordSelection\(button,\(\)=>groupRecordSession\?\.group===group\);guardRecordSelection\(area,\(\)=>groupRecordSession\?\.group===group\)/);assert.match(code,/clearRecordSelection\(\[button,area\],!!s\)/);assert.match(css,/#modal \.group-record-button,#modal \.group-record-area\) \*\{\s*-webkit-user-select:none/);});
 
 test('late selection callback uses current group controls only during capture',()=>{assert.match(app,/groupRecordCurrentRender=\{group,epoch,fn:render,button,area\}/);assert.match(app,/groupRecordCurrentRender\?\.group===groupRecordSession.group/);assert.match(app,/clearRecordSelection\(\[groupRecordCurrentRender.button,groupRecordCurrentRender.area\],true\)/);});
+
+test('actual group record entry silently handles a dismissed permission prompt and reports device failures',async()=>{
+ for(const [name,expected] of [['NotAllowedError',null],['AbortError',null],['NotReadableError','Микрофон или камера не найдены либо заняты другим приложением.']]){
+  let requests=0,uploads=0;const toasts=[],now=1000;
+  const context=vm.createContext({window:{MediaRecorder:function(){},addEventListener(){},removeEventListener(){}},document:{hidden:false},navigator:{mediaDevices:{getUserMedia(){requests++;return Promise.reject(Object.assign(Error('Raw system exception'),{name}));}}},node:element,recordIcon:()=>element('svg'),uiText:s=>s,groupsMvpCurrent:()=>true,groupsMvpOpen:()=>true,toast:s=>toasts.push(s),id:()=> 'a'.repeat(32),recordNow:()=>now,btn:(text,fn)=>Object.assign(element('button',text),{onclick:fn}),api:()=>{uploads++;},setTimeout:()=>1,clearTimeout(){},clearInterval(){},Date,Math});
+  vm.runInContext(code+'\nglobalThis.install=installGroupRecording;',context);
+  const area=element('div'),button=element('button');context.install('g',1,1,area,button,'member',async()=>{})();
+  button.events.click(event({detail:0}));await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requests,1);assert.equal(uploads,0);assert.equal(area.hidden,true);assert.equal(button.disabled,false);assert.deepEqual(toasts,expected?[expected]:[]);
+ }
+});
