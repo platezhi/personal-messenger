@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Версия из мессенджера (например 1.1.0)"
+        description: "Версия из мессенджера (например 1.9.187)"
         required: true
         type: string
 permissions:
@@ -19,45 +19,101 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
-      - name: Fetch, verify and test selected update
+          # Do not leave a write credential available to downloaded test code.
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Fetch, verify and stage selected update
         env:
           WANTED_VERSION: ${{ inputs.version }}
         shell: bash
         run: |
           set -euo pipefail
           git fetch --depth=1 --no-tags https://github.com/platezhi/personal-messenger.git main
-          git show FETCH_HEAD:public/release.json > /tmp/messenger-release.json
-          node -e 'const v=require("/tmp/messenger-release.json").version;if(v!==process.env.WANTED_VERSION)throw Error("Version changed. Check for updates again: "+v)'
-          git show FETCH_HEAD:public/release.json > public/release.json
-          for p in src/worker.js public/app.js public/index.html public/style.css public/manifest.webmanifest public/icon-192.png public/icon-512.png package.json test/federation.test.js; do
-            mkdir -p "$(dirname "$p")"
-            git show "FETCH_HEAD:$p" > "$p"
+          release_commit=$(git rev-parse FETCH_HEAD^{commit})
+          echo "Selected upstream commit: $release_commit"
+          stage=$(mktemp -d)
+          trap 'rm -rf "$stage"' EXIT
+          # Copy complete application/test trees including nested fixtures and helper modules.
+          # Do not copy owner-specific root files, .github, or deployment configuration.
+          paths=(src public test package.json migrations)
+          for p in tools examples docs package-lock.json npm-shrinkwrap.json; do
+            if git cat-file -e "$release_commit:$p" 2>/dev/null; then paths+=("$p"); fi
           done
-          # Add new migrations but never modify or remove existing migrations.
-          while IFS= read -r p; do
-            [[ "$p" =~ ^migrations/[0-9A-Za-z_-]+\.sql$ ]] || continue
-            if [ -e "$p" ]; then
-              git show "FETCH_HEAD:$p" | cmp - "$p" || { echo "Existing migration differs: $p"; exit 1; }
-            else
-              git show "FETCH_HEAD:$p" > "$p"
+          git archive "$release_commit" -- "${paths[@]}" | tar -xf - -C "$stage"
+          STAGED_RELEASE="$stage/public/release.json" node --input-type=module - <<'JS'
+          import fs from 'node:fs';
+          const next = JSON.parse(fs.readFileSync(process.env.STAGED_RELEASE, 'utf8'));
+          const current = JSON.parse(fs.readFileSync('public/release.json', 'utf8'));
+          const parse = v => {
+            if (typeof v !== 'string' || !/^\d+\.\d+\.\d+$/.test(v)) throw Error('Invalid version: ' + v);
+            return v.split('.').map(BigInt);
+          };
+          const a = parse(next.version), b = parse(current.version);
+          if (next.version !== process.env.WANTED_VERSION) throw Error('Version changed. Check for updates again: ' + next.version);
+          for (let i=0; i<3; i++) {
+            if (a[i] > b[i]) break;
+            if (a[i] < b[i]) throw Error('Downgrade refused');
+          }
+          // Allow reinstalling the same version to repair a partially copied tree.
+          JS
+          # Never follow symlinks or copy special files in managed directories.
+          for p in "${paths[@]}"; do
+            if [ -e "$p" ] || [ -L "$p" ]; then
+              if [ -n "$(find "$p" ! -type f ! -type d -print -quit)" ]; then
+                echo "Unsupported local filesystem entry under $p"; exit 1
+              fi
             fi
-          done < <(git ls-tree -r --name-only FETCH_HEAD -- migrations)
+          done
+          if [ -n "$(find "$stage" ! -type f ! -type d -print -quit)" ]; then
+            echo "Unsupported upstream filesystem entry"; exit 1
+          fi
+          # Existing migrations are immutable. Refuse divergent history before copying anything.
+          shopt -s nullglob
+          for p in migrations/*.sql; do
+            [[ -f "$stage/$p" ]] && cmp -s "$p" "$stage/$p" || { echo "Existing migration differs or is not in upstream: $p"; exit 1; }
+          done
+          for p in "$stage"/migrations/*.sql; do
+            [[ "$(basename "$p")" =~ ^[0-9A-Za-z_-]+\.sql$ ]] || { echo "Invalid migration name"; exit 1; }
+          done
+          for p in "${paths[@]}"; do
+            if [ "$p" = migrations ]; then
+              for migration in "$stage"/migrations/*.sql; do
+                target="migrations/$(basename "$migration")"
+                if [ ! -e "$target" ]; then cp -- "$migration" "$target"; fi
+              done
+            else
+              # Overlay the complete upstream subtree, retaining unrelated local files.
+              cp -a -- "$stage/$p" .
+            fi
+          done
           node --check src/worker.js
           node --check public/app.js
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - name: Run offline federation tests
-        run: node --test test/federation.test.js
-      - name: Commit approved update
-        env:
-          WANTED_VERSION: ${{ inputs.version }}
+          # Stage only release-owned paths. Never stage workflow, owner config or secrets.
+          git add -- "${paths[@]}"
+      - name: Install locked dependencies (if present)
         shell: bash
         run: |
           set -euo pipefail
+          if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then
+            npm ci --ignore-scripts
+          fi
+      - name: Run all offline tests
+        run: npm test
+      - name: Commit approved update
+        env:
+          WANTED_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Refuse unexpected changes by scripts; tests must not modify the staged release.
+          git diff --quiet || { echo 'Tests modified tracked files'; exit 1; }
           git config user.name "messenger-update[bot]"
           git config user.email "messenger-update@users.noreply.github.com"
-          git add -- src/worker.js public package.json migrations test/federation.test.js
           if git diff --cached --quiet; then echo "Already up to date"; exit 0; fi
           git commit -m "Update messenger to $WANTED_VERSION"
+          gh auth setup-git
+          # No force push: concurrent owner edits must not be overwritten.
           git push origin HEAD
