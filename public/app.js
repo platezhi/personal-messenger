@@ -217,7 +217,7 @@ async function markRead(){if(readBusy||!active||document.hidden||$('app').hidden
 function scheduleVisibleRead(){clearTimeout(readScrollTimer);readScrollTimer=setTimeout(()=>void markRead(),180);}
 function readReceiptLabel(sent,read){const a=new Date(sent),b=new Date(read),same=a.toDateString()===b.toDateString();return b.toLocaleString(uiLocale(),same?{hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});}
 function pushSupported(){return 'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;}
-async function initPush(){if(!pushSupported())return;try{await navigator.serviceWorker.register('/sw.js',{scope:'/'});pushReg=await navigator.serviceWorker.ready;pushSubscription=await pushReg.pushManager.getSubscription();pushEnabled=!!pushSubscription&&Notification.permission==='granted';}catch{}}
+async function initPush(){if(!pushSupported())return;try{await navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'});pushReg=await navigator.serviceWorker.ready;void pushReg.update().catch(()=>{});pushSubscription=await pushReg.pushManager.getSubscription();pushEnabled=!!pushSubscription&&Notification.permission==='granted';}catch{}}
 function publicKeyBytes(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),x=>x.charCodeAt(0));}
 async function disablePush(){if(!pushSubscription)return;const s=pushSubscription;try{await api('push-unsubscribe',{endpoint:s.endpoint});}catch{}try{await s.unsubscribe();}catch{}pushSubscription=null;pushEnabled=false;}
 async function showNotifications(){
@@ -1331,7 +1331,7 @@ async function pollCalls(){
 function resetCalls(){if(currentCall)void endCall(currentCall,true);callEpoch++;callUsageByContact={};callUsageMonth='';callUsageChecked=0;seenCallEvents.clear();terminalCalls.clear();lastCallDiagnostic=null;if(typeof resetCallHistory==='function')resetCallHistory();}
 scheduleCallPoll();document.addEventListener('visibilitychange',()=>{if(currentCall?.pc){const c=currentCall,state=c.pc.connectionState||c.pc.iceConnectionState;observeCallHistoryConnection(c,state==='connected'||state==='completed');}scheduleCallPoll(document.hidden?4000:0);});window.addEventListener('pagehide',()=>{if(currentCall)void endCall(currentCall,true);});
 
-async function login(value){ordinaryResetDrafts();if(typeof resetLocalAiLogos==='function')resetLocalAiLogos();if(typeof setReceiverAvailability==='function')setReceiverAvailability(false);aiDialogReset();resetGroupsMvp();clearInlineGptSession();resetSyncSession();resetCalls();clearChatCache();if(key!==value){resetRecordingOwnerSession();clearAddressSession();clearInlineRecordedPlayers();closeMediaViewIfOpen();clearMediaUploadDrafts();avatarCache.clear();active=null;messages=[];more=false;contacts=[];lastSignature='';}key=value;const loginSession=syncSession;try{const d=await api('state');if(loginSession!==syncSession||key!==value)return;localStorage.setItem('svyaz-key',key);settleProfileLanguage(!!d.name);setReceiverAvailability(d.receiver_enabled===true);me=d.name||'';contacts=d.contacts;if(typeof agentCheckApplyState==='function')agentCheckApplyState(d);storageByChat={};storageCheckedAt=0;void refreshStorage(true);lastUnread=null;updateUnread();void initPush();if(!me){show('setup');return;}syncTransition=false;show('app');setHomeSection('chats');if(typeof agentCheckLoad==='function')void agentCheckLoad();setMyProfile(d);renderContacts();status(true);void prefetchChats();if(!active&&contacts.filter(c=>c.peer).length===1)select(contacts.find(c=>c.peer),false);await refresh();void pollUpdate(true);if(sessionStorage.getItem(pendingKey))await acceptPending();}catch(e){if(loginSession!==syncSession||key!==value)return;resetSyncSession();resetCalls();resetRecordingOwnerSession();closeMediaViewIfOpen();clearMediaUploadDrafts();key='';localStorage.removeItem('svyaz-key');show('login');$('login-error').textContent=e.message;}}
+async function login(value){ordinaryResetDrafts();if(typeof resetLocalAiLogos==='function')resetLocalAiLogos();if(typeof setReceiverAvailability==='function')setReceiverAvailability(false);aiDialogReset();resetGroupsMvp();clearInlineGptSession();resetSyncSession();resetCalls();clearChatCache();if(key!==value){resetRecordingOwnerSession();clearAddressSession();clearInlineRecordedPlayers();closeMediaViewIfOpen();clearMediaUploadDrafts();avatarCache.clear();active=null;messages=[];more=false;contacts=[];lastSignature='';}key=value;const loginSession=syncSession;try{const d=await api('state');if(loginSession!==syncSession||key!==value)return;localStorage.setItem('svyaz-key',key);settleProfileLanguage(!!d.name);setReceiverAvailability(d.receiver_enabled===true);me=d.name||'';contacts=d.contacts;if(typeof agentCheckApplyState==='function')agentCheckApplyState(d);storageByChat={};storageCheckedAt=0;void refreshStorage(true);lastUnread=null;updateUnread();void initPush();if(!me){show('setup');return;}syncTransition=false;show('app');setHomeSection('chats');if(typeof agentCheckLoad==='function')void agentCheckLoad();setMyProfile(d);renderContacts();status(true);void prefetchChats();if(!pendingPushRoute&&!active&&contacts.filter(c=>c.peer).length===1)select(contacts.find(c=>c.peer),false);await refresh();if(pendingPushRoute)await openPendingPushRoute();void pollUpdate(true);if(sessionStorage.getItem(pendingKey))await acceptPending();}catch(e){if(loginSession!==syncSession||key!==value)return;resetSyncSession();resetCalls();resetRecordingOwnerSession();closeMediaViewIfOpen();clearMediaUploadDrafts();key='';localStorage.removeItem('svyaz-key');show('login');$('login-error').textContent=e.message;}}
 $('login-form').onsubmit=e=>{e.preventDefault();$('login-error').textContent='';login($('key').value.trim());};$('setup-form').onsubmit=async e=>{e.preventDefault();try{await api('profile',{name:$('name').value});await login(key);}catch(e){$('setup-error').textContent=e.message;}};
 function setHomeSection(section){
  homeSection=section==='contacts'?'contacts':section==='calls'?'calls':'chats';
@@ -2957,7 +2957,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.187';
+const CLIENT_VERSION='1.9.189';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -5319,9 +5319,46 @@ async function groupsMvpInviteScreen(group){
  const selected=new Map(),attempts=new Map(),blocked=new Map(data.inviteContacts.map(c=>[c.contact,c.status]));
  const list=node('div',undefined,'new-compose-list group-invite-list'),count=node('small',undefined,'sheet-note');
  count.setAttribute('aria-live','polite');
- let busy=false,capacity=Math.max(0,25-data.members.length-data.invitations.length),search;
+ let busy=false,capacity=Math.max(0,25-data.members.length-data.invitations.length),search,refresh;
  const pending=btn(uiText('Группы · приглашения'),()=>groupsMvpPendingInvites(group));
  pending.hidden=!data.invitations.length;
+ // A linked private chat and membership of this group are independent.
+ // A pending invitation reserves its peer origin until accepted, revoked or
+ // expired. Recover only the invitation's exact contact pair, not a newer
+ // duplicate connection that happens to have the same peer.
+ const pendingNote=node('p',uiText('Личная переписка работает отдельно от группы. Пока участник не примет приглашение, можно показать прежнюю ссылку или отозвать её.'),'sheet-note');
+ pendingNote.hidden=!data.invitations.length;
+ function pendingActions(c){
+  const actions=node('div',undefined,'group-invite-actions'),matching=data.invitations.filter(i=>i.contact===c.id),reveal=matching.length===1&&matching[0].recoverable?matching[0]:null;
+  if(reveal)actions.append(btn(uiText('Показать ссылку'),async()=>{
+   if(!current()||busy)return;
+   busy=true;update();
+   try{
+    const fresh=await read();
+    if(!current())return;
+    const live=groupsComposeContacts().find(x=>x.id===c.id&&x.peer===c.peer);
+    if(!live||!fresh.invitations.some(i=>i.member===reveal.member&&i.contact===c.id&&i.recoverable))throw Error(uiText('Приглашение недействительно или недоступно'));
+    const result=await groupsMvpCall('recover-invite',{group,member:reveal.member},epoch,screen);
+    if(current())groupsMvpShowInvite(group,live,result);
+   }finally{busy=false;if(current())update();}
+  },'secondary'));
+  if(matching.length===1)actions.append(btn(uiText('Отозвать приглашение'),async()=>{
+   if(!current()||busy||!confirm(uiText('Старая ссылка перестанет действовать. Отозвать?')))return;
+   busy=true;update();
+   try{
+    const fresh=await read();
+    if(!current())return;
+    if(!fresh.invitations.some(i=>i.member===matching[0].member&&i.contact===c.id))throw Error(uiText('Приглашение недействительно или недоступно'));
+    await groupsMvpCall('revoke-invite',{group,member:matching[0].member,confirm:true},epoch,screen);
+    if(current())await groupsMvpInviteScreen(group);
+   }finally{busy=false;if(current())update();}
+  },'secondary'));
+  // A reservation for this peer may use another contact id (including an
+  // archived pair). Never recover its link through the selected newer card.
+  if(matching.length!==1)actions.append(btn(uiText('Группы · приглашения'),()=>{if(current()&&!busy)return groupsMvpPendingInvites(group);},'secondary'));
+  return actions;
+ }
+
  const create=btn(uiText('Создать приглашение'),async()=>{
   if(!current()||busy||!selected.size)return;
   busy=true;update();const initial=[...selected.values()],success=[];
@@ -5334,7 +5371,7 @@ async function groupsMvpInviteScreen(group){
    for(const c of initial){
     if(!current())return;
     const live=groupsComposeContacts().find(x=>x.id===c.id&&x.peer===c.peer),status=state.get(c.id),attempt=attempts.get(c.id);
-    if(!live||status==='active'||status==='invited'&&!attempt.attempted){
+    if(!live||status==='active'||status==='invited'&&!attempt?.attempted){
      selected.delete(c.id);if(status)blocked.set(c.id,status);
      failure=Error(uiText('Контакт больше недоступен для приглашения'));continue;
     }
@@ -5344,7 +5381,7 @@ async function groupsMvpInviteScreen(group){
      if(!current())return;
      const invite=groupsMvpInviteShape(result.invite,c.peer,location.origin);
      if(!invite||invite.contact!==c.id||invite.group!==group)throw Error(uiText('Некорректное приглашение или адрес получателя'));
-     selected.delete(c.id);blocked.set(c.id,'invited');capacity=Math.max(0,capacity-1);success.push({contact:c,result});pending.hidden=false;
+     selected.delete(c.id);blocked.set(c.id,'invited');capacity=Math.max(0,capacity-1);success.push({contact:c,result});pending.hidden=false;pendingNote.hidden=false;
     }catch(e){failure=e;}
    }
    if(!current())return;
@@ -5360,6 +5397,7 @@ async function groupsMvpInviteScreen(group){
   create.textContent=uiText(selected.size>1?'Создать приглашения':'Создать приглашение');
   create.disabled=busy||!selected.size;
   if(search)search.disabled=busy;
+  if(refresh)refresh.disabled=busy||!!selected.size;
  }
  search=groupsComposeSearch(list,q=>{
   const rows=groupsComposeContacts(),counts=new Map();
@@ -5381,18 +5419,21 @@ async function groupsMvpInviteScreen(group){
     }else selected.delete(c.id);
     update();
    };
-   label.append(groupsComposeAvatar(c),description,check);list.append(label);
+   label.append(groupsComposeAvatar(c),description,check);
+   if(status==='invited'){const item=node('div',undefined,'group-invite-pending-row');item.append(label,pendingActions(c));list.append(item);}else list.append(label);
   }
  });
  search.className='group-invite-search';
+ refresh=btn(uiText('Обновить список'),()=>{if(current()&&!busy&&!selected.size)return groupsMvpInviteScreen(group);},'secondary');
  update();
- groupsMvpDialog(title,node('p',uiText('Приглашения одноразовые и действуют сутки. Отправь каждую ссылку только выбранному контакту.')),search,list,count,create,pending,btn(uiText('Открыть чат'),()=>groupsMvpView(group)));
+ groupsMvpDialog(title,node('p',uiText('Приглашения одноразовые и действуют сутки. Отправь каждую ссылку только выбранному контакту.')),search,pendingNote,list,count,create,pending,refresh,btn(uiText('Открыть чат'),()=>groupsMvpView(group)));
 }
 async function groupsMvpPendingInvites(group){
  const epoch=groupsMvpEpoch,screen=++groupsMvpScreen,data=await groupsMvpCall('state',{group,after:0},epoch,screen);
  const children=[node('p',uiText('Ещё не принятые приглашения. После отзыва можно создать новую ссылку.'))];
  for(const invite of data.invitations||[]){
-  const contact=contacts.find(c=>c.id===invite.contact&&c.peer&&!c.archived),items=[node('p',contact?groupsMvpInviteLabel(contact):uiText('Контакт'))];
+  const exact=contacts.find(c=>c.id===invite.contact),contact=exact?.peer&&!exact.archived&&workerOrigin(exact.peer)===exact.peer&&exact.peer!==location.origin?exact:null,items=[node('p',contact?groupsMvpInviteLabel(contact):(exact?.name||uiText('Контакт')))];
+  if(!contact)items.push(node('small',uiText('Старое или недоступное подключение. Отзови приглашение, чтобы создать новое.'),'sheet-note'));
   if(contact&&invite.recoverable)items.push(btn(uiText('Показать ссылку'),async()=>{const result=await groupsMvpCall('recover-invite',{group,member:invite.member},epoch,screen);if(groupsMvpOpen())groupsMvpShowInvite(group,contact,result);}));
   items.push(btn(uiText('Отозвать приглашение'),async()=>{if(!confirm(uiText('Старая ссылка перестанет действовать. Отозвать?')))return;await groupsMvpCall('revoke-invite',{group,member:invite.member,confirm:true},epoch,screen);if(groupsMvpOpen())await groupsMvpPendingInvites(group);},'danger'));
   children.push(sheetCard(...items));
@@ -5546,5 +5587,41 @@ function readGroupsMvpFragment(fragment){
  return true;
 }
 window.addEventListener('hashchange',()=>readGroupsMvpFragment(new URLSearchParams(location.hash.slice(1))));
-const fragment=new URLSearchParams(location.hash.slice(1));readGroupsMvpFragment(fragment);if(fragment.has('invite')){const link=validInvite(location.origin+'/#invite='+fragment.get('invite'));if(link)showInvitation(link);else{$('login-error').textContent=uiText('Некорректное приглашение');show('login');}}
+// Open only a verified local contact; no names, message bodies or keys in push URLs.
+let pendingPushRoute=null;
+function validPushChat(value){return typeof value==='string'&&/^[a-f0-9]{32}$/.test(value);}
+function queuePushRoute(contact){pendingPushRoute={contact:validPushChat(contact)?contact:null};void openPendingPushRoute();}
+function readPushFragment(fragment){
+ if(!fragment.has('pushChat')&&!fragment.has('pushInbox'))return false;
+ // Do not mix this navigation route with invitation or authentication fragments.
+ if([...fragment.keys()].length!==1)return false;
+ const contact=fragment.get('pushChat');history.replaceState(null,'',location.pathname+location.search);
+ queuePushRoute(contact);return true;
+}
+async function openPendingPushRoute(){
+ const route=pendingPushRoute;
+ if(!route||!key||!me||syncTransition||$('app').hidden)return;
+ const session=key,epoch=syncSession;
+ const current=()=>route===pendingPushRoute&&session===key&&epoch===syncSession&&!syncTransition;
+ const find=()=>contacts.find(c=>c.id===route.contact&&c.peer&&!c.archived);
+ let contact=route.contact?find():null;
+ if(route.contact&&!contact){try{await refresh(true);}catch{}if(!current())return;contact=find();}
+ if(!current())return;
+ pendingPushRoute=null;
+ if($('modal').open)closeModal();
+ setHomeSection('chats');setHomeChatCategory('personal');
+ if(contact){select(contact,true);return;}
+ // Legacy/invalid/missing routes go to the list, not an unrelated chat.
+ ordinarySelect(null);$('back').click();active=null;messages=[];more=false;
+ $('composer').hidden=true;updateChatCallActions(null);$('chat-search-toggle').hidden=true;
+ $('e2ee-toggle').hidden=true;$('chat-menu').hidden=true;$('peer-name').textContent=uiText('Переписка');
+ renderContacts();renderMessages(true);
+}
+if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',event=>{
+ if(event.source!==navigator.serviceWorker.controller||event.data?.type!=='svyaz-push-open')return;
+ queuePushRoute(event.data.contact);
+});
+window.addEventListener('hashchange',()=>readPushFragment(new URLSearchParams(location.hash.slice(1))));
+
+const fragment=new URLSearchParams(location.hash.slice(1));if(!readPushFragment(fragment))readGroupsMvpFragment(fragment);if(fragment.has('invite')){const link=validInvite(location.origin+'/#invite='+fragment.get('invite'));if(link)showInvitation(link);else{$('login-error').textContent=uiText('Некорректное приглашение');show('login');}}
 else{if(fragment.has('join')){const link=validInvite(fragment.get('join'));if(link&&new URL(link).origin!==location.origin){sessionStorage.setItem(pendingKey,link);$('login-error').textContent=uiText('После входа контакт будет подключён автоматически.');}else{$('login-error').textContent=uiText('Некорректное приглашение.');}history.replaceState(null,'',location.pathname);}if(fragment.has('key')){const k=fragment.get('key');history.replaceState(null,'',location.pathname);login(k);}else{const stored=localStorage.getItem('svyaz-key');if(stored)login(stored);}}

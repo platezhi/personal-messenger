@@ -540,3 +540,29 @@ test('group delete-for-me is local scoped and idempotent; unread falls, remote c
  c.local.exec('DROP TRIGGER gm_hidden_rejoin_cleanup;DROP TRIGGER gm_hidden_local_delete;DROP TRIGGER gm_hidden_host_delete;DROP TRIGGER gm_hidden_local_clear;DROP TRIGGER gm_hidden_host_clear;DROP TABLE gm_hidden_events;');
  assert.equal((await view(c,group)).unreadSupported,true);assert.equal((await view(c,group)).hiddenSupported,undefined);assert.equal((await api(c,'hide',{group,member:cv.member,seq:sent.seq,confirm:true})).status,404);
 });
+
+
+test('a working private chat does not imply group acceptance; reservation blocks live duplicate peer but recovery never follows archived pair',async t=>{
+ const {a,b,ab}=await fixture(t),group=await create(a),extra=id(39999);
+ assert.equal((await ok(await call(a,'/api/send',{contact:ab,id:id(39001),text:'Ordinary chat still connected'}))).delivered,true);
+ const original=(await ok(await api(a,'invite',{group,contact:ab,requestId:id(39002)}))).invite;
+ assert.equal((await ok(await call(b,'/api/send',{contact:ab,id:id(39003),text:'Private reply'}))).delivered,true);
+ const pick=async()=>ok(await api(a,'state',{group,after:0,invitePicker:true}));
+ let state=await pick();assert.equal(state.members.length,1);assert.deepEqual(state.inviteContacts,[{contact:ab,status:'invited'}]);assert.equal(state.invitations[0].member,original.member);
+ // Legacy duplicate rows may exist; pending is a reservation by peer, not by display name or current contact id.
+ a.local.prepare('INSERT INTO contacts(id,secret,peer,name,created) VALUES(?,?,?,?,?)').run(extra,'d'.repeat(64),b.origin,'Duplicate',Date.now());
+ state=await pick();assert.deepEqual(new Set(state.inviteContacts.map(x=>x.contact)),new Set([ab,extra]));assert.ok(state.inviteContacts.every(x=>x.status==='invited'));
+ assert.equal((await api(a,'invite',{group,contact:extra,requestId:id(39004)})).status,409);
+ assert.deepEqual((await ok(await api(a,'recover-invite',{group,member:original.member}))).invite,original);
+ a.local.prepare('UPDATE contacts SET archived=1 WHERE id=?').run(ab);
+ state=await pick();assert.deepEqual(state.inviteContacts,[{contact:extra,status:'invited'}]);assert.equal(state.invitations[0].contact,ab);
+ assert.equal((await api(a,'recover-invite',{group,member:original.member})).status,409);
+ assert.equal((await api(a,'invite',{group,contact:extra,requestId:id(39005)})).status,409);
+ assert.equal((await api(a,'revoke-invite',{group,member:original.member,confirm:false})).status,400);
+ assert.equal((await ok(await api(a,'revoke-invite',{group,member:original.member,confirm:true}))).status,'revoked');
+ state=await pick();assert.equal(state.inviteContacts.length,0);assert.equal(state.invitations.length,0);
+ const fresh=(await ok(await api(a,'invite',{group,contact:extra,requestId:id(39006)}))).invite;
+ assert.equal(fresh.contact,extra);assert.notEqual(fresh.member,original.member);
+ assert.equal((await api(a,'recover-invite',{group,member:original.member})).status,409);
+ assert.equal(a.local.prepare("SELECT count(*) n FROM gm_members WHERE group_id=? AND origin=? AND status IN('invited','active')").get(group,b.origin).n,1);
+});

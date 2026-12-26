@@ -41,7 +41,14 @@ test('gated production group UI operations traverse real synthetic Worker entryp
  assert.equal(a.elements['modal-title'].textContent,'Группы · чат');
  assert.ok(!find(a.elements.modal,x=>x.tag==='button'&&['Обновить сообщения','Пригласить участника','Очистить у себя','Архивировать'].includes(x.textContent)));
  await a.profile();await a.click('Пригласить участника');assert.equal(a.get('button','Создать приглашение').disabled,true);a.get('input','B').checked=true;a.get('input','B').onchange();a.local.dropAck='groups/invite';await assert.rejects(a.click('Создать приглашение'),/lost ACK/);await a.click('Создать приглашение');
- const originalLink=a.get('input').value;await a.click('Открыть чат');await a.profile();await a.click('Пригласить участника');assert.equal(a.get('input','B · Приглашение ожидает принятия').disabled,true);await a.click('Открыть чат');await a.profile();await a.click('Приглашения · 1');await a.click('Показать ссылку');assert.equal(a.get('input').value,originalLink);
+ const originalLink=a.get('input').value;await a.click('Открыть чат');await a.profile();await a.click('Пригласить участника');assert.equal(a.get('input','B · Приглашение ожидает принятия').disabled,true);
+ const pendingRow=find(a.elements.modal,x=>x.className==='group-invite-pending-row');assert.ok(pendingRow);assert.ok(find(a.elements.modal,x=>x.textContent.includes('Личная переписка работает отдельно от группы')));
+ const issued=a.requests.filter(x=>x.path==='groups/invite').length;await find(pendingRow,x=>x.tag==='button'&&x.textContent==='Показать ссылку').onclick();assert.equal(a.get('input').value,originalLink);assert.equal(a.requests.filter(x=>x.path==='groups/invite').length,issued);
+ await a.click('Открыть чат');await a.profile();await a.click('Пригласить участника');await a.click('Обновить список');assert.equal(a.get('input','B · Приглашение ожидает принятия').disabled,true);
+ const directRevoke=find(a.elements.modal,x=>x.className==='group-invite-pending-row');await find(directRevoke,x=>x.tag==='button'&&x.textContent==='Отозвать приглашение').onclick();
+ assert.equal(a.get('input','B').disabled,false);assert.equal(a.requests.filter(x=>x.path==='groups/invite').length,issued);
+ a.get('input','B').checked=true;a.get('input','B').onchange();await a.click('Создать приглашение');const replacement=a.get('input').value;assert.notEqual(replacement,originalLink);
+ await a.click('Открыть чат');await a.profile();await a.click('Приглашения · 1');await a.click('Показать ссылку');assert.equal(a.get('input').value,replacement);
  await a.click('Открыть чат');await a.profile();await a.click('Приглашения · 1');await a.click('Отозвать приглашение');assert.ok(!find(a.elements.modal,x=>x.tag==='button'&&x.textContent==='Показать ссылку'));
  await a.click('Пригласить участника');a.get('input','B').checked=true;a.get('input','B').onchange();await a.click('Создать приглашение');assert.notEqual(a.get('input').value,originalLink);
  const link=a.get('input').value;assert.match(link,/^https:\/\/b\.group-test\.workers\.dev\/#groupJoin=/);
