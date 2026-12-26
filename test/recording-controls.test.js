@@ -12,7 +12,7 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
 const chunk=(type='audio/mp4',size=24,brand='isom')=>{const b=new Uint8Array(size);if(size>=24){new DataView(b.buffer).setUint32(0,24);b.set(new TextEncoder().encode('ftyp'+brand),4);b.set(new TextEncoder().encode('mp42'),16);}return new Blob([b],{type});};
 const actualMime=new Function('safeMediaMime',app.slice(app.indexOf('function mediaActualMime'),app.indexOf('function validMediaDescriptor'))+'\nreturn mediaActualMime;')(x=>String(x||'').split(';')[0]);
 function fixture(opts={}){
- let time=1000,next=1,amplitude=0,rec=null,wave=[],mediaCalls=[],uploadCalls=[],cancelCalls=[],toasts=[],tracks=[],urls=new Set(),revoked=[],contexts=[],elements=new Map(),previewCleanup=[],pagehideListeners=[],timers=new Map(),frames=new Map();
+ let time=1000,next=1,amplitude=0,rec=null,wave=[],mediaCalls=[],uploadCalls=[],cancelCalls=[],toasts=[],tracks=[],urls=new Set(),revoked=[],contexts=[],elements=new Map(),previewCleanup=[],pagehideListeners=[],visibilityListeners=[],timers=new Map(),frames=new Map();
  const classes=()=>{const set=new Set();return {add:(...xs)=>xs.forEach(x=>set.add(x)),remove:(...xs)=>xs.forEach(x=>set.delete(x)),contains:x=>set.has(x)};};
  class Element{
   constructor(tag='div'){this.tag=tag;this.hidden=false;this.classList=classes();this.children=[];this.listeners=new Map();this.attrs={};this.dataset={};this.style={};this.width=160;this.height=36;this.videoWidth=480;this.videoHeight=480;}
@@ -51,7 +51,7 @@ function fixture(opts={}){
   createMediaStreamSource(){return {connect(){},disconnect(){}};}
   createAnalyser(){return {fftSize:1024,getByteTimeDomainData(buf){buf.fill(128+amplitude);},disconnect(){}};}
  }
- const doc={hidden:false,createElementNS:()=>new Element('svg'),body:new Element('body'),addEventListener:(e,f)=>elements.set('doc:'+e,f)};
+ const doc={hidden:false,createElementNS:()=>new Element('svg'),body:new Element('body'),addEventListener:(e,f)=>{if(e==='visibilitychange')visibilityListeners.push(f);elements.set('doc:'+e,f);}};
  const win={MediaRecorder:MR,AudioContext:opts.analyser===false?undefined:AC,addEventListener:(e,f)=>{if(e==='pagehide')pagehideListeners.push(f);elements.set('window:'+e,f);}};
  const nav={mediaDevices:{getUserMedia(constraints){mediaCalls.push(constraints);const raw=stream([track('audio'),...(constraints.video?[track('video')]:[])]);return opts.permission?opts.permission.then(()=>raw):Promise.resolve(raw);}}};
  const local={getItem(){return null;},setItem(){}};
@@ -67,7 +67,7 @@ function fixture(opts={}){
  $,makeNode,(label,fn)=>Object.assign(makeNode('button',label),{onclick:fn}),text=>toasts.push(text),win,doc,nav,MR,local,url,setTimer,clearTimer,setIntervalMock,clearTimer,requestFrame,cancelFrame,{now:()=>time},'owner','a',[{id:'a',peer:'https://a.workers.dev',e2ee_secure:false},{id:'b',peer:'https://b.workers.dev'}],false,check,send,()=>{},n=>String(n),x=>String(x||'').split(';')[0],actualMime,max,()=>String(next++),async(path,data,sessionKey)=>{assert.equal(sessionKey,'owner');cancelCalls.push({path,data});if(opts.failCancelOnce&&cancelCalls.length===1)throw Error('Связь прервалась');return {ok:true,complete:!!opts.cancelComplete};},()=>{}, {contact:'a'},()=>previewCleanup.push('closed'),new Map([['a',{id:'attachment'}]]),draft=>previewCleanup.push(draft.id));
  function advance(ms){time+=ms;for(const [id,t] of [...timers])if(t.at<=time){if(t.interval)t.at=time+t.ms;else timers.delete(id);t.fn();}}
  function frame(level){amplitude=level;wave.length=0;for(const [id,fn] of [...frames]){frames.delete(id);fn();}return wave.slice();}
- return {$,session,mediaCalls,uploadCalls,cancelCalls,tracks,urls,revoked,contexts,toasts,advance,frame,rec:()=>rec,click:id=>$(id).emit('click'),switchMode:()=> $('voice-record').emit('keydown',{isTrusted:true,key:'Enter',shiftKey:true,repeat:false,preventDefault(){}}),previewCleanup,pagehide:()=>pagehideListeners.forEach(fn=>fn())};
+ return {$,session,mediaCalls,uploadCalls,cancelCalls,tracks,urls,revoked,contexts,toasts,advance,frame,rec:()=>rec,click:id=>$(id).emit('click'),switchMode:()=> $('voice-record').emit('keydown',{isTrusted:true,key:'Enter',shiftKey:true,repeat:false,preventDefault(){}}),previewCleanup,pagehide:()=>pagehideListeners.forEach(fn=>fn()),blur:()=>elements.get('window:blur')?.(),hide:()=>{doc.hidden=true;visibilityListeners.forEach(fn=>fn());}};
 }
 test('native recording UI has independent accessible buttons and responsive inline waveform',()=>{
  for(const id of ['record-timer','record-wave','record-delete','record-pause','record-send','voice-record','record-pause-preview'])assert.match(html,new RegExp('id="'+id+'"'));
@@ -164,11 +164,11 @@ test('combined production lifecycle keeps both independent draft families wired'
  assert.match(app,/sendMediaFile\(file,contact,progress,messageId\)/);
 });
 
-test('single native record control: short pointer tap toggles without permission, long release starts selected camera only once',async()=>{
+test('single record control: short release toggles without permission, long release starts selected camera even with no click',async()=>{
  const f=fixture(),b=f.$('voice-record'),p={isTrusted:true,isPrimary:true,button:0,pointerId:7,clientX:10,clientY:10};
- b.emit('pointerdown',p);f.advance(100);b.emit('pointerup',p);b.emit('click',{isTrusted:true,detail:1});assert.equal(b.dataset.recordGlyph,'video');assert.equal(f.mediaCalls.length,0);
+ b.emit('pointerdown',p);f.advance(100);b.emit('pointerup',p);assert.equal(b.dataset.recordGlyph,'video');b.emit('click',{isTrusted:true,detail:1});assert.equal(b.dataset.recordGlyph,'video');assert.equal(f.mediaCalls.length,0);
  b.emit('pointerdown',p);f.advance(500);assert.equal(b.dataset.recordHold,'armed');assert.equal(f.mediaCalls.length,0);
- b.emit('pointerup',p);b.emit('lostpointercapture',p);assert.equal(b.dataset.recordHold,undefined);assert.equal(f.mediaCalls.length,0);
+ b.emit('pointerup',p);b.emit('lostpointercapture',p);assert.equal(b.dataset.recordHold,undefined);assert.equal(f.mediaCalls.length,1);
  b.emit('click',{isTrusted:true,detail:1});assert.equal(f.mediaCalls.length,1);assert.ok(f.mediaCalls[0].video);await settle();
  assert.equal(f.uploadCalls.length,0);f.click('record-delete');await settle();assert.ok(f.tracks.every(t=>t.stops===1));
 });
@@ -181,4 +181,30 @@ test('pointer movement, cancellation, capture loss, untrusted click and chat swi
  b.emit('click',{isTrusted:false,detail:0});assert.equal(f.mediaCalls.length,0);
  f.switchMode();assert.equal(b.dataset.recordGlyph,'video');assert.equal(f.mediaCalls.length,0);
  b.emit('keydown',{isTrusted:true,key:'Enter',shiftKey:false,repeat:false});b.emit('click',{isTrusted:true,detail:0});assert.equal(f.mediaCalls.length,1);f.click('record-delete');
+});
+
+test('iPhone-style trust pointer release without synthetic click starts microphone, and existing explicit send completes verified media',async()=>{
+ const f=fixture(),b=f.$('voice-record'),touch={isTrusted:true,isPrimary:true,button:0,pointerType:'touch',pointerId:8,clientX:12,clientY:12};
+ b.emit('pointerdown',touch);f.advance(600);assert.equal(f.mediaCalls.length,0);
+ b.emit('contextmenu',{isTrusted:true,preventDefault(){}});b.emit('pointerup',touch);assert.deepEqual(f.mediaCalls,[{audio:true}]);
+ await settle();assert.equal(f.rec().state,'recording');f.rec().emit(chunk('audio/mp4'));f.click('record-send');f.rec().completed(chunk('audio/mp4'));await settle();
+ assert.equal(f.uploadCalls.length,1);assert.equal(f.uploadCalls[0].file.type,'audio/mp4');assert.ok(f.tracks.every(x=>x.stops===1));
+ b.emit('click',{isTrusted:true,detail:0,pointerType:'touch'});b.emit('click',{isTrusted:true,detail:0});assert.equal(f.mediaCalls.length,1);
+});
+test('iPhone-style camera release without click opens video, finalizes and uploads a verified circle',async()=>{
+ const f=fixture(),b=f.$('voice-record'),touch={isTrusted:true,isPrimary:true,button:0,pointerType:'touch',pointerId:8,clientX:12,clientY:12};
+ b.emit('pointerdown',touch);f.advance(100);b.emit('pointerup',touch);assert.equal(b.dataset.recordGlyph,'video');assert.equal(f.mediaCalls.length,0);
+ b.emit('pointerdown',touch);f.advance(600);b.emit('pointerup',touch);assert.ok(f.mediaCalls[0].video);await settle();
+ assert.equal(f.rec().state,'recording');f.rec().emit(chunk('video/mp4'));f.click('record-send');f.rec().completed(chunk('video/mp4'));await settle();
+ assert.equal(f.uploadCalls.length,1);assert.equal(f.uploadCalls[0].file.type,'video/mp4');assert.match(f.uploadCalls[0].file.name,/^circle-/);assert.ok(f.tracks.every(x=>x.stops>=1));
+});
+
+test('press canceled by blur, pagehide or hidden-tab transition cannot request capture on late release',()=>{
+ const touch={isTrusted:true,isPrimary:true,button:0,pointerType:'touch',pointerId:8,clientX:12,clientY:12};
+ for(const cancel of ['blur','pagehide','hide']){
+  const f=fixture(),b=f.$('voice-record');f.advance(900);f[cancel]();assert.equal(f.mediaCalls.length,0);
+  if(cancel==='hide')continue;
+  const g=fixture(),c=g.$('voice-record');c.emit('pointerdown',touch);g.advance(600);g[cancel]();c.emit('pointerup',touch);c.emit('click',{isTrusted:true,detail:0});assert.equal(g.mediaCalls.length,0);
+ }
+ const f=fixture(),b=f.$('voice-record');b.emit('pointerdown',touch);f.advance(600);f.hide();b.emit('pointerup',touch);b.emit('click',{isTrusted:true,detail:1});assert.equal(f.mediaCalls.length,0);
 });

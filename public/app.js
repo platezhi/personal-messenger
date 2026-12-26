@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.173-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.175-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -2857,7 +2857,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.173';
+const CLIENT_VERSION='1.9.175';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -3981,7 +3981,7 @@ async function beginInlineRecording(){
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast(uiText('Запись не поддерживается в этом браузере'));return;}
  const s={contact:active,key,epoch:recordOwnerEpoch,mode:recordingMode,created:Date.now(),messageId:id(),cancelled:false,stopping:false,finalizing:false,overflow:false,action:'draft',stopHint:'',rawStream:null,stream:null,recorder:null,clock:null,cap:null,frame:null,video:null,canvas:null,elapsed:0,runSince:null,limit:recordingMode==='video'?30000:120000,chunks:[],bytes:0,audioContext:null,waveFrame:null,previewGeneration:0};
  inlineRecord=s;inlineStatus(s.mode==='audio'?uiText('Подключаем микрофон…'):uiText('Подключаем камеру…'));$('record-timer').textContent='0:00';$('record-wave').hidden=false;$('record-wave-fallback').hidden=true;
- // Call getUserMedia synchronously from the trusted click gesture; complete local protection checks before starting MediaRecorder.
+ // Call getUserMedia synchronously from the trusted release/keyboard gesture; complete local protection checks before starting MediaRecorder.
  createWaveContext(s);
  try{
   const permission=navigator.mediaDevices.getUserMedia(s.mode==='video'?{video:{facingMode:'user',width:{ideal:480},height:{ideal:480},aspectRatio:{ideal:1},frameRate:{ideal:20,max:24}},audio:true}:{audio:true});
@@ -4002,12 +4002,13 @@ async function beginInlineRecording(){
   recorder.start(250);inlineStatus(uiText('Записываем…'),{pause:typeof recorder.pause==='function'&&typeof recorder.resume==='function',send:true});startRecordClock(s);connectWave(s);
  }catch(e){if(liveRecord(s)){cancelInlineRecording();toast(e.message||uiText('Не удалось открыть микрофон или камеру'));}else cleanupInlineSession(s);}
 }
-// Only the trusted release click may request microphone/camera access. The
-// hold timer is visual feedback only; no speech is captured before release.
+// Perform activation on the trusted pointer release itself: a browser may omit
+// click after a long touch. The hold timer is visual only, never recording.
+// Native keyboard/assistive click remains supported; duplicate pointer click is ignored.
 function wireRecordGesture(button){
- const holdMs=400,moveLimit=12;let press=null,outcome=null,timer=null,lastPointerAt=-Infinity,keyboardIntent=false;
+ const holdMs=400,moveLimit=12;let press=null,timer=null,lastPointerAt=-Infinity,keyboardIntent=false;
  const clearArm=()=>{clearTimeout(timer);timer=null;delete button.dataset.recordHold;};
- const cancel=()=>{if(press||outcome)lastPointerAt=recordNow();clearArm();press=null;outcome=null;keyboardIntent=false;};
+ const cancel=()=>{if(press)lastPointerAt=recordNow();clearArm();press=null;keyboardIntent=false;};
  const same=p=>p&&p.contact===active&&p.key===key&&p.epoch===recordOwnerEpoch&&p.mode===recordingMode;
  const idle=()=>!button.disabled&&!document.hidden&&!inlineRecord&&!recordUpload&&!mediaUploadBusy;
  button.addEventListener('pointerdown',e=>{
@@ -4020,12 +4021,12 @@ function wireRecordGesture(button){
  button.addEventListener('pointerup',e=>{
   if(!e.isTrusted||!press||press.id!==e.pointerId)return;
   const p=press;press=null;lastPointerAt=recordNow();clearArm();
-  if(p.moved||Math.hypot(e.clientX-p.x,e.clientY-p.y)>moveLimit||!same(p)||!idle()){outcome=null;return;}
-  outcome={...p,held:recordNow()-p.at>=holdMs,released:recordNow()};
+  if(p.moved||Math.hypot(e.clientX-p.x,e.clientY-p.y)>moveLimit||!same(p)||!idle())return;
+  if(recordNow()-p.at>=holdMs)void beginInlineRecording();else toggleRecordMode();
  });
  button.addEventListener('pointercancel',cancel);
  button.addEventListener('lostpointercapture',()=>{if(press)cancel();});
- button.addEventListener('contextmenu',e=>{if(press||outcome)e.preventDefault();});
+ button.addEventListener('contextmenu',e=>{if(press||recordNow()-lastPointerAt<700)e.preventDefault();});
  button.addEventListener('keydown',e=>{
   if(!e.isTrusted||e.repeat||!['Enter',' '].includes(e.key)||!idle())return;
   if(e.key==='Enter'&&e.shiftKey){e.preventDefault();cancel();toggleRecordMode();}
@@ -4033,8 +4034,7 @@ function wireRecordGesture(button){
  });
  button.addEventListener('click',e=>{
   if(!e.isTrusted||!idle()){cancel();return;}
-  const result=outcome,keyboard=keyboardIntent;outcome=null;keyboardIntent=false;clearArm();
-  if(result){if(!same(result)||recordNow()-result.released>700)return;if(result.held)void beginInlineRecording();else toggleRecordMode();return;}
+  const keyboard=keyboardIntent;keyboardIntent=false;clearArm();
   // Native keyboard or assistive-technology activation remains a direct
   // recording action; Shift+Enter switches the visible format.
   if(e.detail===0&&!e.shiftKey&&!e.pointerType&&(keyboard||recordNow()-lastPointerAt>700))void beginInlineRecording();
