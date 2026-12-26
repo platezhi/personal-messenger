@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.159-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.161-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -2282,6 +2282,7 @@ async function channelOpenFeed(channel){
 
 // Owner-marked external contact schedules. Local-only preferences; never poll
 // a peer/provider or infer a schedule from its display name, arrival history or @.
+let contactDirectoryFilter='all';
 let agentCheckSchedules=new Map(),agentCheckOwner='',agentCheckSlot='',agentCheckEpoch=0,agentCheckTimer=0,agentCheckLoadJob=null,agentCheckServer=null,agentCheckServerOwner='',agentCheckWriteSeq=0;
 const agentCheckMinute=60000;
 function agentCheckScheduleValid(v){
@@ -2310,7 +2311,7 @@ function agentCheckFormat(seconds){
 }
 function agentCheckStop(){if(agentCheckTimer)clearTimeout(agentCheckTimer);agentCheckTimer=0;}
 function agentCheckReset(){
- agentCheckStop();agentCheckEpoch++;agentCheckSchedules.clear();agentCheckOwner='';agentCheckSlot='';agentCheckLoadJob=null;agentCheckServer=null;agentCheckServerOwner='';agentCheckWriteSeq++;
+ contactDirectoryFilter='all';agentCheckStop();agentCheckEpoch++;agentCheckSchedules.clear();agentCheckOwner='';agentCheckSlot='';agentCheckLoadJob=null;agentCheckServer=null;agentCheckServerOwner='';agentCheckWriteSeq++;
  if(typeof document!=='undefined'){for(const el of document.querySelectorAll?.('[data-agent-check-contact]')||[])el.hidden=true;for(const el of document.querySelectorAll?.('.agent-contact-avatar')||[])el.classList?.remove?.('agent-contact-avatar');}
 }
 async function agentCheckLoad(){
@@ -2442,7 +2443,21 @@ if(typeof document!=='undefined')document.addEventListener?.('visibilitychange',
 if(typeof window!=='undefined'){window.addEventListener?.('pageshow',agentCheckTick);window.addEventListener?.('pagehide',agentCheckStop);}
 // End owner-marked schedule helpers.
 
+function renderContactDirectoryFilters(){
+ const bar=$('home-contact-filters');if(!bar)return;
+ bar.hidden=homeSection!=='contacts';if(bar.hidden)return;
+ bar.setAttribute('aria-label',uiText('Фильтр контактов'));
+ const labels={all:'Все',people:'Люди',ai:'Встроенные ИИ',agents:'Агенты'};
+ for(const button of bar.children){
+  const mode=button.dataset.directoryFilter;if(!Object.hasOwn(labels,mode))continue;
+  const label=uiText(labels[mode]);button.title=label;button.setAttribute('aria-label',label);
+  if(mode==='all')button.textContent=label;
+  button.setAttribute('aria-pressed',String(contactDirectoryFilter===mode));
+  button.onclick=()=>{if(homeSection!=='contacts')return;contactDirectoryFilter=contactDirectoryFilter===mode?'all':mode;contactRenderSig='';renderContacts();};
+ }
+}
 function renderContacts(){
+ renderContactDirectoryFilters();
  if(homeSection==='calls'){renderCallHistory();return;}
  const list=$('contacts'),q=$('home-search-input').value.trim(),isChats=homeSection==='chats';
  if(isChats)aiDialogFilterBar();
@@ -2450,25 +2465,27 @@ function renderContacts(){
  const groupMode=isChats&&aiDialogFilter==='groups';
  const groupCards=groupMode&&typeof homeGroupCards==='function'?homeGroupCards(q):[];
  const receiverCards=isChats&&typeof receiverVisibleSources==='function'?receiverVisibleSources(q):[];
- const aiContacts=!isChats?aiContactRows(q):[],aiChats=isChats?aiDialogVisible(q):[];
+ const aiContacts=!isChats&&(contactDirectoryFilter==='all'||contactDirectoryFilter==='ai')?aiContactRows(q):[],aiChats=isChats?aiDialogVisible(q):[];
  const last=c=>Number(c.last_message_at)||0;
  const hasHistory=c=>last(c)>0||c.unread>0||!!chatCache.get(c.id)?.items.length||!!(storageByChat[c.id]?.text.count||storageByChat[c.id]?.media.count);
- const visible=isChats?contacts.filter(c=>aiDialogFilterAllows('personal')&&c.peer&&contactMatches(c,q)&&hasHistory(c)&&(homePersonalFilter!=='unread'||Number(c.unread)>0)):uniqueContactCards(contacts,q,contactMatches);
- visible.sort(isChats?(a,b)=>last(b)-last(a): (a,b)=>(a.name||'').localeCompare(b.name||'','ru'));
- const sig=JSON.stringify([homeSection,active,q,aiDialogFilter,homePersonalFilter,homeUnreadFilters,homeGroupUnreadSupported,homeAiUnreadSupported,groupCards,isChats?aiChats:aiContacts,!isChats&&aiDialogEntry,receiverCards.map(s=>[s.id,s.name,s.lastReceived,s.category,s.deliveryMode,s.unreadCount,s.urgentCount]),visible.map(c=>[c.id,c.name,c.peer,c.archived,c.unread,c.profile_version,c.avatar_present,last(c),chatWeight(c.id),isChats?callUsageByContact[c.id]||0:contactCallBytes(contacts,c.peer,callUsageByContact)])]);
+ const markedAgent=c=>typeof agentCheckForContact==='function'&&!!agentCheckForContact(c);
+ const visible=isChats?contacts.filter(c=>aiDialogFilterAllows('personal')&&c.peer&&contactMatches(c,q)&&hasHistory(c)&&(homePersonalFilter!=='unread'||Number(c.unread)>0)):uniqueContactCards(contacts,q,contactMatches).filter(c=>contactDirectoryFilter==='all'||contactDirectoryFilter==='agents'&&markedAgent(c)||contactDirectoryFilter==='people'&&!markedAgent(c));
+ visible.sort(isChats?(a,b)=>last(b)-last(a): (a,b)=>Number(markedAgent(b))-Number(markedAgent(a))||(a.name||'').localeCompare(b.name||'','ru'));
+ const sig=JSON.stringify([homeSection,active,q,isChats?null:contactDirectoryFilter,aiDialogFilter,homePersonalFilter,homeUnreadFilters,homeGroupUnreadSupported,homeAiUnreadSupported,groupCards,isChats?aiChats:aiContacts,!isChats&&aiDialogEntry,receiverCards.map(s=>[s.id,s.name,s.lastReceived,s.category,s.deliveryMode,s.unreadCount,s.urgentCount]),visible.map(c=>[c.id,c.name,c.peer,c.archived,c.unread,c.profile_version,c.avatar_present,markedAgent(c),last(c),chatWeight(c.id),isChats?callUsageByContact[c.id]||0:contactCallBytes(contacts,c.peer,callUsageByContact)])]);
  if(contactRenderSig===sig){if(typeof syncHomeChatSelection==='function')syncHomeChatSelection();if(typeof agentCheckTick==='function')agentCheckTick();return;}contactRenderSig=sig;const scroll=list.scrollTop;list.replaceChildren();
  if(groupMode){appendHomeGroupCards(list,groupCards,q);list.scrollTop=scroll;if(typeof syncHomeChatSelection==='function')syncHomeChatSelection();return;}
  const aiSectionAdded=!isChats&&appendAiContactSection(list,aiContacts,q);
  if(!visible.length&&!receiverCards.length&&!aiChats.length&&!(isChats&&aiDialogEntry&&aiDialogFilterAllows('ai'))){
   const receiverMode=isChats&&aiDialogFilter==='receiver',unread=isChats&&homeUnreadOnly();
-  const text=unread&&!q?'Нет непрочитанных чатов':receiverMode?'Источники не найдены':q?(isChats?'Чаты не найдены':'Контакты не найдены'):(isChats?'Пока нет переписок':'Пока нет контактов');
+  const text=unread&&!q?'Нет непрочитанных чатов':receiverMode?'Источники не найдены':(q||!isChats&&contactDirectoryFilter!=='all')?(isChats?'Чаты не найдены':'Контакты не найдены'):(isChats?'Пока нет переписок':'Пока нет контактов');
   if(!aiSectionAdded)list.append(node('p',uiText(text),'pending'));if(isChats&&!q&&!unread&&!receiverMode)list.append(btn(uiText('Открыть контакты'),()=>setHomeSection('contacts'),'home-empty-action'));return;}
  for(const c of visible){
   const row=node('div',undefined,'contact'+(isChats&&active===c.id?' selected':'')),b=node('button',undefined,'contact-main');b.type='button';if(isChats){row.dataset.chatUpdated=String(last(c));row.dataset.homeChatSelection='direct:'+c.id;}else if(aiSectionAdded&&c===visible[0])row.classList.add('directory-first');
   const a=node('span',(c.name||'?').slice(0,1).toUpperCase(),'avatar');paintAvatar(a,(c.name||'?').slice(0,1).toUpperCase(),c.id,c.profile_version,!!c.avatar_present);
   const desc=node('span',undefined,'desc');
   const sub=isChats?(last(c)?new Date(last(c)).toLocaleString(uiLocale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):uiText('Переписка')):uiText('Звонки: ')+callBytes(contactCallBytes(contacts,c.peer,callUsageByContact))+uiText(' / мес.');
-  desc.append(node('strong',c.name||uiText('Контакт')),node('small',c.archived?uiText('Архив · ')+sub:sub));if(typeof agentCheckForContact==='function'&&agentCheckForContact(c))desc.append(node('span',uiText('Агент'),'agent-contact-sr'));b.append(a,desc);
+  desc.append(node('strong',c.name||uiText('Контакт')),node('small',c.archived?uiText('Архив · ')+sub:sub));if(isChats&&markedAgent(c))desc.append(node('span',uiText('Агент'),'agent-contact-sr'));b.append(a,desc);
+  if(!isChats&&markedAgent(c))b.append(node('small',uiText('Агент'),'agent-directory-label'));
   if(isChats&&typeof agentCheckMarker==='function'){const timer=agentCheckMarker(c,'list');if(timer)b.append(timer);}
   if(isChats&&c.unread){const badge=node('span',c.unread>99?'99+':String(c.unread),'unread-badge');badge.setAttribute('aria-label',uiText('Непрочитанных: ')+c.unread);b.append(badge);}
   b.onclick=()=>isChats?select(c,true):showContactProfile(c);row.append(b);
@@ -2613,7 +2630,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.159';
+const CLIENT_VERSION='1.9.161';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}

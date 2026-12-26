@@ -481,7 +481,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-159;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-161;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -1579,6 +1579,15 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 .agent-gear-button svg{width:20px;height:20px;stroke-width:1.5;fill:none}
 .agent-gear-button:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
 @media(forced-colors:active){.agent-gear-button{background:ButtonFace;color:ButtonText;border:1px solid ButtonText;outline-offset:2px}}
+/* Only the contact directory; 21px glyphs and full 44px keyboard/touch targets. */
+.home-contact-filters{display:flex;align-items:center;gap:4px;margin:0 16px;flex:0 0 44px;min-height:44px}
+.home-contact-filters>button{position:relative;display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;padding:0;border:0;background:transparent;color:var(--compose-tool-ink);font-size:12px;font-weight:550;isolation:isolate}
+.home-contact-filters>button[aria-pressed="true"]{color:var(--compose-tool-ink)}
+.home-contact-filters>button[aria-pressed="true"]::before{content:"";position:absolute;inset:5px;border-radius:12px;background:var(--selected);z-index:-1}
+.home-contact-filters>button:focus-visible{outline:2px solid var(--link);outline-offset:-4px}
+@media(max-width:350px){.home-contact-filters{margin-inline:12px}}
+@media(forced-colors:active){.home-contact-filters>button[aria-pressed="true"]::before{outline:1px solid ButtonText}}
+#sidebar.contacts-section #contacts>.contact>.contact-main>.agent-directory-label{flex:0 0 auto;margin-inline-start:auto;color:var(--muted);font-size:12px;font-weight:550;line-height:1.3;white-space:nowrap}
 .agent-contact-sr{position:absolute;width:1px;height:1px;clip-path:inset(50%);white-space:nowrap}
 
 /* Entry pages use the same local mascot and action materials as authenticated

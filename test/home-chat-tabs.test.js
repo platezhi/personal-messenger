@@ -18,15 +18,16 @@ const sourceOptions=e=>sourceSelect(e).children.map(x=>x.textContent);
 function selectSource(e,value){const select=sourceSelect(e);select.value=value;select.onchange();}
 const ids={g:'a'.repeat(32),source:'b'.repeat(32),pending:'c'.repeat(32),revoked:'d'.repeat(32)};
 function fixture(language='ru'){
- const es=Object.fromEntries(['contacts','home-chat-tabs','home-chat-filters','home-tab-toolbar','contacts-title','home-search-input','new-compose','app','sidebar','modal','modal-title'].map(x=>[x,element('div')]));
+ const es=Object.fromEntries(['contacts','home-contact-filters','home-chat-tabs','home-chat-filters','home-tab-toolbar','contacts-title','home-search-input','new-compose','app','sidebar','modal','modal-title'].map(x=>[x,element('div')]));
+ es['home-contact-filters'].children=['all','people','ai','agents'].map(mode=>Object.assign(element('button'),{dataset:{directoryFilter:mode}}));
  es['modal-body']=es.modal;const sidebar=es.sidebar,toolbar=es['home-tab-toolbar'],filters=es['home-chat-filters'];
  sidebar.children=[toolbar,filters];
  for(const child of sidebar.children){child.parentNode=sidebar;Object.defineProperty(child,'nextElementSibling',{get:()=>sidebar.children[sidebar.children.indexOf(child)+1]||null});}
  sidebar.insertBefore=(child,before)=>{sidebar.children=sidebar.children.filter(x=>x!==child);const ix=before?sidebar.children.indexOf(before):sidebar.children.length;sidebar.children.splice(ix,0,child);};
  const contacts=[{id:'one',name:'Unread fixture',peer:'p',unread:2,last_message_at:2},{id:'two',name:'Read fixture',peer:'q',unread:0,last_message_at:3}];
  const config={provider:'gpt',source:'ai',configured:true,updated:4};let aiData=[config],aiUnread=false,aiGate=true,calls=0,opened=[],receiverData=[],channelData=null;
- const ctx=vm.createContext({key:'owner',me:'Owner',receiverAvailable:false,groupsMvpEntry:false,groupsMvpRows:[],homeGroupCatalogSeq:0,groupsMvpBusy:1,agentInfo:{gpt:{name:'GPT'},grok:{name:'Grok'},claude:{name:'Claude'}},contacts,active:null,homeSection:'chats',contactRenderSig:'',chatCache:new Map(),storageByChat:{},callUsageByContact:{},uiText:x=>translateUi(language,x),uiLocale:()=>localeCode(language),node:element,uiIcon:()=>element('svg'),btn:(text,fn,cl)=>({...element('button',text,cl),onclick:fn}),aiAvatar:()=>element('span'),paintAvatar(){},contactMatches:(c,q)=>c.name.toLowerCase().includes(q.toLowerCase()),uniqueContactCards:()=>contacts,chatWeight:()=>0,callBytes:()=>'',contactCallBytes:()=>0,$:id=>es[id],showAgentList:()=>opened.push(['add-ai']),showInviteMenu:()=>opened.push(['invite']),invitationEntry:()=>opened.push(['connect']),openNewCompose:()=>opened.push(['compose']),showNewCall:()=>opened.push(['new-call']),modal:(title,...children)=>{es.modal.open=true;es['modal-title'].textContent=title;es.modal.replaceChildren(...children);},settingsRow:(label,icon,color,fn)=>({...element('button',label),onclick:fn}),settingsGroup:(...rows)=>{const group=element('div');group.append(...rows);return group;},showReceiverFeed:s=>opened.push(['receiver',s]),groupsMvpView:g=>opened.push(['group',g]),groupsMvpList(){},groupStatusLabel:s=>s,showContactProfile(){},select(){},setHomeSection(){},renderCallHistory(){calls++;},document:{hidden:false},toast(){},api:async(path)=>{if(path==='ai-dialogs/list')return {version:1,sources:aiGate?[{id:'personal'},{id:'ai'}]:[{id:'personal'}],dialogs:aiData,...(aiUnread?{unreadSupported:true}:{})};if(path==='receiver/sources')return {sources:receiverData};if(path==='channels/list'){if(channelData)return {version:1,channels:channelData,manualOnly:true};const e=Error('disabled');e.status=404;throw e;}throw Error(path);}});
- vm.runInContext(section+'\n'+groups+'\nglobalThis.ui={render:renderContacts,bar:aiDialogFilterBar,category:setHomeChatCategory,groups:updateHomeGroups,readGroup:homeApplyGroupUnread,groupSeq:()=>homeGroupCatalogSeq,ai:aiDialogRefresh,receiver:applyReceiverCatalog,receiverGate:setReceiverAvailability,reset:aiDialogReset,section:s=>{homeSection=s;aiDialogFilterBar();renderContacts();}};',ctx);
+ const ctx=vm.createContext({key:'owner',me:'Owner',receiverAvailable:false,groupsMvpEntry:false,groupsMvpRows:[],homeGroupCatalogSeq:0,groupsMvpBusy:1,agentInfo:{gpt:{name:'GPT'},grok:{name:'Grok'},claude:{name:'Claude'}},contacts,active:null,homeSection:'chats',contactRenderSig:'',lastSignature:'',chatCache:new Map(),storageByChat:{},callUsageByContact:{},uiText:x=>translateUi(language,x),uiLocale:()=>localeCode(language),node:element,uiIcon:()=>element('svg'),btn:(text,fn,cl)=>({...element('button',text,cl),onclick:fn}),aiAvatar:()=>element('span'),paintAvatar(){},contactMatches:(c,q)=>c.name.toLowerCase().includes(q.toLowerCase()),uniqueContactCards:(rows,q,matches)=>rows.filter(c=>matches(c,q)),chatWeight:()=>0,callBytes:()=>'',contactCallBytes:()=>0,$:id=>es[id],showAgentList:()=>opened.push(['add-ai']),showInviteMenu:()=>opened.push(['invite']),invitationEntry:()=>opened.push(['connect']),openNewCompose:()=>opened.push(['compose']),showNewCall:()=>opened.push(['new-call']),modal:(title,...children)=>{es.modal.open=true;es['modal-title'].textContent=title;es.modal.replaceChildren(...children);},settingsRow:(label,icon,color,fn)=>({...element('button',label),onclick:fn}),settingsGroup:(...rows)=>{const group=element('div');group.append(...rows);return group;},showReceiverFeed:s=>opened.push(['receiver',s]),groupsMvpView:g=>opened.push(['group',g]),groupsMvpList(){},groupStatusLabel:s=>s,showContactProfile(){},select(){},setHomeSection(){},renderCallHistory(){calls++;},document:{hidden:false},toast(){},api:async(path)=>{if(path==='ai-dialogs/list')return {version:1,sources:aiGate?[{id:'personal'},{id:'ai'}]:[{id:'personal'}],dialogs:aiData,...(aiUnread?{unreadSupported:true}:{})};if(path==='receiver/sources')return {sources:receiverData};if(path==='channels/list'){if(channelData)return {version:1,channels:channelData,manualOnly:true};const e=Error('disabled');e.status=404;throw e;}throw Error(path);}});
+ vm.runInContext(section+'\n'+groups+'\nglobalThis.ui={markAgents:agentCheckApplyState,render:renderContacts,bar:aiDialogFilterBar,category:setHomeChatCategory,groups:updateHomeGroups,readGroup:homeApplyGroupUnread,groupSeq:()=>homeGroupCatalogSeq,ai:aiDialogRefresh,receiver:applyReceiverCatalog,receiverGate:setReceiverAvailability,reset:aiDialogReset,section:s=>{homeSection=s;aiDialogFilterBar();renderContacts();}};',ctx);
  const updateReceiver=ctx.ui.receiver;ctx.ui.receiver=sources=>{receiverData=sources;updateReceiver(sources);};
  return {es,ctx,ui:ctx.ui,contacts,opened,setChannels:rows=>{channelData=rows;},setAi:(rows,unread=false)=>{aiData=rows;aiUnread=unread;},setAiGate:state=>{aiGate=state;},calls:()=>calls,click:async(el,name)=>{const b=find(el,e=>e.tag==='button'&&(e.textContent===name||e.dataset.filter&&e.dataset.filter===({Все:'all',All:'all',Непрочитанные:'unread',Unread:'unread'})[name]));assert.ok(b,name);assert.ok(!b.disabled,name);return b.onclick();},rows:()=>es.contacts.children.filter(x=>x.className.split(' ').includes('contact')).map(r=>find(r,e=>e.tag==='strong')?.textContent)};
 }
@@ -160,4 +161,44 @@ test('empty ready Channels is blank; only the top plus creates a channel, search
  await es['new-compose'].onclick();assert.equal(es['modal-title'].textContent,'New channel');await new Promise(r=>setImmediate(r));
  es['home-search-input'].value='absent';f.ui.render();assert.ok(find(es.contacts,e=>e.textContent==='No channels found'));assert.equal(find(es.contacts,e=>e.tag==='button'),undefined);
  assert.doesNotMatch(css,/channel-empty-(?:wrap|create)/);assert.doesNotMatch(app,/channel-empty-(?:wrap|create)/);
+});
+
+
+test('marked server-synced agents follow built-in AI in Contacts, have visible localized labels and never reorder chats',async()=>{
+ const f=fixture('en'),{es}=f;await f.ui.ai();
+ const mark={contact:f.contacts[0].id,peer:f.contacts[0].peer,anchor:null,period:0,marked:1,revision:'a'.repeat(32)};
+ f.ui.markAgents({agent_checks:[mark]});
+ f.ui.section('contacts');
+ assert.equal(es.contacts.children[0].className,'ai-contact-section');
+ assert.deepEqual(f.rows(),['Unread fixture','Read fixture']);
+ assert.equal(find(es.contacts.children[1],e=>e.className==='agent-directory-label')?.textContent,'Agent');
+ assert.equal(find(es.contacts.children[2],e=>e.className==='agent-directory-label'),undefined);
+ assert.equal(find(es.contacts.children[1],e=>e.className==='agent-contact-sr'),undefined);
+ es['home-search-input'].value='Unread';f.ui.render();assert.deepEqual(f.rows(),['Unread fixture']);
+ es['home-search-input'].value='';f.ui.section('chats');assert.deepEqual(f.rows(),['GPT','Read fixture','Unread fixture']);
+ assert.equal(find(es.contacts,e=>e.className==='agent-directory-label'),undefined);
+ assert.ok(find(es.contacts,e=>e.className==='agent-contact-sr'&&e.textContent==='Agent'));
+ f.ui.section('contacts');f.contacts[0].archived=true;f.ui.render();
+ assert.deepEqual(f.rows(),['Read fixture','Unread fixture']);assert.equal(find(es.contacts,e=>e.className==='agent-directory-label'),undefined);
+ f.contacts[0].archived=false;f.ui.markAgents({agent_checks:[{...mark,marked:0}]});f.ui.render();assert.deepEqual(f.rows(),['Read fixture','Unread fixture']);
+ assert.equal(find(es.contacts,e=>e.className==='agent-directory-label'),undefined);
+ const ru=fixture('ru');await ru.ui.ai();ru.ui.markAgents({agent_checks:[mark]});ru.ui.section('contacts');assert.equal(find(ru.es.contacts,e=>e.className==='agent-directory-label')?.textContent,'Агент');
+ assert.match(css,/\.agent-directory-label\{flex:0 0 auto;margin-inline-start:auto;color:var\(--muted\);font-size:12px/);
+});
+
+
+test('contact filters use four accessible choices, combine with search, toggle to all, never filter Chats or Calls',async()=>{
+ const f=fixture('en'),{es}=f;await f.ui.ai();f.ui.markAgents({agent_checks:[{contact:'one',peer:'p',anchor:null,period:0,marked:1,revision:'b'.repeat(32)}]});f.ui.section('contacts');
+ const bar=es['home-contact-filters'],[all,people,ai,agents]=bar.children;
+ assert.equal(bar.hidden,false);assert.deepEqual(bar.children.map(b=>b.attrs['aria-label']),['All','People','Built-in AI','Agents']);assert.equal(all.attrs['aria-pressed'],'true');
+ people.onclick();assert.deepEqual(f.rows(),['Read fixture']);assert.equal(people.attrs['aria-pressed'],'true');assert.equal(find(es.contacts,e=>e.className==='ai-contact-section'),undefined);
+ ai.onclick();assert.deepEqual(f.rows(),[]);assert.ok(find(es.contacts,e=>e.className==='ai-contact-section'));
+ agents.onclick();assert.deepEqual(f.rows(),['Unread fixture']);assert.equal(agents.attrs['aria-pressed'],'true');
+ es['home-search-input'].value='missing';f.ui.render();assert.deepEqual(f.rows(),[]);assert.ok(find(es.contacts,e=>e.textContent==='No contacts found'));
+ es['home-search-input'].value='';agents.onclick();assert.equal(all.attrs['aria-pressed'],'true');assert.deepEqual(f.rows(),['Unread fixture','Read fixture']);
+ agents.onclick();all.onclick();assert.equal(all.attrs['aria-pressed'],'true');
+ agents.onclick();f.ui.section('chats');assert.equal(bar.hidden,true);assert.deepEqual(f.rows(),['GPT','Read fixture','Unread fixture']);
+ f.ui.section('calls');assert.equal(bar.hidden,true);assert.equal(f.calls(),1);
+ assert.match(html,/id="home-contact-filters"[^>]*hidden>[\s\S]*?data-directory-filter="all"[\s\S]*?data-directory-filter="people"[\s\S]*?data-directory-filter="ai"[\s\S]*?data-directory-filter="agents"/);
+ assert.match(css,/\.home-contact-filters>button\{[^}]*width:44px;height:44px/);
 });
