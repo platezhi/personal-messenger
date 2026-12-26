@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.177-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.179-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -2857,7 +2857,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.177';
+const CLIENT_VERSION='1.9.179';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -3765,6 +3765,35 @@ let recordingMode='audio',inlineRecord=null,recordUpload=null,recordOwnerEpoch=0
 const recordDrafts=new Map(),recordDownloads=new Map();
 try{if(localStorage.getItem('svyaz-record-mode')==='video')recordingMode='video';}catch{}
 function recordIcon(mode){if(typeof createUiGlyph==='function'){const glyph=createUiGlyph('record.'+mode,19);if(glyph)return typeof profileRecessIcon==='function'?profileRecessIcon(null,glyph):glyph;}const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg');for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:19,height:19,fill:'none',stroke:'currentColor','stroke-width':1.9,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))s.setAttribute(k,String(v));const add=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));s.append(el);};if(mode==='video'){add('rect',{x:3,y:6,width:13,height:12,rx:2});add('path',{d:'m16 10 5-3v10l-5-3'});}else if(mode==='trash'){add('path',{d:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5'});}else if(mode==='pause'){add('path',{d:'M9 5v14m6-14v14','stroke-width':3});}else if(mode==='send'){add('path',{d:'M12 20V4m-7 7 7-7 7 7'});}else if(mode==='stop'){add('rect',{x:6,y:6,width:12,height:12,rx:3,fill:'currentColor',stroke:'none'});}else if(mode==='play'){add('path',{d:'m9 5 11 7-11 7Z',fill:'currentColor',stroke:'none'});}else{add('rect',{x:9,y:2,width:6,height:12,rx:3});add('path',{d:'M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8'});}return typeof profileRecessIcon==='function'?profileRecessIcon(null,s):s;}
+// Long-touch selection can outlive the starting button when it is replaced by
+// the recording panel. Outside capture, only discard selection whose two
+// endpoints are in the controls. During capture, also clear any native range
+// crossing the recording controls, never a selection wholly in messages.
+function clearRecordSelection(roots,activeCapture=false){
+ const selection=document.getSelection?.();
+ if(!selection||selection.isCollapsed||!selection.rangeCount)return;
+ const inside=n=>!!n&&roots.some(root=>root?.contains?.(n));
+ let intersects=false;
+ if(activeCapture)try{
+  for(let i=0;i<selection.rangeCount&&!intersects;i++){
+   const range=selection.getRangeAt(i);
+   intersects=roots.some(root=>root&&range.intersectsNode(root));
+  }
+ }catch{/* Selection API may be unavailable on a detached control. */}
+ if(intersects||inside(selection.anchorNode)&&inside(selection.focusNode))selection.removeAllRanges();
+}
+function guardRecordSelection(root,activeCapture=()=>false){
+ const block=e=>{e.preventDefault();clearRecordSelection([root],activeCapture());};
+ root.addEventListener('selectstart',block);
+ root.addEventListener('contextmenu',block);
+}
+// Safari can emit selectionchange after pointerup and the panel repaint.
+function suppressLateRecordSelection(){
+ if(inlineRecord)clearRecordSelection([$('voice-record'),$('record-status'),$('record-preview')],true);
+ if(typeof groupRecordSession!=='undefined'&&groupRecordSession&&groupRecordCurrentRender?.group===groupRecordSession.group){
+  clearRecordSelection([groupRecordCurrentRender.button,groupRecordCurrentRender.area],true);
+ }
+}
 function paintRecordMode(){
  const b=$('voice-record'),voice=recordingMode==='audio';
  b.replaceChildren(recordIcon(recordingMode));b.dataset.recordGlyph=recordingMode;
@@ -3787,6 +3816,7 @@ function idleRecordPanel(){
 function inlineStatus(text,controls={}){
  clearDraftPlayer();$('record-draft').hidden=true;const form=$('composer');form.classList.add('recording');$('record-status').hidden=false;
  $('record-hint').textContent=text;$('attach-media').disabled=true;form.querySelector('.send').disabled=true;recordButtons(controls);
+ clearRecordSelection([$('voice-record'),$('record-status'),$('record-preview')],!!inlineRecord);
 }
 function resetInlineStatus(){
  if(recordUpload?.contact===active&&recordUpload.key===key&&recordUpload.epoch===recordOwnerEpoch){
@@ -4022,6 +4052,7 @@ function wireRecordGesture(button){
   if(!e.isTrusted||!press||press.id!==e.pointerId)return;
   const p=press;press=null;lastPointerAt=recordNow();clearArm();
   if(p.moved||Math.hypot(e.clientX-p.x,e.clientY-p.y)>moveLimit||!same(p)||!idle())return;
+  clearRecordSelection([button,$('record-status'),$('record-preview')]);
   if(recordNow()-p.at>=holdMs)void beginInlineRecording();else toggleRecordMode();
  });
  button.addEventListener('pointercancel',cancel);
@@ -4042,6 +4073,8 @@ function wireRecordGesture(button){
  window.addEventListener('blur',cancel);window.addEventListener('pagehide',cancel);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
 }
+for(const control of [$('voice-record'),$('record-status'),$('record-preview')])guardRecordSelection(control,()=>!!inlineRecord);
+document.addEventListener('selectionchange',suppressLateRecordSelection);
 wireRecordGesture($('voice-record'));
 $('record-delete').replaceChildren(recordIcon('trash'));$('record-delete').addEventListener('click',cancelInlineRecording);
 $('record-pause').addEventListener('click',toggleRecordPause);
@@ -4342,7 +4375,7 @@ function groupRecordGesture(button,{current,idle,mode,toggle,start,now=()=>Date.
  button.addEventListener('pointerdown',e=>{if(!e.isTrusted||e.isPrimary===false||e.button!==0||!idle()){cancel();return;}cancel();press={id:e.pointerId,x:e.clientX,y:e.clientY,at:now(),mode:mode()};const p=press;timer=setTimeout(()=>{if(press===p&&!p.moved&&current()&&idle())button.dataset.recordHold='armed';},400);try{button.setPointerCapture?.(e.pointerId);}catch{}});
  button.addEventListener('pointermove',e=>{if(press?.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>12){press.moved=true;clearTimeout(timer);delete button.dataset.recordHold;}});
  // Trusted pointer release starts capture without relying on a later click.
- button.addEventListener('pointerup',e=>{if(!e.isTrusted||press?.id!==e.pointerId)return;const p=press;cancel();suppress=now();if(p.moved||Math.hypot(e.clientX-p.x,e.clientY-p.y)>12||p.mode!==mode()||!idle()||!current())return;if(now()-p.at>=400)void start();else toggle();});
+ button.addEventListener('pointerup',e=>{if(!e.isTrusted||press?.id!==e.pointerId)return;const p=press;cancel();suppress=now();if(p.moved||Math.hypot(e.clientX-p.x,e.clientY-p.y)>12||p.mode!==mode()||!idle()||!current())return;clearRecordSelection([button]);if(now()-p.at>=400)void start();else toggle();});
  button.addEventListener('pointercancel',cancel);button.addEventListener('lostpointercapture',cancel);
  button.addEventListener('contextmenu',e=>{if(press)e.preventDefault();});
  button.addEventListener('keydown',e=>{if(e.isTrusted&&!e.repeat&&e.key==='Enter'&&e.shiftKey&&idle()&&current()){e.preventDefault();suppress=now();toggle();}});
@@ -4365,7 +4398,7 @@ function installGroupRecording(group,epoch,screen,area,button,member,onSent){
  const releasePreview=()=>{if(previewUrl){URL.revokeObjectURL(previewUrl);mediaModalUrls.delete(previewUrl);previewUrl=null;}};
  const paintMode=()=>{button.replaceChildren(recordIcon(mode));button.dataset.recordGlyph=mode;button.title=(mode==='audio'?uiText('Записать голосовое сообщение'):uiText('Записать видеокружок'))+' · '+uiText('Короткое нажатие меняет режим; удержи и отпусти для начала записи. Enter — запись, Shift+Enter — сменить режим.');button.setAttribute('aria-label',button.title);};
  const render=()=>{
-  if(!current())return;releasePreview();area.replaceChildren();const s=groupRecordSession?.group===group?groupRecordSession:null,draft=validDraft();area.hidden=!s&&!draft;button.disabled=!!s||!!draft||busy();
+  if(!current())return;const s=groupRecordSession?.group===group?groupRecordSession:null,draft=validDraft();clearRecordSelection([button,area],!!s);releasePreview();area.replaceChildren();area.hidden=!s&&!draft;button.disabled=!!s||!!draft||busy();
   if(s){area.append(node('small',s.recorder?uiText('Записываем…'):uiText('Подключаем микрофон или камеру…'),'group-record-hint'));if(s.preview)area.append(s.preview);if(s.recorder&&!s.stopping)area.append(btn(uiText('Завершить для прослушивания'),()=>finish(s),'secondary'));area.append(btn(uiText('Удалить'),()=>groupRecordCancel(),'secondary'));return;}
   if(!draft)return;area.append(node('small',uiText('Запись хранится на сервере группы без сквозного шифрования'),'group-record-hint'));const media=node(draft.mode==='video'?'video':'audio',undefined,'group-record-player');media.controls=true;media.playsInline=true;media.preload='metadata';previewUrl=URL.createObjectURL(draft.blob);mediaModalUrls.add(previewUrl);media.src=previewUrl;
   const controls=node('div',undefined,'group-record-actions'),send=btn(uiText(draft.attempted?'Повторить':'Отправить'),()=>upload(draft),'primary'),remove=btn(uiText('Удалить'),()=>{if(!busy()&&validDraft()===draft){groupRecordDrafts.delete(group);render();}},'secondary');send.disabled=remove.disabled=busy();controls.append(send,remove);area.append(node('small',draft.error||uiText('Прослушай или отправь')),media,controls);
@@ -4398,7 +4431,7 @@ function installGroupRecording(group,epoch,screen,area,button,member,onSent){
    recorder.start(250);s.timer=setTimeout(()=>finish(s),s.mode==='video'?30000:120000);s.clock=setInterval(()=>{if(!live())groupRecordCancel();},250);render();
   }catch(e){if(groupRecordSession===s){groupRecordCancel();if(current())toast(e.message||uiText('Не удалось открыть микрофон или камеру'));}else for(const t of s.raw?.getTracks?.()||[])t.stop();}
  }
- paintMode();let armed=false;return ()=>{if(!armed){armed=true;groupRecordCurrentRender={group,epoch,fn:render};groupRecordGestureCleanup=groupRecordGesture(button,{current,idle:()=>!button.disabled&&!busy()&&!validDraft()&&!groupRecordSession,mode:()=>mode,toggle:()=>{mode=mode==='audio'?'video':'audio';paintMode();},start,now:()=>recordNow()});}render();};
+ guardRecordSelection(button,()=>groupRecordSession?.group===group);guardRecordSelection(area,()=>groupRecordSession?.group===group);paintMode();let armed=false;return ()=>{if(!armed){armed=true;groupRecordCurrentRender={group,epoch,fn:render,button,area};groupRecordGestureCleanup=groupRecordGesture(button,{current,idle:()=>!button.disabled&&!busy()&&!validDraft()&&!groupRecordSession,mode:()=>mode,toggle:()=>{mode=mode==='audio'?'video':'audio';paintMode();},start,now:()=>recordNow()});}render();};
 }
 function groupMediaPageIdentity(page,start,publishedAi){return JSON.stringify([start,page.clearSeq,page.cursor,page.more,page.members,page.events.map(({unread,...e})=>e),[...publishedAi]]);}
 function renderGroupRecording(group,event,bubble,epoch,screen,players){

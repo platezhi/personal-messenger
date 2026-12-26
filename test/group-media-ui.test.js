@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFileSync} from 'node:fs';
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
-const code=app.slice(app.indexOf('// Local group capture uses'),app.indexOf('const groupAiProviders='));
+const code=app.slice(app.indexOf('function clearRecordSelection'),app.indexOf('function paintRecordMode'))+app.slice(app.indexOf('// Local group capture uses'),app.indexOf('const groupAiProviders='));
 const element=(tag,text,cls)=>({tag,text,cls,events:{},dataset:{},children:[],disabled:false,append(...xs){this.children.push(...xs);},replaceWith(x){this.replacement=x;},addEventListener(k,f){this.events[k]=f;},setPointerCapture(){}});
 const event=(extra={})=>({isTrusted:true,isPrimary:true,button:0,pointerId:1,clientX:5,clientY:5,...extra});
 test('group recording controls: trusted release (not click), short tap, canceled motion and blur, keyboard activation',()=>{
@@ -25,3 +25,7 @@ test('unread-only polling preserves media player identity; actual message change
  const page={cursor:2,clearSeq:0,more:false,members:[],events:[{seq:2,body:{text:'recording'},unread:true}]};const initial=c.identity(page,0,new Map());
  page.events[0].unread=false;assert.equal(c.identity(page,0,new Map()),initial);page.events[0].body={text:'changed'};assert.notEqual(c.identity(page,0,new Map()),initial);
 });
+
+test('group recording panel has selection guard, not the message input or history',()=>{assert.match(code,/guardRecordSelection\(button,\(\)=>groupRecordSession\?\.group===group\);guardRecordSelection\(area,\(\)=>groupRecordSession\?\.group===group\)/);assert.match(code,/clearRecordSelection\(\[button,area\],!!s\)/);assert.match(css,/#modal \.group-record-button,#modal \.group-record-area\) \*\{\s*-webkit-user-select:none/);});
+
+test('late selection callback uses current group controls only during capture',()=>{assert.match(app,/groupRecordCurrentRender=\{group,epoch,fn:render,button,area\}/);assert.match(app,/groupRecordCurrentRender\?\.group===groupRecordSession.group/);assert.match(app,/clearRecordSelection\(\[groupRecordCurrentRender.button,groupRecordCurrentRender.area\],true\)/);});

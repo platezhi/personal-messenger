@@ -51,7 +51,7 @@ function fixture(opts={}){
   createMediaStreamSource(){return {connect(){},disconnect(){}};}
   createAnalyser(){return {fftSize:1024,getByteTimeDomainData(buf){buf.fill(128+amplitude);},disconnect(){}};}
  }
- const doc={hidden:false,createElementNS:()=>new Element('svg'),body:new Element('body'),addEventListener:(e,f)=>{if(e==='visibilitychange')visibilityListeners.push(f);elements.set('doc:'+e,f);}};
+ const doc={hidden:false,getSelection:()=>opts.selection,createElementNS:()=>new Element('svg'),body:new Element('body'),addEventListener:(e,f)=>{if(e==='visibilitychange')visibilityListeners.push(f);elements.set('doc:'+e,f);}};
  const win={MediaRecorder:MR,AudioContext:opts.analyser===false?undefined:AC,addEventListener:(e,f)=>{if(e==='pagehide')pagehideListeners.push(f);elements.set('window:'+e,f);}};
  const nav={mediaDevices:{getUserMedia(constraints){mediaCalls.push(constraints);const raw=stream([track('audio'),...(constraints.video?[track('video')]:[])]);return opts.permission?opts.permission.then(()=>raw):Promise.resolve(raw);}}};
  const local={getItem(){return null;},setItem(){}};
@@ -67,7 +67,7 @@ function fixture(opts={}){
  $,makeNode,(label,fn)=>Object.assign(makeNode('button',label),{onclick:fn}),text=>toasts.push(text),win,doc,nav,MR,local,url,setTimer,clearTimer,setIntervalMock,clearTimer,requestFrame,cancelFrame,{now:()=>time},'owner','a',[{id:'a',peer:'https://a.workers.dev',e2ee_secure:false},{id:'b',peer:'https://b.workers.dev'}],false,check,send,()=>{},n=>String(n),x=>String(x||'').split(';')[0],actualMime,max,()=>String(next++),async(path,data,sessionKey)=>{assert.equal(sessionKey,'owner');cancelCalls.push({path,data});if(opts.failCancelOnce&&cancelCalls.length===1)throw Error('Связь прервалась');return {ok:true,complete:!!opts.cancelComplete};},()=>{}, {contact:'a'},()=>previewCleanup.push('closed'),new Map([['a',{id:'attachment'}]]),draft=>previewCleanup.push(draft.id));
  function advance(ms){time+=ms;for(const [id,t] of [...timers])if(t.at<=time){if(t.interval)t.at=time+t.ms;else timers.delete(id);t.fn();}}
  function frame(level){amplitude=level;wave.length=0;for(const [id,fn] of [...frames]){frames.delete(id);fn();}return wave.slice();}
- return {$,session,mediaCalls,uploadCalls,cancelCalls,tracks,urls,revoked,contexts,toasts,advance,frame,rec:()=>rec,click:id=>$(id).emit('click'),switchMode:()=> $('voice-record').emit('keydown',{isTrusted:true,key:'Enter',shiftKey:true,repeat:false,preventDefault(){}}),previewCleanup,pagehide:()=>pagehideListeners.forEach(fn=>fn()),blur:()=>elements.get('window:blur')?.(),hide:()=>{doc.hidden=true;visibilityListeners.forEach(fn=>fn());}};
+ return {$,session,mediaCalls,uploadCalls,cancelCalls,tracks,urls,revoked,contexts,toasts,advance,frame,rec:()=>rec,click:id=>$(id).emit('click'),switchMode:()=> $('voice-record').emit('keydown',{isTrusted:true,key:'Enter',shiftKey:true,repeat:false,preventDefault(){}}),previewCleanup,lateSelection:()=>elements.get('doc:selectionchange')?.(),pagehide:()=>pagehideListeners.forEach(fn=>fn()),blur:()=>elements.get('window:blur')?.(),hide:()=>{doc.hidden=true;visibilityListeners.forEach(fn=>fn());}};
 }
 test('native recording UI has independent accessible buttons and responsive inline waveform',()=>{
  for(const id of ['record-timer','record-wave','record-delete','record-pause','record-send','voice-record','record-pause-preview'])assert.match(html,new RegExp('id="'+id+'"'));
@@ -207,4 +207,38 @@ test('press canceled by blur, pagehide or hidden-tab transition cannot request c
   const g=fixture(),c=g.$('voice-record');c.emit('pointerdown',touch);g.advance(600);g[cancel]();c.emit('pointerup',touch);c.emit('click',{isTrusted:true,detail:0});assert.equal(g.mediaCalls.length,0);
  }
  const f=fixture(),b=f.$('voice-record');b.emit('pointerdown',touch);f.advance(600);f.hide();b.emit('pointerup',touch);b.emit('click',{isTrusted:true,detail:1});assert.equal(f.mediaCalls.length,0);
+});
+
+test('record long-touch selection is scoped to its controls and never clears message/editor selection',async()=>{
+ const body={},button={contains:n=>n===b},status={contains:n=>n===t},b={},t={},message={},editor={};let clears=0;
+ const selection={rangeCount:1,isCollapsed:false,anchorNode:b,focusNode:t,removeAllRanges(){clears++;}};
+ const helper=new Function('document',app.slice(app.indexOf('function clearRecordSelection'),app.indexOf('function paintRecordMode'))+'\nreturn {clearRecordSelection,guardRecordSelection};')({getSelection:()=>selection});
+ helper.clearRecordSelection([button,status]);assert.equal(clears,1);
+ for(const [a,z] of [[message,message],[editor,editor],[message,t],[body,body]]){selection.anchorNode=a;selection.focusNode=z;helper.clearRecordSelection([button,status]);assert.equal(clears,1);}
+ selection.anchorNode=selection.focusNode=t;selection.isCollapsed=true;helper.clearRecordSelection([status]);assert.equal(clears,1);
+ selection.isCollapsed=false;const events={};status.addEventListener=(k,fn)=>{events[k]=fn;};helper.guardRecordSelection(status);
+ let prevented=0;events.selectstart({preventDefault(){prevented++;}});events.contextmenu({preventDefault(){prevented++;}});assert.equal(prevented,2);assert.equal(clears,3);
+ // iOS may select across the message/control boundary, with one endpoint
+ // outside the panel. Only clear such a range during active capture.
+ selection.anchorNode=message;selection.focusNode=t;selection.getRangeAt=()=>({intersectsNode:n=>n===status});
+ helper.clearRecordSelection([button,status],false);assert.equal(clears,3);
+ helper.clearRecordSelection([button,status],true);assert.equal(clears,4);
+ selection.anchorNode=selection.focusNode=message;selection.getRangeAt=()=>({intersectsNode:()=>false});
+ helper.clearRecordSelection([button,status],true);assert.equal(clears,4);
+ assert.match(css,/:is\(#voice-record,#record-status,#record-preview,#modal \.group-record-button,#modal \.group-record-area\) \*\{\s*-webkit-user-select:none;user-select:none;-webkit-touch-callout:none/);
+ assert.match(source,/guardRecordSelection\(control,\(\)=>!!inlineRecord\)/);assert.match(source,/clearRecordSelection\(\[\$\('voice-record'\),\$\('record-status'\),\$\('record-preview'\)\],!!inlineRecord\)/);
+ const f=fixture();f.click('voice-record');await settle();assert.equal(f.rec().state,'recording');f.click('record-send');f.rec().completed(chunk());await settle();assert.equal(f.uploadCalls.length,1);
+});
+
+test('late native selectionchange only clears a range crossing the current capture panel',async()=>{
+ let clears=0;let intersect;
+ const selection={rangeCount:1,isCollapsed:false,anchorNode:{},focusNode:{},getRangeAt:()=>({intersectsNode:n=>n===intersect}),removeAllRanges(){clears++;this.isCollapsed=true;}};
+ const f=fixture({selection});intersect=f.$('record-status');f.lateSelection();assert.equal(clears,0);
+ f.click('voice-record');await settle();assert.equal(f.rec().state,'recording');
+ // A late WebKit selection after the panel has appeared must also clear.
+ selection.isCollapsed=false;f.lateSelection();assert.equal(clears,2);
+ f.lateSelection();assert.equal(clears,2);
+ // Selection in the transcript only does not intersect the panel.
+ intersect={};selection.isCollapsed=false;f.lateSelection();assert.equal(clears,2);
+ f.click('record-delete');intersect=f.$('record-status');selection.isCollapsed=false;f.lateSelection();assert.equal(clears,2);
 });

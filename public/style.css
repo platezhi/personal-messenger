@@ -481,7 +481,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-177;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-179;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -1805,3 +1805,10 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 #modal .group-record-player{max-width:100%;display:block}
 #modal video.group-record-player,#modal .group-record-circle{width:min(180px,100%);aspect-ratio:1;border-radius:50%;object-fit:cover;background:#111}
 #modal audio.group-record-player{width:min(250px,100%);height:44px}
+
+/* Native long-touch selection must not follow the record button into its panel.
+   Do not disable selection in messages, drafts or the ordinary text editor. */
+:is(#voice-record,#record-status,#record-preview,#modal .group-record-button,#modal .group-record-area),
+:is(#voice-record,#record-status,#record-preview,#modal .group-record-button,#modal .group-record-area) *{
+ -webkit-user-select:none;user-select:none;-webkit-touch-callout:none
+}
