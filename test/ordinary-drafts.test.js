@@ -4,16 +4,18 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const pick=x=>app.split('\n').find(l=>l.startsWith(x));
+const focusHelper=app.slice(app.indexOf('function installComposerSendFocus('),app.indexOf('// Measure the real textarea'));
 const helper=app.slice(app.indexOf('// Ordinary text drafts'),app.indexOf('// End ordinary draft helpers.'));
 function fixture(){
  const elements=new Map(),calls=[],toasts=[],focus=[],noop=()=>{},classList={add:noop,remove:noop,toggle:noop,contains:()=>false},contacts=[{id:'A',peer:'https://a.invalid'},{id:'B',peer:'https://b.invalid'}];
  const $=id=>{if(!elements.has(id))elements.set(id,{value:'',classList,focus:()=>focus.push(ctx.active)});return elements.get(id);};
  let request=null,prepare=null,sequence=0,tag=0,mobile=false,visible=true;
  const ctx=vm.createContext({$,document:{hidden:false},window:{matchMedia:()=>({matches:mobile})},active:null,key:'owner',busy:false,messages:[],more:false,lastSignature:'',mediaChosenContact:null,chatCache:new Map(),contacts,clearInlineGptDraft:noop,cancelInlineRecording:noop,closeMediaViewIfOpen:noop,clearInlineRecordedPlayers:noop,clearChatSearch:noop,saveChatCache:noop,renderInlineGptTools:noop,renderRecordDraft:noop,renderMediaUploadDraft:noop,drawLock:noop,uiText:x=>x,chatTag:()=>String(tag),currentChatTag:()=>String(tag),setPeerProfile:noop,updateChatCallActions:noop,updateE2eeHeader:noop,resizeComposerInput:noop,renderContacts:noop,renderMessages:noop,scheduleVisibleRead:noop,loadMessages:async()=>{},status:noop,inlineRecord:null,recordUpload:null,composerHasObject:()=>false,gptMention:/^@GPT/,sendInlineGpt:async()=>{throw Error('unexpected GPT');},id:()=>String(++sequence),prepareE2eeText:async(c,id,text)=>prepare?await prepare(c,id,text):'wire:'+id+':'+text,api:async(path,body)=>{calls.push({...body});return request?await request(path,body):{delivered:true};},refresh:async()=>{},scrollLatest:noop,toast:t=>toasts.push(t)});
- vm.runInContext(helper+'\n'+pick('function setComposerText(')+'\n'+pick('function select(c,open=true)')+'\n'+pick("$('composer').onsubmit="),ctx);
+ const sendButton={events:{},disabled:false,addEventListener(k,fn){this.events[k]=fn;}};$('composer').querySelector=()=>sendButton;ctx.composerComposing=false;
+ vm.runInContext(focusHelper+'\n'+helper+'\n'+pick('function setComposerText(')+'\n'+pick('function select(c,open=true)')+'\n'+pick("$('composer').onsubmit=")+'\n'+pick("installComposerSendFocus($('composer')"),ctx);
  $('app').classList={...classList,contains:()=>visible};
  const select=id=>ctx.select(contacts.find(c=>c.id===id)),write=x=>{$('message').value=x;ctx.ordinaryRemember();};
- return {ctx,contacts,calls,toasts,focus,select,write,read:()=>$('message').value,send:()=>$('composer').onsubmit({preventDefault:noop}),request:f=>request=f,prepare:f=>prepare=f,tag:()=>tag++,mobileBack:()=>{mobile=true;visible=false;},modal:()=>{$('modal').open=true;},hidden:()=>{ctx.document.hidden=true;}};
+ return {ctx,contacts,calls,toasts,focus,select,write,sendButton,field:$('message'),read:()=>$('message').value,send:()=>$('composer').onsubmit({preventDefault:noop}),request:f=>request=f,prepare:f=>prepare=f,tag:()=>tag++,mobileBack:()=>{mobile=true;visible=false;},modal:()=>{$('modal').open=true;},hidden:()=>{ctx.document.hidden=true;}};
 }
 const tick=()=>new Promise(r=>setImmediate(r));
 test('actual select and composer isolate contact text; switching restores only its own draft',async()=>{
@@ -46,3 +48,13 @@ test('uncertain prior send keeps same id/wire through later 409/429/401; changed
 test('hidden mobile list, open modal or background document never focuses composer on send completion',async()=>{for(const leave of ['mobileBack','modal','hidden']){
  const f=fixture();f.select('A');f.write('question');let resolve;f.request(()=>new Promise(r=>resolve=r));const sent=f.send();await tick();f[leave]();resolve({delivered:true});await sent;assert.equal(f.focus.length,0);
  }});
+
+test('first focused touch keeps viewport stable; one native submit invokes ordinary send exactly once and failure retains draft',async()=>{
+ const f=fixture();f.select('A');f.write('first tap');f.ctx.document.activeElement=f.field;
+ const down={pointerType:'touch',button:0,isPrimary:true,cancelable:true,preventDefault(){this.defaultPrevented=true;}};
+ f.sendButton.events.pointerdown(down);assert.equal(down.defaultPrevented,true);assert.equal(f.calls.length,0);assert.equal(f.read(),'first tap');
+ // Browser's native click/form-submit follows independently, once.
+ await f.send();assert.equal(f.calls.length,1);assert.equal(f.read(),'');
+ f.write('retry this');f.ctx.document.activeElement=f.field;f.request(async()=>{throw Error('synthetic send failed');});
+ const next={...down,defaultPrevented:false};f.sendButton.events.pointerdown(next);assert.equal(next.defaultPrevented,true);await f.send();assert.equal(f.calls.length,2);assert.equal(f.read(),'retry this');
+});

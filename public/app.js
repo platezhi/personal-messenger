@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.155-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.157-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -251,6 +251,20 @@ function scheduleChatSearch(immediate=false){clearTimeout(chatSearchTimer);const
 function composerEnter(e,composing,submit){
  if(e.key!=='Enter'||e.defaultPrevented||e.shiftKey||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||composing||e.keyCode===229||!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches)return;
  e.preventDefault();if(!e.repeat)submit();
+}
+// Touch send: keep the active text field/keyboard in place until the native
+// click. A blur on pointer-down can otherwise resize the visual viewport and
+// move the button out from under the finger. Never send from a down/up event.
+function installComposerSendFocus(button,field,composing=()=>false){
+ if(!button?.addEventListener||!field)return;
+ const keep=e=>{
+  if(e.defaultPrevented||e.cancelable===false||e.button!==0||e.isPrimary===false||e.isComposing||composing()||button.disabled||button.getAttribute?.('aria-disabled')==='true'||field.disabled||field.readOnly||document.activeElement!==field)return;
+  e.preventDefault();
+ };
+ button.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'||e.pointerType==='pen')keep(e);},{passive:false});
+ // Older touch browsers may emit a compatibility mousedown before click.
+ // Leave fine-pointer and keyboard navigation unchanged.
+ button.addEventListener('mousedown',e=>{if(window.matchMedia?.('(hover: none) and (pointer: coarse)').matches)keep(e);},{passive:false});
 }
 // Measure the real textarea, using its current width/font (including wrapped lines).
 // Only the input grows; the flex message list still owns the remaining viewport.
@@ -1950,6 +1964,7 @@ async function showAiDialog(p,before=null){
  field.addEventListener?.('compositionend',()=>{composing=false;field.oninput();});
  field.onkeydown=e=>composerEnter(e,composing,()=>{if(!send.disabled)compose.requestSubmit();});
  compose.onsubmit=e=>{e.preventDefault();if(!composing&&!send.disabled)void sendQuestion();};
+ installComposerSendFocus(send,field,()=>composing);
  async function quoteImage(){
   if(!current()||!imageCap()||sending||loading||attachment||attachmentLoading||attachmentIssue||imageQuoteBusy||!imageConsent.hidden||aiDialogBusy.has(p))return;
   const prompt=field.value.trim();if(!prompt||composerHasObject(prompt))return;
@@ -2559,7 +2574,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.155';
+const CLIENT_VERSION='1.9.157';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -3940,6 +3955,7 @@ $('message').addEventListener('input',()=>renderInlineGptTools());
 window.addEventListener('pagehide',()=>{clearInlineGptDraft();gptInlineRun?.controller.abort();});
 $('composer').onsubmit=async e=>{e.preventDefault();const text=$('message').value.trim(),c=active;if(!busy&&c&&!inlineRecord&&recordUpload?.contact!==c&&typeof submitInlineMediaDraft==='function'&&submitInlineMediaDraft())return;if(!text||busy||!c||inlineRecord||recordUpload?.contact===c)return;if(composerHasObject(text)){toast(uiText(composerObjectHint));return;}if(!ordinaryCurrent(ordinaryIdentity)||ordinaryIdentity.contact!==c)return;if(!e.mediaCaption&&gptMention.test(text)){try{await sendInlineGpt(text,c);}catch(e){toast(e.message);}return;}const operation=ordinaryBeginSend(c,text);if(!operation)return;try{if(!operation.wire)operation.wire=await prepareE2eeText(c,operation.id,text);if(!ordinaryCurrent(operation.identity)||currentChatTag(c)!==operation.tag)throw Error(uiText('Контакт или ключи изменились.'));operation.attempted=true;const d=await api('send',{contact:c,id:operation.id,text:operation.wire});operation.accepted=true;if(!ordinaryCurrent(operation.identity))return;if(!d.delivered)toast(uiText('Сохранено, отправим повторно'));await refresh();if(ordinaryCurrent(operation.identity)&&active===c)scrollLatest();}catch(e){if(ordinaryCurrent(operation.identity)&&!operation.accepted){const ambiguous=operation.hadAmbiguousRetry||operation.attempted&&(!e.status||e.status>=500||e.status===408);ordinaryRestoreFailed(operation,ambiguous);toast(ambiguous?uiText('Отправка не подтверждена. Проверь переписку перед повтором.'):e.message);}}finally{if(ordinarySending===operation){ordinarySending=null;busy=false;if(ordinaryCurrent(operation.identity)&&ordinarySame(ordinaryIdentity,operation.identity)&&active===c&&ordinaryFocusAllowed())$('message').focus();}}};
 $('message').onkeydown=e=>composerEnter(e,composerComposing,()=>{if(!busy&&!$('composer').hidden)$('composer').requestSubmit();});
+installComposerSendFocus($('composer').querySelector?.('.send'),$('message'),()=>composerComposing);
 $('messages').addEventListener('scroll',scheduleVisibleRead,{passive:true});
 $('messages').addEventListener('scroll',ordinaryHistoryOnScroll,{passive:true});
 $('messages').addEventListener('wheel',e=>{if(e.deltaY<0)ordinaryHistoryPause();},{passive:true});
@@ -4580,6 +4596,7 @@ async function groupsMvpView(group,after=null){
   message.addEventListener?.('compositionend',()=>{groupComposing=false;});
   message.addEventListener?.('blur',()=>{groupComposing=false;});
   message.onkeydown=e=>composerEnter(e,groupComposing,()=>{if(!send.disabled&&!sendChecking)compose.requestSubmit();});
+  installComposerSendFocus(send,message,()=>groupComposing);
 
   const resize=()=>{if(message.style){message.style.height='auto';message.style.height=Math.min(120,Math.max(46,message.scrollHeight||46))+'px';}};
   message.oninput=()=>{
@@ -4638,22 +4655,100 @@ async function groupsMvpView(group,after=null){
 }
 function groupsMvpEdit(group,state){const epoch=groupsMvpEpoch,screen=++groupsMvpScreen,title=groupsMvpTitleField(state.title),avatar=groupsMvpAvatarField();
  groupsMvpDialog(uiText('Группы · настройки'),title,avatar,btn(uiText('Сохранить'),async()=>{await groupsMvpCall('event',{group,clientId:id(),kind:'update',body:{title:title.value.trim(),avatar:await groupsMvpAvatar(avatar)||state.avatar}},epoch,screen);if(groupsMvpOpen())await groupsMvpView(group);},'primary'),btn(uiText('Открыть чат'),()=>groupsMvpView(group)));}
+function groupsMvpInviteLabel(c){const name=c.name||uiText('Контакт');return contacts.some(x=>x.peer&&x.peer!==c.peer&&!x.archived&&(x.name||uiText('Контакт'))===name)?name+' · '+new URL(c.peer).hostname:name;}
 function groupsMvpShowInvite(group,selected,data){
  const invite=selected&&groupsMvpInviteShape(data.invite,selected.peer,location.origin);if(!invite||invite.contact!==selected.id||invite.group!==group)throw Error(uiText('Некорректное приглашение или адрес получателя'));
- const link=invite.recipient+'/#groupJoin='+encodeURIComponent(JSON.stringify(invite));groupsMvpDialog(uiText('Группы · ссылка'),node('p',uiText('Скопируй ссылку и отправь её только этому контакту.')),...linkBox(link),btn(uiText('Открыть чат'),()=>groupsMvpView(group)));
+ const link=invite.recipient+'/#groupJoin='+encodeURIComponent(JSON.stringify(invite));groupsMvpDialog(uiText('Группы · ссылка'),node('p',uiText('Скопируй ссылку и отправь её только этому контакту.')),node('strong',groupsMvpInviteLabel(selected)),...linkBox(link),btn(uiText('Открыть чат'),()=>groupsMvpView(group)));
 }
-function groupsMvpInviteScreen(group){
- const epoch=groupsMvpEpoch,screen=++groupsMvpScreen,contact=node('select'),requestIds=new Map();
- contact.setAttribute('aria-label',uiText('Кого пригласить'));const blank=node('option',uiText('Выбери контакт'));blank.value='';contact.append(blank,...contacts.filter(c=>c.peer&&!c.archived).map(c=>{const o=node('option',c.name||uiText('Контакт'));o.value=c.id;return o;}));
- groupsMvpDialog(uiText('Группы · пригласить'),node('p',uiText('Приглашение одноразовое и действует сутки. Отправь его только выбранному контакту.')),contact,
-  btn(uiText('Создать приглашение'),async()=>{const contactId=contact.value;if(!contactId)throw Error(uiText('Выбери контакт'));const selected=contacts.find(c=>c.id===contactId&&c.peer&&!c.archived);if(!requestIds.has(contactId))requestIds.set(contactId,id());const data=await groupsMvpCall('invite',{group,contact:contactId,requestId:requestIds.get(contactId)},epoch,screen);if(groupsMvpOpen())groupsMvpShowInvite(group,selected,data);
-  },'primary'),btn(uiText('Открыть чат'),()=>groupsMvpView(group)));
+async function groupsMvpInviteScreen(group){
+ const epoch=groupsMvpEpoch,screen=++groupsMvpScreen,title=uiText('Группы · пригласить');
+ groupsMvpDialog(title,node('p',uiText('Загружаем список…')));
+ const current=()=>groupsMvpCurrent(epoch,screen)&&groupsMvpOpen()&&$('modal-title').textContent===title;
+ const read=async()=>{
+  const d=await groupsMvpCall('state',{group,after:0,invitePicker:true},epoch,screen);
+  if(!d.hosted||d.group?.id!==group||d.group.archived||!d.members?.some(m=>m.id===d.member&&m.role==='admin')||!Array.isArray(d.inviteContacts)||!Array.isArray(d.invitations))throw Error(uiText('Приглашение недействительно или недоступно'));
+  return d;
+ };
+ let data;
+ try{data=await read();}catch(e){if(current())groupsMvpDialog(title,node('p',e.message),btn(uiText('Повторить'),()=>groupsMvpInviteScreen(group),'primary'),btn(uiText('Открыть чат'),()=>groupsMvpView(group)));return;}
+ if(!current())return;
+ const selected=new Map(),attempts=new Map(),blocked=new Map(data.inviteContacts.map(c=>[c.contact,c.status]));
+ const list=node('div',undefined,'new-compose-list group-invite-list'),count=node('small',undefined,'sheet-note');
+ count.setAttribute('aria-live','polite');
+ let busy=false,capacity=Math.max(0,25-data.members.length-data.invitations.length),search;
+ const pending=btn(uiText('Группы · приглашения'),()=>groupsMvpPendingInvites(group));
+ pending.hidden=!data.invitations.length;
+ const create=btn(uiText('Создать приглашение'),async()=>{
+  if(!current()||busy||!selected.size)return;
+  busy=true;update();const initial=[...selected.values()],success=[];
+  let failure=null;
+  try{
+   const fresh=await read();
+   if(!current())return;
+   const state=new Map(fresh.inviteContacts.map(c=>[c.contact,c.status]));
+   capacity=Math.max(0,25-fresh.members.length-fresh.invitations.length+initial.filter(c=>state.get(c.id)==='invited'&&attempts.get(c.id)?.attempted).length);
+   for(const c of initial){
+    if(!current())return;
+    const live=groupsComposeContacts().find(x=>x.id===c.id&&x.peer===c.peer),status=state.get(c.id),attempt=attempts.get(c.id);
+    if(!live||status==='active'||status==='invited'&&!attempt.attempted){
+     selected.delete(c.id);if(status)blocked.set(c.id,status);
+     failure=Error(uiText('Контакт больше недоступен для приглашения'));continue;
+    }
+    attempt.attempted=true;
+    try{
+     const result=await groupsMvpCall('invite',{group,contact:c.id,requestId:attempt.requestId},epoch,screen);
+     if(!current())return;
+     const invite=groupsMvpInviteShape(result.invite,c.peer,location.origin);
+     if(!invite||invite.contact!==c.id||invite.group!==group)throw Error(uiText('Некорректное приглашение или адрес получателя'));
+     selected.delete(c.id);blocked.set(c.id,'invited');capacity=Math.max(0,capacity-1);success.push({contact:c,result});pending.hidden=false;
+    }catch(e){failure=e;}
+   }
+   if(!current())return;
+   if(success.length===1&&initial.length===1){groupsMvpShowInvite(group,success[0].contact,success[0].result);return;}
+   if(!selected.size&&success.length&&!failure){await groupsMvpPendingInvites(group);return;}
+   // Failed/ambiguous requests stay selected with the SAME request ID. Only
+   // another deliberate click can retry; a successful receipt is never repeated.
+   if(failure)throw failure;
+  }finally{busy=false;if(current()){search.oninput();update();}}
+ },'primary');
+ function update(){
+  count.textContent=uiText('Приглашения: ')+selected.size;
+  create.textContent=uiText(selected.size>1?'Создать приглашения':'Создать приглашение');
+  create.disabled=busy||!selected.size;
+  if(search)search.disabled=busy;
+ }
+ search=groupsComposeSearch(list,q=>{
+  const rows=groupsComposeContacts(),counts=new Map();
+  for(const c of rows){const name=c.name||uiText('Контакт');counts.set(name,(counts.get(name)||0)+1);}
+  for(const c of rows.filter(c=>groupsComposeMatches(c,q))){
+   const label=node('label',undefined,'new-compose-choice'),check=node('input'),status=blocked.get(c.id),description=node('span',undefined,'new-compose-name group-invite-name');
+   const duplicate=counts.get(c.name||uiText('Контакт'))>1;
+   description.append(node('span',c.name||uiText('Контакт')));
+   if(duplicate)description.append(node('small',new URL(c.peer).hostname,'group-invite-detail'));
+   if(status)description.append(node('small',uiText(status==='active'?'Уже в группе':'Приглашение ожидает принятия'),'group-invite-detail'));
+   check.type='checkbox';check.checked=selected.has(c.id);check.disabled=busy||!!status;
+   check.setAttribute('aria-label',(c.name||uiText('Контакт'))+(duplicate?' · '+new URL(c.peer).hostname:'')+(status?' · '+uiText(status==='active'?'Уже в группе':'Приглашение ожидает принятия'):''));
+   check.onchange=()=>{
+    if(!current()||busy||status){check.checked=selected.has(c.id);return;}
+    if(check.checked){
+     if(selected.size>=capacity){check.checked=false;toast(uiText('Максимум 24 приглашённых и ты'));return;}
+     if(!attempts.has(c.id)||attempts.get(c.id).peer!==c.peer)attempts.set(c.id,{peer:c.peer,requestId:id(),attempted:false});
+     selected.set(c.id,{id:c.id,peer:c.peer,name:c.name});
+    }else selected.delete(c.id);
+    update();
+   };
+   label.append(groupsComposeAvatar(c),description,check);list.append(label);
+  }
+ });
+ search.className='group-invite-search';
+ update();
+ groupsMvpDialog(title,node('p',uiText('Приглашения одноразовые и действуют сутки. Отправь каждую ссылку только выбранному контакту.')),search,list,count,create,pending,btn(uiText('Открыть чат'),()=>groupsMvpView(group)));
 }
 async function groupsMvpPendingInvites(group){
  const epoch=groupsMvpEpoch,screen=++groupsMvpScreen,data=await groupsMvpCall('state',{group,after:0},epoch,screen);
  const children=[node('p',uiText('Ещё не принятые приглашения. После отзыва можно создать новую ссылку.'))];
  for(const invite of data.invitations||[]){
-  const contact=contacts.find(c=>c.id===invite.contact&&c.peer&&!c.archived),items=[node('p',contact?.name||uiText('Контакт'))];
+  const contact=contacts.find(c=>c.id===invite.contact&&c.peer&&!c.archived),items=[node('p',contact?groupsMvpInviteLabel(contact):uiText('Контакт'))];
   if(contact&&invite.recoverable)items.push(btn(uiText('Показать ссылку'),async()=>{const result=await groupsMvpCall('recover-invite',{group,member:invite.member},epoch,screen);if(groupsMvpOpen())groupsMvpShowInvite(group,contact,result);}));
   items.push(btn(uiText('Отозвать приглашение'),async()=>{if(!confirm(uiText('Старая ссылка перестанет действовать. Отозвать?')))return;await groupsMvpCall('revoke-invite',{group,member:invite.member,confirm:true},epoch,screen);if(groupsMvpOpen())await groupsMvpPendingInvites(group);},'danger'));
   children.push(sheetCard(...items));
@@ -4671,7 +4766,7 @@ function groupsComposeCurrent(d){return (groupsComposeDraft===d||groupsComposeOu
 function groupsComposeAvatar(c){const a=node('span',undefined,'avatar');paintAvatar(a,(c.name||'?').slice(0,1).toUpperCase(),c.id,c.profile_version,!!c.avatar_present);return a;}
 function groupsComposeSearch(list,draw){
  const field=node('input');field.type='search';field.placeholder=uiText('Поиск контактов');field.setAttribute('aria-label',field.placeholder);field.maxLength=120;
- field.oninput=()=>{list.replaceChildren();draw(field.value);if(!list.childNodes.length)list.append(node('small',uiText('Нет подключённых контактов'),'sheet-note'));};field.oninput();return field;
+ field.oninput=()=>{list.replaceChildren();draw(field.value);if(!list.childNodes.length)list.append(node('small',uiText(field.value.trim()?'Ничего не найдено':'Нет подключённых контактов'),'sheet-note'));};field.oninput();return field;
 }
 function groupsComposeMatches(c,q){return (c.name||uiText('Контакт')).toLocaleLowerCase(uiLocale()).includes(q.trim().toLocaleLowerCase(uiLocale()));}
 function openNewCompose(){

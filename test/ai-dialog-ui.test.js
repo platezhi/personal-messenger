@@ -522,3 +522,11 @@ test('Grok local tiny-image rejection and disabled/unsupported image capability 
   draft.value='Привет';draft.oninput();await off.click(body,'Отправить');assert.equal(off.requests.filter(x=>x.path==='ai-dialogs/send').length,1);
  }
 });
+
+test('first touch on focused private AI composer preserves focus and uses one normal click; pointerdown alone spends nothing',async()=>{
+ const f=fixture();await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'],field=find(body,e=>e.className==='ai-chat-field'),send=find(body,e=>e.className==='ai-chat-send');
+ field.value='first touch';field.oninput();f.ctx.document.activeElement=field;
+ const ev={pointerType:'touch',button:0,isPrimary:true,cancelable:true,preventDefault(){this.defaultPrevented=true;}};
+ send.events.pointerdown(ev);assert.equal(ev.defaultPrevented,true);assert.equal(f.requests.filter(r=>r.path==='ai-dialogs/send').length,0);
+ await send.onclick();assert.equal(f.requests.filter(r=>r.path==='ai-dialogs/send').length,1);
+});

@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
-const code=app.slice(app.indexOf('// Ordinary text drafts'),app.indexOf('// End ordinary draft helpers.'))+'\n'+app.slice(app.indexOf('// Standard Unicode emoji stay plain text'),app.indexOf('// Inline @GPT:'))+app.slice(app.indexOf("$('composer').onsubmit=async e=>"),app.indexOf("$('messages').addEventListener('scroll'"));
+const code=app.slice(app.indexOf('function installComposerSendFocus('),app.indexOf('// Measure the real textarea'))+'\n'+app.slice(app.indexOf('// Ordinary text drafts'),app.indexOf('// End ordinary draft helpers.'))+'\n'+app.slice(app.indexOf('// Standard Unicode emoji stay plain text'),app.indexOf('// Inline @GPT:'))+app.slice(app.indexOf("$('composer').onsubmit=async e=>"),app.indexOf("$('messages').addEventListener('scroll'"));
 const emoji='👩🏽‍💻 🧑🏻‍🚀 🏳️‍🌈 ❤️ 🇷🇺 😄 👨‍👩‍👦';
 const image=(type='image/png',name='pic.png')=>new File([new Uint8Array([1,2,3,4])],name,{type});
 function harness(language="ru"){

@@ -481,7 +481,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-155;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-157;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -1176,6 +1176,17 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 #modal .new-compose-choice input[type="checkbox"]{appearance:none;display:grid;place-items:center;width:25px;height:25px;min-width:25px;padding:0;margin:0;border:1.5px solid var(--muted);border-radius:50%;background:transparent;cursor:pointer}
 #modal .new-compose-choice input[type="checkbox"]:checked{background:var(--accent);border-color:var(--accent)}
 #modal .new-compose-choice input[type="checkbox"]:checked::after{content:"";width:9px;height:5px;border:solid var(--dark);border-width:0 0 2px 2px;transform:rotate(-45deg) translateY(-1px)}
+
+/* Invite picker uses the contact list and the same selection circles as group creation. */
+#modal .group-invite-search{border-radius:24px;background:var(--sheet-bg);border:0;min-height:44px;padding:10px 15px}
+#modal .group-invite-list .new-compose-choice{min-height:58px;gap:10px;padding:9px 12px;border-bottom:1px solid var(--sheet-rule)}
+#modal .group-invite-list .new-compose-choice:last-child{border-bottom:0}
+#modal .group-invite-list .new-compose-choice .avatar{width:42px;height:42px;flex:0 0 42px}
+#modal .group-invite-list .new-compose-choice input[type="checkbox"]{margin-left:auto;flex:0 0 25px}
+#modal .group-invite-list .new-compose-choice input[type="checkbox"]:disabled{opacity:.45;cursor:default}
+#modal .group-invite-name{display:flex;flex-direction:column;gap:2px}
+#modal .group-invite-detail{color:var(--muted);font-size:12px;font-weight:400;overflow-wrap:anywhere}
+
 .new-compose-count{font-size:15px;font-weight:600}
 #modal .new-compose-avatar{width:86px;height:86px;margin:auto}
 
@@ -1514,6 +1525,9 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 @media(max-width:350px){#chat .chat-head{padding-inline:max(4px,env(safe-area-inset-left,0px)) max(4px,env(safe-area-inset-right,0px));gap:2px}#chat .chat-head .peer-profile .avatar{width:24px;height:24px;flex-basis:24px}}
 @media(max-width:330px){#chat .chat-head:has(#chat-call-audio:not([hidden])) .peer-profile .avatar{display:none}}
 @media(forced-colors:active){#chat .chat-call-actions #chat-search-toggle{color:ButtonText;background:ButtonFace;outline:1px solid ButtonText}#chat .chat-call-actions #chat-search-toggle[aria-expanded="true"],:root[data-theme="dark"] #chat .chat-call-actions #chat-search-toggle[aria-expanded="true"]{background:Highlight;color:HighlightText;background-clip:border-box}}
+
+/* A clean tap on the native send control needs no double-tap delay. */
+#composer:not(.recording)>.send,#modal .ai-chat-compose>.ai-chat-send,#modal .group-chat-compose>.group-chat-send{touch-action:manipulation}
 
 /* Native picker choices and inline draft, no attachment dialog. */
 #composer:not(.recording),#modal.detail-sheet .ai-chat-compose{position:relative}

@@ -381,3 +381,12 @@ test('desktop group Enter uses the actual shared submit path once: human, solo A
   assert.equal(f.requests.filter(r=>r.path===path).length,1,path);
  }
 });
+
+test('first focused touch preserves group send location and native click remains single payload for ordinary, solo and shared routes',async()=>{
+ for(const [options,text,path] of [[{humans:2},'ordinary','groups/event'],[{humans:1},'solo request','group-ai/ask'],[{humans:2,sharedGate:true,sharedEnabled:true},'Shared request?','group-ai/shared-ask']]){
+  const f=fixture(options);await f.init();await f.ui.view(gid);const field=f.get('textarea'),send=f.get('button','Отправить');field.value=text;field.oninput();f.ctx.document.activeElement=field;
+  const ev={pointerType:'touch',button:0,isPrimary:true,cancelable:true,preventDefault(){this.defaultPrevented=true;}};
+  send.events.pointerdown(ev);assert.equal(ev.defaultPrevented,true);assert.equal(f.requests.filter(r=>r.path===path).length,0);
+  await send.onclick();assert.equal(f.requests.filter(r=>r.path===path).length,1,path);
+ }
+});
