@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.157-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.159-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -1035,7 +1035,7 @@ function showContactProfile(c){
  infoRow(uiText('Трафик звонков за месяц'),callBytes(contactCallBytes(contacts,c.peer,callUsageByContact)));
  infoRow(uiText('Всего по контактам'),callBytes(total));
  if(lastCallDiagnostic?.contact===c.id)infoRow(uiText('Последняя диагностика звонка'),callDiagnosticText(lastCallDiagnostic.code));
- const more=node('details',undefined,'contact-profile-more');more.append(node('summary',uiText('О подключении')),node('small',c.peer),node('small',uiText('Прямые звонки без платного ретранслятора. Для звонка у обоих должна быть открыта «Связь». Трафик — расход интернета, не квота Cloudflare.')),...(c.archived?[node('small',uiText('Архив защищён от изменения и удаления; старые ключи остаются в браузере.'))]:[...(typeof showAgentCheckSettings==='function'&&!agentCheckForContact(c)?[btn(uiText('Пометить как агента'),()=>toggleAgentContact(c,hero))]:[]),btn(uiText('Проверить и восстановить'),()=>showRepairConnection(c)),btn(uiText('Удалить контакт и историю'),()=>confirmRemoveContact(c),'danger')]));
+ const more=node('details',undefined,'contact-profile-more');more.append(node('summary',uiText('О подключении')),node('small',c.peer),node('small',uiText('Прямые звонки без платного ретранслятора. Для звонка у обоих должна быть открыта «Связь». Трафик — расход интернета, не квота Cloudflare.')),...(c.archived?[node('small',uiText('Архив защищён от изменения и удаления; старые ключи остаются в браузере.'))]:[...(typeof showAgentCheckSettings==='function'&&!agentCheckForContact(c)?[btn(uiText(typeof agentCheckCanImport==='function'&&agentCheckCanImport(c)?'Перенести метку и расписание':'Пометить как агента'),()=>toggleAgentContact(c,hero))]:[]),btn(uiText('Проверить и восстановить'),()=>showRepairConnection(c)),btn(uiText('Удалить контакт и историю'),()=>confirmRemoveContact(c),'danger')]));
  const related=contactConnections(contacts,c.peer).filter(x=>x.id!==c.id);
  const otherChats=node('details',undefined,'contact-profile-more');
  if(related.length){otherChats.append(node('summary',uiText('Другие подключения (')+related.length+')'),node('small',uiText('Старые переписки и ключи шифрования сохранены.')));for(const x of related){const stamp=Number(x.last_message_at)||Number(x.created)||0,label=(x.name||uiText('Контакт'))+(stamp?' · '+new Date(stamp).toLocaleString(uiLocale(),{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'')+(x.e2ee_secure?uiText(' · защищённый'):'')+(x.archived?uiText(' · архив'):'');otherChats.append(btn(label,()=>{closeModal();select(x,true);}));}}
@@ -1330,7 +1330,7 @@ async function pollCalls(){
 function resetCalls(){if(currentCall)void endCall(currentCall,true);callEpoch++;callUsageByContact={};callUsageMonth='';callUsageChecked=0;seenCallEvents.clear();terminalCalls.clear();lastCallDiagnostic=null;if(typeof resetCallHistory==='function')resetCallHistory();}
 scheduleCallPoll();document.addEventListener('visibilitychange',()=>{if(currentCall?.pc){const c=currentCall,state=c.pc.connectionState||c.pc.iceConnectionState;observeCallHistoryConnection(c,state==='connected'||state==='completed');}scheduleCallPoll(document.hidden?4000:0);});window.addEventListener('pagehide',()=>{if(currentCall)void endCall(currentCall,true);});
 
-async function login(value){ordinaryResetDrafts();if(typeof resetLocalAiLogos==='function')resetLocalAiLogos();if(typeof setReceiverAvailability==='function')setReceiverAvailability(false);aiDialogReset();resetGroupsMvp();clearInlineGptSession();resetSyncSession();resetCalls();clearChatCache();if(key!==value){resetRecordingOwnerSession();clearAddressSession();clearInlineRecordedPlayers();closeMediaViewIfOpen();clearMediaUploadDrafts();avatarCache.clear();active=null;messages=[];more=false;contacts=[];lastSignature='';}key=value;const loginSession=syncSession;try{const d=await api('state');if(loginSession!==syncSession||key!==value)return;localStorage.setItem('svyaz-key',key);settleProfileLanguage(!!d.name);setReceiverAvailability(d.receiver_enabled===true);me=d.name||'';contacts=d.contacts;storageByChat={};storageCheckedAt=0;void refreshStorage(true);lastUnread=null;updateUnread();void initPush();if(!me){show('setup');return;}syncTransition=false;show('app');setHomeSection('chats');if(typeof agentCheckLoad==='function')void agentCheckLoad();setMyProfile(d);renderContacts();status(true);void prefetchChats();if(!active&&contacts.filter(c=>c.peer).length===1)select(contacts.find(c=>c.peer),false);await refresh();void pollUpdate(true);if(sessionStorage.getItem(pendingKey))await acceptPending();}catch(e){if(loginSession!==syncSession||key!==value)return;resetSyncSession();resetCalls();resetRecordingOwnerSession();closeMediaViewIfOpen();clearMediaUploadDrafts();key='';localStorage.removeItem('svyaz-key');show('login');$('login-error').textContent=e.message;}}
+async function login(value){ordinaryResetDrafts();if(typeof resetLocalAiLogos==='function')resetLocalAiLogos();if(typeof setReceiverAvailability==='function')setReceiverAvailability(false);aiDialogReset();resetGroupsMvp();clearInlineGptSession();resetSyncSession();resetCalls();clearChatCache();if(key!==value){resetRecordingOwnerSession();clearAddressSession();clearInlineRecordedPlayers();closeMediaViewIfOpen();clearMediaUploadDrafts();avatarCache.clear();active=null;messages=[];more=false;contacts=[];lastSignature='';}key=value;const loginSession=syncSession;try{const d=await api('state');if(loginSession!==syncSession||key!==value)return;localStorage.setItem('svyaz-key',key);settleProfileLanguage(!!d.name);setReceiverAvailability(d.receiver_enabled===true);me=d.name||'';contacts=d.contacts;if(typeof agentCheckApplyState==='function')agentCheckApplyState(d);storageByChat={};storageCheckedAt=0;void refreshStorage(true);lastUnread=null;updateUnread();void initPush();if(!me){show('setup');return;}syncTransition=false;show('app');setHomeSection('chats');if(typeof agentCheckLoad==='function')void agentCheckLoad();setMyProfile(d);renderContacts();status(true);void prefetchChats();if(!active&&contacts.filter(c=>c.peer).length===1)select(contacts.find(c=>c.peer),false);await refresh();void pollUpdate(true);if(sessionStorage.getItem(pendingKey))await acceptPending();}catch(e){if(loginSession!==syncSession||key!==value)return;resetSyncSession();resetCalls();resetRecordingOwnerSession();closeMediaViewIfOpen();clearMediaUploadDrafts();key='';localStorage.removeItem('svyaz-key');show('login');$('login-error').textContent=e.message;}}
 $('login-form').onsubmit=e=>{e.preventDefault();$('login-error').textContent='';login($('key').value.trim());};$('setup-form').onsubmit=async e=>{e.preventDefault();try{await api('profile',{name:$('name').value});await login(key);}catch(e){$('setup-error').textContent=e.message;}};
 function setHomeSection(section){
  homeSection=section==='contacts'?'contacts':section==='calls'?'calls':'chats';
@@ -2282,7 +2282,7 @@ async function channelOpenFeed(channel){
 
 // Owner-marked external contact schedules. Local-only preferences; never poll
 // a peer/provider or infer a schedule from its display name, arrival history or @.
-let agentCheckSchedules=new Map(),agentCheckOwner='',agentCheckSlot='',agentCheckEpoch=0,agentCheckTimer=0,agentCheckLoadJob=null;
+let agentCheckSchedules=new Map(),agentCheckOwner='',agentCheckSlot='',agentCheckEpoch=0,agentCheckTimer=0,agentCheckLoadJob=null,agentCheckServer=null,agentCheckServerOwner='',agentCheckWriteSeq=0;
 const agentCheckMinute=60000;
 function agentCheckScheduleValid(v){
  return !!v&&typeof v.contact==='string'&&v.contact.length>0&&v.contact.length<=128&&typeof v.peer==='string'&&v.peer.length<=512&&v.peer.length>0&&(v.anchor===null&&v.period===0||Number.isSafeInteger(v.anchor)&&v.anchor>=Date.UTC(2000,0,1)&&v.anchor<Date.UTC(2100,0,1)&&Number.isSafeInteger(v.period)&&v.period>=0&&v.period<=10080);
@@ -2297,7 +2297,8 @@ function agentCheckDue(schedule,created){
 function agentCheckState(schedule,latest,lastKnown,now=Date.now()){
  // Latest known confirmed outgoing message only. Missing/stale cache, new
  // incoming or unconfirmed delivery never imply a waiting agent.
- if(!agentCheckScheduleValid(schedule)||schedule.anchor===null||!latest||latest.direction!=='out'||!latest.delivered||!Number.isSafeInteger(latest.created)||latest.created<=0||Number(lastKnown)>latest.created)return null;
+ if(!agentCheckScheduleValid(schedule)||!latest||latest.direction!=='out'||!latest.delivered||!Number.isSafeInteger(latest.created)||latest.created<=0||Number(lastKnown)>latest.created)return null;
+ if(schedule.anchor===null)return {kind:'unknown'};
  const due=agentCheckDue(schedule,latest.created);
  if(due===null)return {kind:'unknown'};
  if(now>=due)return {kind:'late',due};
@@ -2309,7 +2310,7 @@ function agentCheckFormat(seconds){
 }
 function agentCheckStop(){if(agentCheckTimer)clearTimeout(agentCheckTimer);agentCheckTimer=0;}
 function agentCheckReset(){
- agentCheckStop();agentCheckEpoch++;agentCheckSchedules.clear();agentCheckOwner='';agentCheckSlot='';agentCheckLoadJob=null;
+ agentCheckStop();agentCheckEpoch++;agentCheckSchedules.clear();agentCheckOwner='';agentCheckSlot='';agentCheckLoadJob=null;agentCheckServer=null;agentCheckServerOwner='';agentCheckWriteSeq++;
  if(typeof document!=='undefined'){for(const el of document.querySelectorAll?.('[data-agent-check-contact]')||[])el.hidden=true;for(const el of document.querySelectorAll?.('.agent-contact-avatar')||[])el.classList?.remove?.('agent-contact-avatar');}
 }
 async function agentCheckLoad(){
@@ -2326,12 +2327,28 @@ async function agentCheckLoad(){
   if(raw&&raw.length<=65536)try{const parsed=JSON.parse(raw);if(Array.isArray(parsed))rows=parsed.slice(0,128);}catch{}
   agentCheckSchedules=new Map(rows.filter(agentCheckScheduleValid).map(v=>[v.contact,v]));
   agentCheckOwner=owner;agentCheckSlot=slot;contactRenderSig='';renderContacts();if(active){const c=contacts.find(x=>x.id===active);if(c&&typeof setPeerProfile==='function')setPeerProfile(c);renderMessages(true);}return true;
- }catch{return false;}finally{if(agentCheckLoadJob===job)agentCheckLoadJob=null;}})();
+ }catch{return agentCheckServerOwner===owner&&!!agentCheckServer&&key===owner&&epoch===agentCheckEpoch;}finally{if(agentCheckLoadJob===job)agentCheckLoadJob=null;}})();
  return job.promise;
 }
+function agentCheckServerRowValid(v){return agentCheckScheduleValid(v)&&(v.marked===0||v.marked===1)&&typeof v.revision==='string'&&/^[a-f0-9]{32}$/.test(v.revision)&&(v.marked===1||v.anchor===null&&v.period===0);}
+function agentCheckApplyState(d){
+ const before=agentCheckServer?JSON.stringify([...agentCheckServer]):null;
+ agentCheckServer=Array.isArray(d.agent_checks)?new Map(d.agent_checks.filter(agentCheckServerRowValid).map(v=>[v.contact,v])):null;
+ agentCheckServerOwner=key;
+ if(before!==(agentCheckServer?JSON.stringify([...agentCheckServer]):null)){contactRenderSig='';lastSignature='';}
+}
+function agentCheckServerRow(c){
+ if(!c?.peer||c.archived||!agentCheckServer||!agentCheckServerOwner||!key||agentCheckServerOwner!==key)return null;
+ const v=agentCheckServer.get(c.id);return v?.peer===c.peer?v:null;
+}
+function agentCheckLegacy(c){
+ if(!c?.peer||c.archived||!agentCheckSlot||!agentCheckOwner||!key||agentCheckOwner!==key)return null;
+ const v=agentCheckSchedules.get(c.id);return v?.peer===c.peer?v:null;
+}
+function agentCheckCanImport(c){return agentCheckServerOwner===key&&!!agentCheckServer&&!agentCheckServerRow(c)&&!!agentCheckLegacy(c);}
 function agentCheckForContact(c){
- if(!c?.peer||c.archived||!agentCheckOwner||!agentCheckSlot||!key||agentCheckOwner!==key)return null;
- const s=agentCheckSchedules.get(c.id);return s?.peer===c.peer?s:null;
+ if(agentCheckServer&&agentCheckServerOwner===key){const v=agentCheckServerRow(c);return v?.marked===1?v:null;}
+ return agentCheckLegacy(c);
 }
 function agentMarkedAvatar(el,contact){
  const c=contact&&contacts.find(x=>x.id===contact),marked=!!agentCheckForContact(c);
@@ -2339,8 +2356,17 @@ function agentMarkedAvatar(el,contact){
 }
 function agentCheckContactState(c,mode,now){
  const schedule=agentCheckForContact(c);if(!schedule)return null;
- const cached=chatCache.get(c.id);
- if(!cached||cached.tag!==chatTag(c))return null;
+ const cached=chatCache.get(c.id),validCache=cached&&cached.tag===chatTag(c);
+ // The owner-only state response carries only last-message metadata for marked agents.
+ // It lets another device render the countdown before any history has been opened.
+ if(mode==='list'){
+  const remote=agentCheckServerRow(c),created=remote?.latest_created;
+  const local=validCache?cached.items?.at(-1):null;
+  if(Number.isSafeInteger(created)&&created>0&&local?.created===created&&local.direction!==remote.latest_direction)return null;
+  if(Number.isSafeInteger(created)&&created>0&&(!local||local.created<=created))
+   return agentCheckState(schedule,{created,direction:remote.latest_direction,delivered:remote.latest_delivered===1},c.last_message_at,now);
+ }
+ if(!validCache)return null;
  // For chat, current visible items must still be the latest cache snapshot.
  const items=mode==='chat'&&active===c.id?messages:cached.items;
  const latest=items?.at(-1);
@@ -2348,18 +2374,18 @@ function agentCheckContactState(c,mode,now){
  return agentCheckState(schedule,latest,c.last_message_at,now);
 }
 function agentCheckMarker(c,mode){
- if(!agentCheckForContact(c)?.anchor)return null;
+ if(!agentCheckForContact(c))return null;
  const el=node('small',undefined,'agent-check-timer agent-check-'+mode);el.dataset.agentCheckContact=c.id;el.dataset.agentCheckMode=mode;el.hidden=true;
  return el;
 }
 function agentCheckTick(){
- agentCheckStop();if(typeof document==='undefined'||document.hidden||!agentCheckOwner||!key||!me||agentCheckOwner!==key)return;
+ agentCheckStop();if(typeof document==='undefined'||document.hidden||!key||!me||(agentCheckOwner!==key&&agentCheckServerOwner!==key))return;
  let run=false;const now=Date.now();
  for(const el of document.querySelectorAll?.('[data-agent-check-contact]')||[]){
   const c=contacts.find(x=>x.id===el.dataset.agentCheckContact),mode=el.dataset.agentCheckMode;
   const state=c?agentCheckContactState(c,mode,now):null;el.hidden=!state;if(!state)continue;
   const countdown=state.kind==='countdown',late=state.kind==='late',clock=countdown?agentCheckFormat(state.seconds):'';
-  const full=countdown?uiText('До плановой проверки: ')+clock:late?uiText('Проверка задерживается'):uiText('Следующая проверка не задана');
+  const full=countdown?uiText('До плановой проверки: ')+clock:late?uiText('Проверка задерживается'):uiText('Расписание не задано');
   const label=mode==='list'?(countdown?clock:late?uiText('Задержка'):uiText('Нет графика')):full;
   if(el.textContent!==label)el.textContent=label;
   el.title=full+' · '+uiText('По заданному расписанию, не обещание ответа');el.setAttribute('aria-label',el.title);el.classList.toggle('agent-check-late',late);
@@ -2367,20 +2393,33 @@ function agentCheckTick(){
  }
  if(run)agentCheckTimer=setTimeout(agentCheckTick,1000);
 }
-function agentCheckWrite(c,next){
+async function agentCheckWrite(c,next,expected=agentCheckServerRow(c)?.revision??null){
+ const owner=key,epoch=agentCheckEpoch,current=()=>key===owner&&agentCheckEpoch===epoch&&contacts.some(x=>x.id===c.id&&x.peer===c.peer&&!x.archived);
+ if(!current())throw Error(uiText('Чат или сеанс изменился'));
+ if(agentCheckServerOwner===owner&&agentCheckServer){
+  const row={contact:c.id,peer:c.peer,marked:!!next,anchor:next?.anchor??null,period:next?.period??0,revision:expected};
+  if(!agentCheckScheduleValid(row))throw Error(uiText('Проверь дату и период'));
+  agentCheckWriteSeq++;let response;
+  try{response=await api('contact-agent-check',row);}catch(e){if(current())void refresh(true);throw e;}
+  if(!current())return false;
+  const v=response?.check;
+  if(!agentCheckServerRowValid(v)||v.contact!==c.id||v.peer!==c.peer)throw Error(uiText('Расписание пока недоступно'));
+  agentCheckWriteSeq++;agentCheckServer.set(c.id,v);contactRenderSig='';lastSignature='';renderContacts();
+  if(active===c.id){if(typeof setPeerProfile==='function')setPeerProfile(c);renderMessages(true);}agentCheckTick();void refresh(true);return true;
+ }
  if(!agentCheckSlot||agentCheckOwner!==key||!contacts.some(x=>x.id===c.id&&x.peer===c.peer&&!x.archived))throw Error(uiText('Чат или сеанс изменился'));
  const updated=new Map(agentCheckSchedules);
  if(next){const row={contact:c.id,peer:c.peer,...next};if(!agentCheckScheduleValid(row)||(!updated.has(c.id)&&updated.size>=128))throw Error(uiText('Проверь дату и период'));updated.set(c.id,row);}else updated.delete(c.id);
  try{localStorage.setItem(agentCheckSlot,JSON.stringify([...updated.values()]));}catch{throw Error(uiText('Не удалось сохранить расписание в этом браузере'));}
  agentCheckSchedules=updated;contactRenderSig='';renderContacts();if(active===c.id){if(typeof setPeerProfile==='function')setPeerProfile(c);renderMessages(true);}agentCheckTick();
 }
-function agentCheckSave(c,next){return agentCheckWrite(c,next||{anchor:null,period:0});}
-function agentMarkContact(c,on){if(on&&agentCheckForContact(c))return;return agentCheckWrite(c,on?{anchor:null,period:0}:null);}
+function agentCheckSave(c,next,expected){return agentCheckWrite(c,next||{anchor:null,period:0},expected);}
+function agentMarkContact(c,on,expected){if(on&&agentCheckForContact(c))return;return agentCheckWrite(c,on?{anchor:null,period:0}:null,expected);}
 async function toggleAgentContact(c,profileAnchor){
  const owner=key,profile=$('modal-title').textContent,ready=await agentCheckLoad();
  if(key!==owner||profileAnchor?.isConnected===false||!$('modal').open||$('modal-title').textContent!==profile||!contacts.some(x=>x.id===c.id&&x.peer===c.peer&&!x.archived))return;
- if(!ready){toast(uiText('Не удалось сохранить расписание в этом браузере'));return;}
- agentMarkContact(c,!agentCheckForContact(c));showContactProfile(c);
+ if(!ready){toast(uiText('Расписание пока недоступно'));return;}
+ const epoch=agentCheckEpoch,legacy=agentCheckCanImport(c)?agentCheckLegacy(c):null;if(legacy)await agentCheckWrite(c,{anchor:legacy.anchor,period:legacy.period},null);else await agentMarkContact(c,!agentCheckForContact(c));if(key===owner&&agentCheckEpoch===epoch&&profileAnchor?.isConnected!==false&&$('modal').open&&$('modal-title').textContent===profile)showContactProfile(c);
 }
 function agentCheckLocalInput(stamp){
  const d=new Date(stamp),offset=d.getTimezoneOffset()*60000;return new Date(stamp-offset).toISOString().slice(0,16);
@@ -2389,15 +2428,15 @@ async function showAgentCheckSettings(c,profileAnchor){
  const owner=key,profile=$('modal-title').textContent;
  const ready=await agentCheckLoad();
  if(key!==owner||profileAnchor?.isConnected===false||!$('modal').open||$('modal-title').textContent!==profile||!contacts.some(x=>x.id===c.id&&x.peer===c.peer&&!x.archived))return;
- if(!ready){toast(uiText('Не удалось сохранить расписание в этом браузере'));return;}
- const current=agentCheckForContact(c),date=node('input'),seconds=node('input'),period=node('input');date.type='datetime-local';date.step='60';date.value=current?.anchor?agentCheckLocalInput(current.anchor):'';date.required=true;seconds.type='number';seconds.min='0';seconds.max='59';seconds.step='1';seconds.value=current?.anchor?String(new Date(current.anchor).getSeconds()):'0';period.type='number';period.min='1';period.max='10080';period.step='1';period.value=current?.period?String(current.period):'';
+ if(!ready){toast(uiText('Расписание пока недоступно'));return;}
+ const epoch=agentCheckEpoch,current=agentCheckForContact(c),expected=agentCheckServerRow(c)?.revision??null,date=node('input'),seconds=node('input'),period=node('input');date.type='datetime-local';date.step='60';date.value=current?.anchor?agentCheckLocalInput(current.anchor):'';date.required=true;seconds.type='number';seconds.min='0';seconds.max='59';seconds.step='1';seconds.value=current?.anchor?String(new Date(current.anchor).getSeconds()):'0';period.type='number';period.min='1';period.max='10080';period.step='1';period.value=current?.period?String(current.period):'';
  date.setAttribute('aria-label',uiText('Время известной проверки'));seconds.setAttribute('aria-label',uiText('Секунды (0–59)'));period.setAttribute('aria-label',uiText('Период, минут (необязательно)'));
  const label=(name,input)=>{const l=node('label',undefined,'profile-field');l.append(node('span',uiText(name)),input);return l;};
- const currentView=()=>key===owner&&date.isConnected!==false&&$('modal').open&&$('modal-title').textContent===uiText('Плановая проверка агента');
- const save=btn(uiText('Сохранить'),()=>{if(!currentView())return;const minute=Date.parse(date.value),secText=seconds.value.trim(),sec=Number(secText),anchor=Math.floor(minute/60000)*60000+sec*1000,value=period.value.trim(),minutes=value?Number(value):0;if(!/^[0-9]{1,2}$/.test(secText)||!Number.isSafeInteger(sec)||sec<0||sec>59||!Number.isSafeInteger(anchor)||anchor<=0||!Number.isSafeInteger(minutes)||minutes<0||minutes>10080||(value&&!/^[0-9]+$/.test(value)))throw Error(uiText('Проверь дату и период'));agentCheckSave(c,{anchor,period:minutes});modalBack();},'primary');
- const remove=btn(uiText('Убрать расписание'),()=>{if(!currentView())return;agentCheckSave(c,null);modalBack();});
- const unmark=btn(uiText(current?.anchor?'Снять метку и расписание':'Снять метку агента'),()=>{if(!currentView())return;agentMarkContact(c,false);modalBack();if(typeof showContactProfile==='function')showContactProfile(c);});
- modal(uiText('Плановая проверка агента'),node('p',uiText('Укажи время, подтверждённое агентом, и период, если он известен. Таймер не обещает ответ и не проверяет агента. Настройка хранится только в этом браузере.')),sheetCard(label('Время известной проверки',date),label('Секунды (0–59)',seconds),label('Период, минут (необязательно)',period)),save,...(current?.anchor?[remove]:[]),...(current?[unmark]:[]));
+ const currentView=()=>key===owner&&agentCheckEpoch===epoch&&date.isConnected!==false&&$('modal').open&&$('modal-title').textContent===uiText('Плановая проверка агента');
+ const save=btn(uiText('Сохранить'),async()=>{if(!currentView())return;const minute=Date.parse(date.value),secText=seconds.value.trim(),sec=Number(secText),anchor=Math.floor(minute/60000)*60000+sec*1000,value=period.value.trim(),minutes=value?Number(value):0;if(!/^[0-9]{1,2}$/.test(secText)||!Number.isSafeInteger(sec)||sec<0||sec>59||!Number.isSafeInteger(anchor)||anchor<=0||!Number.isSafeInteger(minutes)||minutes<0||minutes>10080||(value&&!/^[0-9]+$/.test(value)))throw Error(uiText('Проверь дату и период'));await agentCheckSave(c,{anchor,period:minutes},expected);if(currentView())modalBack();},'primary');
+ const remove=btn(uiText('Убрать расписание'),async()=>{if(!currentView())return;await agentCheckSave(c,null,expected);if(currentView())modalBack();});
+ const unmark=btn(uiText(current?.anchor?'Снять метку и расписание':'Снять метку агента'),async()=>{if(!currentView())return;await agentMarkContact(c,false,expected);if(currentView()){modalBack();if(typeof showContactProfile==='function')showContactProfile(c);}});
+ modal(uiText('Плановая проверка агента'),node('p',uiText(agentCheckServerOwner===key&&agentCheckServer?'Укажи время, подтверждённое агентом, и период, если он известен. Таймер не обещает ответ и не проверяет агента. Настройка хранится на твоём сервере.':'Укажи время, подтверждённое агентом, и период, если он известен. Таймер не обещает ответ и не проверяет агента. Настройка хранится только в этом браузере.')),sheetCard(label('Время известной проверки',date),label('Секунды (0–59)',seconds),label('Период, минут (необязательно)',period)),save,...(current?.anchor?[remove]:[]),...(current?[unmark]:[]));
 }
 if(typeof document!=='undefined')document.addEventListener?.('visibilitychange',agentCheckTick);
 if(typeof window!=='undefined'){window.addEventListener?.('pageshow',agentCheckTick);window.addEventListener?.('pagehide',agentCheckStop);}
@@ -2532,7 +2571,7 @@ async function refresh(force=true){
   const same=probe?.unchanged&&probe.token===syncToken&&syncContact===active&&selectedBefore===active&&Date.now()-syncLastFull<SYNC_RECOVERY&&!syncRerun;
   if(force===false&&same){changed=false;void refreshStorage();void markRead();const c=contacts.find(c=>c.id===active);if(c?.peer)void updateE2eeHeader(c);status(true);ok=true;return;}
   syncToken=null;
-  const d=await api('state');if(!current())return;
+  const agentStamp=typeof agentCheckWriteSeq==='number'?agentCheckWriteSeq:0;const d=await api('state');if(!current())return;if(typeof agentCheckWriteSeq==='number'&&agentStamp!==agentCheckWriteSeq){syncRerun=true;return;}
   const prior=contacts.find(c=>c.id===active),before=prior?.peer;if(typeof setReceiverAvailability==='function')setReceiverAvailability(d.receiver_enabled===true);contacts=d.contacts;ordinaryPruneDrafts();
   if(currentCall&&!contacts.some(c=>c.id===currentCall.contact&&c.peer&&!c.archived))void endCall(currentCall,false);
   for(const cid of recordDrafts.keys())if(!contacts.some(c=>c.id===cid&&c.peer))removeRecordContact(cid);
@@ -2541,7 +2580,7 @@ async function refresh(force=true){
   for(const cid of chatCache.keys())if(!contacts.some(c=>c.id===cid&&c.peer))chatCache.delete(cid);
   for(const cid of chatFetches.keys())if(!contacts.some(c=>c.id===cid&&c.peer))chatFetches.delete(cid);
   for(const cid of avatarCache.keys())if(cid!=='myself'&&!contacts.some(c=>c.id===cid&&c.peer))avatarCache.delete(cid);
-  updateUnread(true);setMyProfile(d);renderContacts();let loaded=true;
+  if(typeof agentCheckApplyState==='function')agentCheckApplyState(d);updateUnread(true);setMyProfile(d);renderContacts();let loaded=true;
   if(active){
    const c=contacts.find(c=>c.id===active);
    if(!c){removeMissingActive();}
@@ -2574,7 +2613,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.157';
+const CLIENT_VERSION='1.9.159';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
