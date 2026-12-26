@@ -484,3 +484,33 @@ test('P2 expired rejoin lost ACK recovers same active membership; fabricated ref
  assert.equal(b.local.prepare('SELECT count(*) n FROM gm_rejoin_pending').get().n,0);
  assert.equal((await sync(b,group)).status,'synced');
 });
+
+test('gated group media: authenticated atomic upload, legacy readable descriptor, explicit fetch, joined/revoked and quota guards',async t=>{
+ const {a,b,c,ab,ac}=await fixture(t),group=await create(a);
+ const media=(n,op,body,auth)=>call(n,'/api/group-media/'+op,{group,...body},auth);
+ const direct=(i,op,body,auth=activeFor(i))=>a.implementation.fetch(new Request(a.origin+'/federation/group-media/'+op,{method:'POST',headers:{authorization:'Bearer '+auth,'content-type':'application/json','x-svyaz-group':group,'x-svyaz-member':i.member,'x-svyaz-origin':i.recipient},body:JSON.stringify({group,member:i.member,from:i.recipient,...body})}),a.env);
+ const box=(name,...pieces)=>{const data=Buffer.concat(pieces),h=Buffer.alloc(8);h.writeUInt32BE(data.length+8);h.write(name,4);return Buffer.concat([h,data]);};
+ const ftyp=box('ftyp',Buffer.from('isom0000isom')),hdlr=box('hdlr',Buffer.concat([Buffer.alloc(8),Buffer.from('soun')])),track=box('moov',box('trak',box('mdia',hdlr))),blob=Buffer.concat([ftyp,track,box('mdat',Buffer.alloc(300000,7))]);
+ const digest=Buffer.from(await crypto.subtle.digest('SHA-256',blob)).toString('hex'),request={id:id(800),mime:'audio/mp4',digest,data:blob.toString('base64'),consent:true};
+ assert.equal((await media(a,'send',request)).status,404);a.env.SVYAZ_GROUP_MEDIA=b.env.SVYAZ_GROUP_MEDIA=c.env.SVYAZ_GROUP_MEDIA='1';
+ assert.equal((await media(a,'send',request,'wrong')).status,401);
+ for(const variant of [{mime:'video/mp4'},{digest:'a'.repeat(64)},{consent:false},{data:'<svg/>'}])assert.equal((await media(a,'send',{...request,...variant})).status,400);
+ const uploads=await Promise.all([media(a,'send',request),media(a,'send',request)]),first=await ok(uploads[0]);assert.equal((await ok(uploads[1])).seq,first.seq);
+ assert.equal(first.seq,2);assert.equal(a.local.prepare('SELECT count(*) n FROM gm_recording_parts').get().n,2);
+ assert.equal((await ok(await media(a,'get',{seq:first.seq}))).data,request.data);
+ const bi=await invite(a,group,ab);await accept(b,bi);await syncAll(b,group);
+ assert.equal((await media(b,'get',{seq:first.seq})).status,404);assert.equal((await direct(bi,'get',{seq:first.seq})).status,404);assert.equal((await direct(bi,'get',{seq:first.seq},'f'.repeat(64))).status,403);
+ const second=await ok(await media(b,'send',{...request,id:id(801)}));await syncAll(b,group);
+ assert.equal((await ok(await media(b,'get',{seq:second.seq}))).data,request.data);
+ const event2=(await view(b,group)).events.find(x=>x.seq===second.seq);assert.equal(event2.body.text,'[Голосовое сообщение]');assert.deepEqual(event2.body.recording,{v:1,mime:request.mime,size:blob.length,digest});
+ assert.equal((await ok(await media(a,'get',{seq:second.seq}))).digest,digest);
+ const ci=await invite(a,group,ac);await accept(c,ci);await syncAll(c,group);
+ assert.equal((await media(c,'get',{seq:second.seq})).status,404);
+ const third=await ok(await media(a,'send',{...request,id:id(802)}));await syncAll(c,group);assert.equal((await ok(await media(c,'get',{seq:third.seq}))).data,request.data);
+ await ok(await event(a,group,id(803),'kick',{},ci.member));assert.equal((await media(c,'get',{seq:third.seq})).status,403);assert.equal((await direct(ci,'get',{seq:third.seq})).status,403);assert.equal((await media(c,'send',{...request,id:id(804)})).status,403);
+ assert.equal(a.local.prepare('SELECT count(*) n FROM messages').get().n,0);assert.equal(a.local.prepare('SELECT count(*) n FROM gm_recordings').get().n,3);
+ const forged=await ok(await event(a,group,id(805),'message',{text:'[Голосовое сообщение]',recording:event2.body.recording}));assert.equal((await view(a,group)).events.find(e=>e.seq===forged.seq).body.recording,undefined);assert.equal((await media(a,'get',{seq:forged.seq})).status,404);assert.equal((await media(a,'send',{...request,id:id(805)})).status,409);
+ const owner=a.local.prepare('SELECT owner_member FROM gm_groups WHERE id=?').get(group).owner_member;for(let i=0;i<8;i++)a.local.prepare('INSERT INTO gm_recordings(group_id,actor,client_id,generation,mime,size,digest,created) VALUES(?,?,?,?,?,?,?,?)').run(group,owner,id(820+i),id(840+i),'video/mp4',2097152,digest,Date.now());
+ const before=a.local.prepare('SELECT seq FROM gm_groups WHERE id=?').get(group).seq;assert.equal((await media(a,'send',{...request,id:id(806)})).status,409);assert.equal(a.local.prepare('SELECT seq FROM gm_groups WHERE id=?').get(group).seq,before);a.local.prepare('DELETE FROM gm_recordings WHERE seq IS NULL').run();
+ await ok(await api(a,'clear',{group,confirm:true}));assert.equal((await media(a,'get',{seq:third.seq})).status,404);await syncAll(b,group);assert.equal((await ok(await media(b,'get',{seq:third.seq}))).digest,digest);
+});

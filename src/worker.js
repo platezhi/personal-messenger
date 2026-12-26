@@ -3,6 +3,7 @@ import {receiverEnabled,receiverIngress,receiverOwner,pruneReceiverEvents} from 
 import {telegramReceiverIngress} from './telegram-receiver.js';
 import {parseOfficeArtifact} from '../public/office-artifacts.js';
 import {groupAiOwner} from './group-ai.js';
+import {groupMediaReady,groupMediaEndpoint,groupRecordingDescriptor} from './group-media.js';
 const encoder = new TextEncoder();
 const token = (size=32) => Array.from(crypto.getRandomValues(new Uint8Array(size)), n=>n.toString(16).padStart(2,'0')).join('');
 const validId = x => typeof x === 'string' && /^[a-f0-9]{32}$/.test(x);
@@ -1625,7 +1626,7 @@ function gmValidateEvent(e){
  let body,target=e.target??null;
  if(e.kind==='join'){const name=gmName(e.body?.name);if(!name||target!==null)return null;body=JSON.stringify({name});}
  else if(e.kind==='create'){const meta=gmMetadata(e.body);if(!meta||target!==null)return null;body=JSON.stringify(meta);}
- else{const v=gmEventInput(e);if(!v)return null;body=v.body;target=v.target;}
+ else{const v=gmEventInput(e);if(!v)return null;const recording=e.kind==='message'&&groupRecordingDescriptor(e.body);body=recording?JSON.stringify(recording):v.body;target=v.target;}
  return {seq:e.seq,actor:e.actor,clientId:e.clientId,kind:e.kind,body,target,created:e.created};
 }
 async function gmApplySync(db,m,response,lease){
@@ -1946,6 +1947,7 @@ async function gmUnreadRead(db,origin,host,state,b){
  await db.batch(statements);
  const result=await first(db,'SELECT '+p.count+' AS unread FROM '+p.table+' s WHERE '+guard,...guardArgs);return result?json({unread:result.unread}):err('Состав группы изменился. Обнови переписку.',409);
 }
+function gmRecordingRoute(r,env,url,federated=false){return groupMediaEndpoint(r,env,url,{json,err,first,rows,payload,batch:gmBatch,token,validSecret,safePeer,bearer,secretHash:gmSecretHash,budget:gmBudget,hostAuth:gmHostAuth},federated);}
 async function gmOwner(r,env,url){
  if(!gmEnabled(env))return err('Не найдено',404);if(r.method!=='POST')return err('Метод не поддерживается',405);
  const db=env.DB,origin=url.origin,op=url.pathname.slice('/api/groups/'.length);
@@ -1989,19 +1991,20 @@ async function gmOwner(r,env,url){
   return json({ok:true,warning:'Очистка только локального представления; хост и другие участники могут хранить прошлые копии.'});
  }
  if(op==='state'){
+  const mediaSupported=await groupMediaReady(env,first);
   const after=b.after??0;if(!gmCursor(after))return gmError('group_cursor','Некорректный курсор',400);
   if(g){const result=await gmBatch(db,[['SELECT * FROM gm_groups WHERE id=? AND origin=?',g.id,origin],['SELECT e.seq,e.actor,e.client_id,e.kind,e.body,e.target,e.created FROM gm_events e JOIN gm_groups g ON g.id=e.group_id WHERE g.id=? AND g.origin=? AND e.seq>MAX(g.clear_seq,?) ORDER BY e.seq LIMIT 20',g.id,origin,after],["SELECT member_id,name,role FROM gm_members WHERE group_id=? AND status='active' ORDER BY member_id",g.id],["SELECT m.member_id,m.contact_id,m.expires,CASE WHEN m.invite_nonce IS NOT NULL THEN 1 ELSE 0 END AS recoverable FROM gm_members m JOIN gm_groups g ON g.id=m.group_id JOIN gm_members a ON a.group_id=g.id AND a.member_id=g.owner_member WHERE m.group_id=? AND m.status='invited' AND m.expires>? AND g.archived=0 AND a.role='admin' AND a.status='active' ORDER BY m.expires",g.id,Date.now()]]);const fresh=gmRows(result[0])[0],events=gmRows(result[1]),members=gmRows(result[2]);
    // Optional host-owner UI metadata: local contact IDs only. No membership
    // origin, secret, nonce or contact identifier is added to federation state.
    const inviteContacts=b.invitePicker===true&&members.some(m=>m.member_id===fresh.owner_member&&m.role==='admin')&&!fresh.archived
     ?gmRows((await gmBatch(db,[["SELECT DISTINCT c.id AS contact,m.status FROM gm_members m JOIN contacts c ON c.peer=m.origin AND c.archived=0 WHERE m.group_id=? AND (m.status='active' OR (m.status='invited' AND m.expires>?)) ORDER BY c.id",g.id,Date.now()]]))[0]):null;
-   return json({group:gmPublicGroup(fresh),hosted:true,member:fresh.owner_member,members:members.map(gmPublicMember),...(inviteContacts?{inviteContacts}:{}),invitations:gmRows(result[3]).map(i=>({member:i.member_id,contact:i.contact_id,expires:i.expires,recoverable:!!i.recoverable})),...await gmUnreadDecorate(db,true,origin,fresh,events),cursor:fresh.seq,clearSeq:fresh.clear_seq,more:(events.at(-1)?.seq??Math.max(fresh.clear_seq,after))<fresh.seq,warning:gmWarning});}
+   return json({group:gmPublicGroup(fresh),hosted:true,...(mediaSupported?{mediaSupported:true}:{}),member:fresh.owner_member,members:members.map(gmPublicMember),...(inviteContacts?{inviteContacts}:{}),invitations:gmRows(result[3]).map(i=>({member:i.member_id,contact:i.contact_id,expires:i.expires,recoverable:!!i.recoverable})),...await gmUnreadDecorate(db,true,origin,fresh,events),cursor:fresh.seq,clearSeq:fresh.clear_seq,more:(events.at(-1)?.seq??Math.max(fresh.clear_seq,after))<fresh.seq,warning:gmWarning});}
   const result=await gmBatch(db,[
    ['SELECT * FROM gm_local WHERE group_id=? AND local_origin=?',m.group_id,origin],
    ['SELECT e.seq,e.actor,e.client_id,e.kind,e.body,e.target,e.created FROM gm_local_events e JOIN gm_local l ON l.group_id=e.group_id WHERE l.group_id=? AND l.local_origin=? AND e.seq>MAX(l.clear_seq,?) AND e.seq<=l.cursor ORDER BY e.seq LIMIT 20',m.group_id,origin,after],
    ['SELECT p.client_id,p.kind,p.body,p.target,p.status,p.error FROM gm_pending p JOIN gm_local l ON l.group_id=p.group_id WHERE l.group_id=? AND l.local_origin=? ORDER BY p.created,p.client_id LIMIT 50',m.group_id,origin]
   ]),fresh=gmRows(result[0])[0],events=gmRows(result[1]),pending=gmRows(result[2]);if(!fresh)return err('Не найдено',404);
-  return json({group:gmPublicGroup(fresh),hosted:false,member:fresh.member_id,status:fresh.status,rejoinExpired:!!await first(db,'SELECT 1 FROM gm_rejoin_pending WHERE group_id=? AND old_member=? AND old_status=? AND expires<=?',fresh.group_id,fresh.member_id,fresh.status,Date.now()),role:fresh.role,members:JSON.parse(fresh.members),...await gmUnreadDecorate(db,false,origin,fresh,events),cursor:fresh.cursor,clearSeq:fresh.clear_seq,pending:pending.map(x=>({clientId:x.client_id,kind:x.kind,body:JSON.parse(x.body),target:x.target,status:x.status,error:x.error})),more:(events.at(-1)?.seq??Math.max(fresh.clear_seq,after))<fresh.cursor,warning:gmWarning});
+  return json({group:gmPublicGroup(fresh),hosted:false,...(mediaSupported?{mediaSupported:true}:{}),member:fresh.member_id,status:fresh.status,rejoinExpired:!!await first(db,'SELECT 1 FROM gm_rejoin_pending WHERE group_id=? AND old_member=? AND old_status=? AND expires<=?',fresh.group_id,fresh.member_id,fresh.status,Date.now()),role:fresh.role,members:JSON.parse(fresh.members),...await gmUnreadDecorate(db,false,origin,fresh,events),cursor:fresh.cursor,clearSeq:fresh.clear_seq,pending:pending.map(x=>({clientId:x.client_id,kind:x.kind,body:JSON.parse(x.body),target:x.target,status:x.status,error:x.error})),more:(events.at(-1)?.seq??Math.max(fresh.clear_seq,after))<fresh.cursor,warning:gmWarning});
  }
  return err('Не найдено',404);
 }
@@ -2018,6 +2021,7 @@ export default {async scheduled(_event,env,ctx){if(receiverEnabled(env)&&Number.
  if(p==='/qr-lib.js'&&r.method==='GET')return new Response(qrCodeModule,{headers:{...baseHeaders,'Content-Type':'application/javascript; charset=utf-8'}});
  if(p==='/sw.js'&&r.method==='GET')return new Response(pushScript,{headers:{...baseHeaders,'Content-Type':'application/javascript; charset=utf-8','Service-Worker-Allowed':'/'}});
  if(!p.startsWith('/api/')&&!p.startsWith('/federation/')){const res=await env.ASSETS.fetch(r);const h=new Headers(res.headers);for(const [k,v] of Object.entries(baseHeaders))h.set(k,v);return new Response(res.body,{status:res.status,headers:h});}
+ if(p.startsWith('/federation/group-media/'))return await gmRecordingRoute(r,env,url,true);
  if(p.startsWith('/federation/groups/'))return await gmFederation(r,env,url);
  if(p.startsWith('/federation/')){if(r.method!=='POST')return err('Метод не поддерживается',405);const limited=await federationPreflight(r,env,url);if(limited)return limited;return p==='/federation/media-part'?await mediaFederatedPart(r,env,url):await federation(r,env,url,ctx);}
  if(typeof env.OWNER_KEY!=='string'||env.OWNER_KEY.length<24||env.OWNER_KEY==='REPLACE_WITH_YOUR_OWN_RANDOM_KEY')return err('Установите секрет OWNER_KEY в Cloudflare (минимум 24 символа)',503);
@@ -2025,6 +2029,7 @@ export default {async scheduled(_event,env,ctx){if(receiverEnabled(env)&&Number.
  if(p==='/api/grok-access')return await checkGrokAccess(r,env,url);
  if(p.startsWith('/api/receiver/'))return await receiverOwner(r,env,url,json);
  if(p.startsWith('/api/group-ai/'))return await groupAiOwner(r,env,url,{json,err,first,rows,run,payload,config:aiDialogConfig,validModel:(p,m)=>p==='gpt'?gptModels.has(m):otherProvider(p)&&otherAgentModels[p].includes(m),openKey:openGptKey,validKey:(p,s)=>p==='gpt'?validGptKey(s):validOtherAgentKey(p,s),redact:redactAgentText,call:callConfiguredAgent});
+ if(p.startsWith('/api/group-media/'))return await gmRecordingRoute(r,env,url);
  if(p.startsWith('/api/groups/'))return await gmOwner(r,env,url);
  if(p.startsWith('/api/ai-image/'))return await privateImageOwner(r,env,url,{json,err,first,run,payload,config:gptConfig,openKey:openGptKey,validKey:validGptKey,redact:redactAgentText,baseHeaders});
  if(p.startsWith('/api/ai-dialogs/'))return await aiDialogOwner(r,env,url);
