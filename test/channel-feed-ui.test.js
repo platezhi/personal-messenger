@@ -13,7 +13,7 @@ function fixture(options={}){
  const modal=el('dialog'),body=el('div'),appNode=el('main'),slot=el('div');const requests=[],opens=[],photoFetches=[],observers=[];let fail=false;
  const io=class{constructor(callback,opts){this.callback=callback;this.opts=opts;this.targets=new Set();observers.push(this);}observe(target){this.targets.add(target);}unobserve(target){this.targets.delete(target);}disconnect(){this.targets.clear();}emit(target,visible){this.callback([{target,isIntersecting:visible}]);}};
  const ctx=vm.createContext({URL,Date,encodeURIComponent,AbortController,setTimeout,clearTimeout,document:{hidden:false},...(options.photos?{IntersectionObserver:io}:{}),fetch:async(url,init)=>{photoFetches.push({url,init});return new Response(new Uint8Array([255,216,255,217]),{headers:{'content-type':'image/jpeg','content-length':'4'}});},aiAnalysisB64:raw=>Buffer.from(raw).toString('base64'),key:'owner',me:'Owner',homeSection:'chats',aiDialogFilter:'channels',contactRenderSig:'',node:el,uiText:x=>x,uiLocale:()=> 'ru',uiIcon:()=>el('svg'),agentInfo:{gpt:{name:'GPT'}},id:()=>draft,$:id=>({'app':appNode,'modal':modal,'modal-body':body,'group-chat-heading':slot})[id],window:{open:(...args)=>opens.push(args)},modal:(title,...children)=>{modal.open=true;body.replaceChildren(...children);},closeModal:()=>{modal.open=false;body.replaceChildren();},btn:(title,fn,cl)=>Object.assign(el('button',title,cl),{onclick:fn}),renderContacts(){},api:async(path,row)=>{requests.push({path,row});if(path.startsWith('channels/posts?')){if(fail)throw Error('offline');return {channel,posts:[{channel:cid,id:pid,created,text:digest,source:'owner',...(options.photos?{photo:1}:{})}],more:false,nextBefore:null,avatarSupported:true,...(options.photos?{photoSupported:true}:{})};}if(path==='channels/post')return {post:{channel:cid,id:row.id,text:row.text,created:created+1,source:'owner'}};if(path==='channels/list')return {version:1,manualOnly:true,channels:[channel]};throw Error(path);}});
- vm.runInContext(code+'\nglobalThis.f={channelOpenFeed,channelPostSections,channelPostText,channelSourceUrl,channelPhotoRead};',ctx);
+ vm.runInContext(code+'\nglobalThis.f={channelOpenFeed,channelPostSections,channelPostText,channelSourceUrl,channelPhotoRead,channelHasUnread,channelReadMarkers};',ctx);
  return {ctx,body,modal,requests,opens,photoFetches,observers,setFail:v=>fail=v,find:p=>find(body,p),screen:()=>body.children[0]};
 }
 test('explicit digest headings become separate visual cards without rewriting or losing original source/body',()=>{
@@ -69,4 +69,12 @@ test('photo response actual byte count is checked, rejects MIME/declared length/
 test('channel source links are blue text on a transparent background in every state',()=>{
  const rules=[...css.matchAll(/#modal \.channel-source-link\{([^}]*)\}/g)];assert.equal(rules.length,2);for(const r of rules){assert.match(r[1],/background:transparent/);assert.match(r[1],/color:var\(--link\)/);assert.match(r[1],/box-shadow:none/);assert.match(r[1],/text-decoration:underline/);}
  assert.match(css,/#modal \.channel-source-link:focus-visible\{outline:2px solid var\(--link\)/);assert.match(css,/#modal \.channel-source-link:hover,#modal \.channel-source-link:active,#modal \.channel-source-link:focus-visible\{background:transparent;box-shadow:none\}/);
+});
+
+test('opening the resource marks the loaded channel only after successful response, not on error or hidden document',async()=>{
+ const x=fixture();assert.equal(x.ctx.f.channelHasUnread(channel),true);
+ x.setFail(true);await x.ctx.f.channelOpenFeed(cid);assert.equal(x.ctx.f.channelHasUnread(channel),true);
+ x.setFail(false);x.ctx.document.hidden=true;await x.ctx.f.channelOpenFeed(cid);assert.equal(x.ctx.f.channelHasUnread(channel),true);
+ x.ctx.document.hidden=false;await x.ctx.f.channelOpenFeed(cid);assert.equal(x.ctx.f.channelHasUnread(channel),false);
+ assert.equal(x.ctx.f.channelHasUnread({...channel,updated:channel.updated+1,posts:2}),true);
 });

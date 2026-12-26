@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-const source=app.slice(app.indexOf('async function aiDialogRefresh(){'),app.indexOf('function aiDialogVisible(q)'));
+const source=app.slice(app.indexOf('async function aiDialogRefresh(quiet=false){'),app.indexOf('function aiDialogVisible(q)'));
 function fixture(){
  const calls=[];
  const ctx=vm.createContext({key:'fixture-session',aiDialogEpoch:1,aiDialogEntry:true,aiDialogRows:[],aiDialogRefreshSeq:0,agentInfo:{gpt:{name:'GPT'}},contactRenderSig:'',aiDialogCurrent:(epoch,session)=>epoch===1&&session==='fixture-session',aiDialogFilterBar(){},renderContacts(){},uiText:x=>x,toast(){},api:()=>new Promise((resolve,reject)=>calls.push({resolve,reject}))});

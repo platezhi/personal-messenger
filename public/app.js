@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.169-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.171-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -1501,7 +1501,7 @@ function appendReceiverCards(list,sources){
  const sorted=[...list.children].filter(x=>x.dataset.chatUpdated!==undefined).sort((a,b)=>Number(b.dataset.chatUpdated)-Number(a.dataset.chatUpdated));for(const row of sorted)list.append(row);
 }
 // Separate owner-only AI chats; future source adapters can supply real categories.
-let aiDialogRows=[],aiDialogFilter='personal',homePersonalFilter='all',homeUnreadFilters={groups:'all',ai:'all',receiver:'all'},homeGroupUnreadSupported=false,homeAiUnreadSupported=false,homeTabSignature='',aiDialogEpoch=0,aiDialogView=0,aiDialogRefreshSeq=0,aiDialogEntry=false,aiDialogDrafts=new Map(),aiDialogBusy=new Set();
+let aiDialogRows=[],aiDialogFilter='personal',homePersonalFilter='all',homeUnreadFilters={groups:'all',ai:'all',receiver:'all',channels:'all'},homeGroupUnreadSupported=false,homeAiUnreadSupported=false,homeTabSignature='',aiDialogEpoch=0,aiDialogView=0,aiDialogRefreshSeq=0,aiDialogEntry=false,aiDialogDrafts=new Map(),aiDialogBusy=new Set();
 let aiImageSession=null;
 function disposeAiImageSession(){const x=aiImageSession;aiImageSession=null;if(!x)return;x.controller?.abort();if(x.blob)releaseMediaDownload(x.blob);x.block?.replaceChildren();x.block?.remove?.();}
 function aiDialogReset(){
@@ -1510,7 +1510,7 @@ function aiDialogReset(){
  const privateTitle=title=>typeof title==='string'&&(title.startsWith(uiText('Диалог · '))||title===uiText('Новый диалог ИИ')||title===uiText('Профиль ИИ')||Object.values(agentInfo).some(info=>title===info.name));
  if(($('modal')?.open&&privateTitle($('modal-title')?.textContent))||(typeof modalHistory!=='undefined'&&modalHistory.some(x=>privateTitle(x.title))))closeModal();
  aiDialogEntry=false;
- aiDialogRows=[];aiDialogFilter='personal';homePersonalFilter='all';homeUnreadFilters={groups:'all',ai:'all',receiver:'all'};homeAiUnreadSupported=false;homeTabSignature='';aiDialogDrafts.clear();aiDialogBusy.clear();
+ aiDialogRows=[];aiDialogFilter='personal';homePersonalFilter='all';homeUnreadFilters={groups:'all',ai:'all',receiver:'all',channels:'all'};homeAiUnreadSupported=false;homeTabSignature='';aiDialogDrafts.clear();aiDialogBusy.clear();
  aiDialogFilterBar();
 }
 function aiDialogCurrent(epoch,session){return aiDialogEpoch===epoch&&key===session&&!$('app').hidden;}
@@ -1521,6 +1521,7 @@ function homeUnreadKnown(source){
  if(source==='personal')return true;
  if(source==='groups')return homeGroupUnreadSupported;
  if(source==='ai')return homeAiUnreadSupported;
+ if(source==='channels')return typeof channelUnreadKnown==='function'&&channelUnreadKnown();
  if(source==='receiver')return receiverCatalog.filter(s=>s.active&&s.lastReceived>0&&(homeReceiverFilter==='all'||receiverCategory(s)===homeReceiverFilter)).every(s=>homeValidUnread(s.unreadCount));
  return false;
 }
@@ -1528,6 +1529,7 @@ function homeUnreadCount(source){
  if(source==='personal')return homeUnreadSum(contacts.filter(c=>c.peer))+(homeAiUnreadSupported?homeUnreadSum(aiDialogRows):0);
  if(source==='groups')return homeGroupUnreadSupported?homeUnreadSum(groupsMvpRows):null;
  if(source==='ai')return homeAiUnreadSupported?homeUnreadSum(aiDialogRows):null;
+ if(source==='channels')return typeof channelUnreadCount==='function'?channelUnreadCount():null;
  if(source==='receiver')return homeUnreadKnown(source)?homeUnreadSum(receiverCatalog.filter(s=>s.active&&s.lastReceived>0&&(homeReceiverFilter==='all'||receiverCategory(s)===homeReceiverFilter)),'unreadCount'):null;
  return null;
 }
@@ -1535,6 +1537,7 @@ function homeUnreadFilter(source=aiDialogFilter){return source==='personal'?home
 function homeSetUnreadFilter(source,value){if(source==='personal')homePersonalFilter=value;else homeUnreadFilters[source]=value;}
 function homeUnreadOnly(source=aiDialogFilter){return homeUnreadKnown(source)&&homeUnreadFilter(source)==='unread';}
 function homeUnreadLabel(count){return uiText('Непрочитанных: ')+count;}
+function homeFolderDot(){const dot=node('span',undefined,'home-folder-dot');dot.setAttribute('aria-hidden','true');return dot;}
 function homeUnreadBadge(count){const badge=node('span',count>99?'99+':String(count),'unread-badge');badge.setAttribute('aria-label',homeUnreadLabel(count));return badge;}
 // Only actually visible, authenticated unread bubbles generate receipts.
 function homeVisibleUnreadRows(area,attribute){
@@ -1624,11 +1627,11 @@ function aiDialogFilterBar(){
  if(visible&&toolbar&&sidebar&&toolbar.parentNode===sidebar&&filters.parentNode===sidebar&&filters.nextElementSibling!==toolbar)sidebar.insertBefore(filters,toolbar);
 
  if(visible){const label=choices.find(([v])=>v===aiDialogFilter)?.[1]||'Чаты';$('contacts-title').textContent=uiText(label);}
- const signature=JSON.stringify([visible,aiDialogFilter,homeUnreadFilter(),unreadKnown,unreadCount,aiDialogEntry,homeAiUnreadSupported,sourceSelection,sourceChoices,choices.map(([v,label])=>[v,uiText(label)])]);
+ const signature=JSON.stringify([visible,aiDialogFilter,homeUnreadFilter(),unreadKnown,unreadCount,aiDialogEntry,homeAiUnreadSupported,sourceSelection,sourceChoices,choices.map(([v,label])=>[v,uiText(label),homeUnreadCount(v)])]);
  if(homeTabSignature===signature)return;homeTabSignature=signature;tabs.replaceChildren();filters.replaceChildren();
  for(const [value,label] of choices){
   const b=btn(uiText(label),()=>setHomeChatCategory(value),'home-chat-tab');
-  b.dataset.category=value;b.setAttribute('aria-pressed',String(value===aiDialogFilter));tabs.append(b);
+  b.dataset.category=value;b.setAttribute('aria-pressed',String(value===aiDialogFilter));const count=homeUnreadCount(value);if(count>0){b.append(homeFolderDot());b.setAttribute('aria-label',uiText(label)+' · '+homeUnreadLabel(count));}tabs.append(b);
  }
  if(visible){
   const dots=node('div',undefined,'home-unread-dots');
@@ -1647,7 +1650,7 @@ function aiDialogFilterBar(){
   }
  }
 }
-async function aiDialogRefresh(){
+async function aiDialogRefresh(quiet=false){
  const epoch=aiDialogEpoch,session=key,seq=++aiDialogRefreshSeq;
  try{
   const d=await api('ai-dialogs/list');if(!aiDialogCurrent(epoch,session)||seq!==aiDialogRefreshSeq||d.version!==1||!Array.isArray(d.dialogs)||!Array.isArray(d.sources))return;
@@ -1657,7 +1660,7 @@ async function aiDialogRefresh(){
   homeAiUnreadSupported=d.unreadSupported===true&&aiDialogRows.every(x=>homeValidUnread(x.unread));
   aiDialogEntry=d.sources.some(s=>s.id==='ai');
   aiDialogFilterBar();contactRenderSig='';renderContacts();
- }catch(e){if(aiDialogCurrent(epoch,session)&&seq===aiDialogRefreshSeq&&aiDialogEntry){if([404,405].includes(e.status)){aiDialogReset();contactRenderSig='';renderContacts();}else toast(uiText('Личные диалоги ИИ пока недоступны'));}}
+ }catch(e){if(aiDialogCurrent(epoch,session)&&seq===aiDialogRefreshSeq&&aiDialogEntry){if([404,405].includes(e.status)){aiDialogReset();contactRenderSig='';renderContacts();}else if(!quiet)toast(uiText('Личные диалоги ИИ пока недоступны'));}}
 }
 function aiDialogVisible(q){
  // AI is a dedicated filter as well as part of the ordinary All chats view.
@@ -2157,6 +2160,37 @@ async function showAiDialog(p,before=null){
 
 // Owner-only manual channels; no feed subscription, external fetch, or AI call.
 let channelEpoch=0,channelSequence=0,channelStatus='unknown',channelRows=[],channelJob=null;
+ // Local-only read markers keyed by the server's unique channel IDs, no text, keys or history.
+ const channelSeenSlot='svyaz-channel-seen-v1';
+ let channelSeen=null,homeFolderPollAt=0;
+ function channelReadMarkers(){
+  if(channelSeen)return channelSeen;channelSeen=new Map();
+  try{const rows=JSON.parse(localStorage.getItem(channelSeenSlot)||'[]');if(Array.isArray(rows))for(const pair of rows.slice(0,30)){
+   if(Array.isArray(pair)&&pair.length===2&&channelIdValid(pair[0])&&Number.isSafeInteger(pair[1]?.updated)&&pair[1].updated>0&&Number.isSafeInteger(pair[1]?.posts)&&pair[1].posts>=0&&pair[1].posts<=200)channelSeen.set(pair[0],{updated:pair[1].updated,posts:pair[1].posts});
+  }}catch{}return channelSeen;
+ }
+ function channelHasUnread(c){
+  if(!c||c.posts<=0)return false;const seen=channelReadMarkers().get(c.id);return !seen||c.updated>seen.updated||c.posts>seen.posts;
+ }
+ function channelUnreadKnown(){return channelStatus==='ready';}
+ function channelUnreadCount(){return channelUnreadKnown()?channelRows.filter(channelHasUnread).length:null;}
+ function channelMarkSeen(c){
+  if(!channelRowValid(c)||document.hidden)return;
+  const marks=channelReadMarkers(),old=marks.get(c.id);
+  if(old&&old.updated>c.updated)return;
+  marks.delete(c.id);marks.set(c.id,{updated:c.updated,posts:c.posts});
+  while(marks.size>30)marks.delete(marks.keys().next().value);
+  try{localStorage.setItem(channelSeenSlot,JSON.stringify([...marks]));}catch{}
+  channelRows=channelRows.map(row=>row.id===c.id&&row.updated<=c.updated&&row.posts<=c.posts?c:row);
+  channelPaintCatalog();
+ }
+ function refreshHomeFolderIndicators(now=Date.now()){
+  if(!key||!me||document.hidden||$('app').hidden||homeSection!=='chats'||now-homeFolderPollAt<30000)return;
+  homeFolderPollAt=now;
+  void refreshChannels(true);
+  if(aiDialogEntry)void aiDialogRefresh(true);
+  if(typeof refreshHomeGroups==='function'&&typeof groupsMvpEntry!=='undefined'&&groupsMvpEntry)void refreshHomeGroups(true);
+ }
 const channelCreateReceipts=new Map(),channelPostDrafts=new Map();
 const channelIdValid=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
 function channelAvatarDataValid(value){return typeof value==='string'&&value.length<=11500&&/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);}
@@ -2260,26 +2294,26 @@ function channelRowValid(c){return !!c&&channelIdValid(c.id)&&typeof c.title==='
 function channelOwner(epoch,session){return epoch===channelEpoch&&!!key&&key===session&&!!me&&!$('app').hidden;}
 function channelScreenCurrent(screen,epoch,session){return channelOwner(epoch,session)&&$('modal')?.open&&[...$('modal-body').children].includes(screen);}
 function resetChannels(){
- channelEpoch++;channelSequence++;channelRows=[];channelStatus='unknown';channelJob=null;channelCreateReceipts.clear();channelPostDrafts.clear();
+ channelEpoch++;channelSequence++;channelRows=[];channelStatus='unknown';channelJob=null;channelSeen=null;homeFolderPollAt=0;channelCreateReceipts.clear();channelPostDrafts.clear();
  const channelScreen=x=>x?.dataset?.channelView;
  if(($('modal')?.open&&[...$('modal-body').children].some(channelScreen))||modalHistory.some(x=>x.children?.some(channelScreen)))closeModal();
 }
-function channelPaintCatalog(){if(homeSection==='chats'&&aiDialogFilter==='channels'){contactRenderSig='';renderContacts();}}
+function channelPaintCatalog(){if(homeSection==='chats'){if(typeof aiDialogFilterBar==='function')aiDialogFilterBar();if(aiDialogFilter==='channels'&&typeof renderContacts==='function'){contactRenderSig='';renderContacts();}}}
 function channelGateUnavailable(){channelStatus='off';channelRows=[];channelPaintCatalog();}
-async function refreshChannels(){
+async function refreshChannels(background=false){
  if(!key||!me||$('app').hidden)return false;
  if(channelJob)return channelJob;
  const epoch=channelEpoch,session=key,serial=++channelSequence;
- channelStatus='loading';channelPaintCatalog();
+ if(!background||channelStatus!=='ready'){channelStatus='loading';channelPaintCatalog();}
  const job=(async()=>{
   try{
    const data=await api('channels/list');
    if(!channelOwner(epoch,session)||serial!==channelSequence)return false;
    if(data?.version!==1||data.manualOnly!==true||!Array.isArray(data.channels)||data.channels.length>30||!data.channels.every(channelRowValid))throw Error(uiText('Не удалось загрузить каналы'));
-   channelRows=data.channels;channelStatus='ready';channelPaintCatalog();return true;
+   const changed=channelStatus!=='ready'||JSON.stringify(channelRows)!==JSON.stringify(data.channels);channelRows=data.channels;channelStatus='ready';if(changed)channelPaintCatalog();return true;
   }catch(e){
    if(!channelOwner(epoch,session)||serial!==channelSequence)return false;
-   if([404,405].includes(e.status))channelGateUnavailable();else{channelStatus='error';channelRows=[];channelPaintCatalog();}
+   if([404,405].includes(e.status))channelGateUnavailable();else if(!background||channelStatus!=='ready'){channelStatus='error';channelRows=[];channelPaintCatalog();}
    return false;
   }
  })();
@@ -2290,10 +2324,10 @@ function channelAppendCards(list,q){
  if(!ready){const label=channelStatus==='off'?'Каналы пока недоступны на твоём сервере':channelStatus==='loading'?'Загружаем каналы…':channelStatus==='error'?'Не удалось загрузить каналы':'Личные каналы';
   list.append(node('p',uiText(label),'pending'));if(channelStatus!=='loading')list.append(btn(uiText('Проверить доступность'),()=>refreshChannels(),'home-empty-action'));return;}
  const term=String(q||'').toLocaleLowerCase(uiLocale());
- const rows=channelRows.filter(c=>(c.title+' '+c.topic).toLocaleLowerCase(uiLocale()).includes(term)).sort((a,b)=>b.updated-a.updated);
+ const rows=channelRows.filter(c=>(!homeUnreadOnly('channels')||channelHasUnread(c))&&(c.title+' '+c.topic).toLocaleLowerCase(uiLocale()).includes(term)).sort((a,b)=>b.updated-a.updated);
  for(const c of rows){const row=node('div',undefined,'contact channel-chat-row'),b=btn('',()=>channelOpenFeed(c.id),'contact-main'),avatar=channelAvatarElement(c),desc=node('span',undefined,'desc');
-  row.dataset.homeChatSelection='channel:'+c.id;desc.append(node('strong',c.title),node('small',agentInfo[c.provider].name+' · '+c.posts+' '+uiText('записей')));b.append(avatar,desc);row.append(b);list.append(row);}
- if(!rows.length&&q)list.append(node('p',uiText('Каналы не найдены'),'pending'));
+  row.dataset.homeChatSelection='channel:'+c.id;desc.append(node('strong',c.title),node('small',agentInfo[c.provider].name+' · '+c.posts+' '+uiText('записей')));b.append(avatar,desc);if(channelHasUnread(c)){b.append(homeFolderDot());b.setAttribute('aria-label',c.title+' · '+uiText('Непрочитанные'));}row.append(b);list.append(row);}
+ if(!rows.length&&(q||homeUnreadOnly('channels')))list.append(node('p',uiText(q?'Каналы не найдены':'Нет непрочитанных чатов'),'pending'));
 }
 function channelCommand(text){
  // Anchored affirmative imperatives only. Questions, quotations, negations,
@@ -2423,7 +2457,7 @@ async function channelOpenFeed(channel){
    if(!current())return;
    if(!channelRowValid(data?.channel)||data.channel.id!==channel||!Array.isArray(data.posts)||data.posts.length>200||!data.posts.every(p=>channelPostValid(channel,p))||typeof data.more!=='boolean'||(data.more&&!channelIdValid(data.nextBefore)))throw Error(uiText('Не удалось загрузить канал'));
    const dedup=new Map((before?[...posts,...data.posts]:data.posts).map(p=>[p.id,p]));posts=[...dedup.values()];more=data.more;nextBefore=data.nextBefore;
-   channelData=data.channel;paintHeading(channelData);avatarAction.hidden=data.avatarSupported!==true;photos=data.photoSupported===true;choose.hidden=!photos;paintPhoto();notice.textContent='';notice.hidden=true;loaded=true;menu.disabled=false;add.disabled=false;field.disabled=false;send.disabled=false;render();if(!before)history.scrollTop=history.scrollHeight;
+   channelData=data.channel;paintHeading(channelData);avatarAction.hidden=data.avatarSupported!==true;photos=data.photoSupported===true;choose.hidden=!photos;paintPhoto();notice.textContent='';notice.hidden=true;loaded=true;menu.disabled=false;add.disabled=false;field.disabled=false;send.disabled=false;render();if(!before){history.scrollTop=history.scrollHeight;channelMarkSeen(channelData);}
   }catch(e){if(current()){if([404,405].includes(e.status))unavailable();notice.hidden=false;notice.textContent=e.message||uiText('Не удалось загрузить канал');}}
   finally{busy=false;}
  }
@@ -2433,7 +2467,7 @@ async function channelOpenFeed(channel){
    const result=await api(draft.jpeg?'channels/photo-post':'channels/post',{channel,id:draft.id,text:draft.text.trim(),consent:true,...(draft.jpeg?{jpeg:draft.jpeg}:{})});
    if(!channelOwner(epoch,session))return;
    if(!channelPostValid(channel,result?.post)||result.post.id!==draft.id||(draft.jpeg?result.post.photo!==1:result.post.photo===1))throw Error(uiText('Запись не подтверждена. Повтори вручную.'));
-   if(channelPostDrafts.get(channel)?.id===draft.id)channelPostDrafts.delete(channel);if(!current())return;posts=[...posts.filter(x=>x.id!==draft.id),result.post];if(field.value===draft.text){field.value='';photo=null;paintPhoto();form.hidden=true;}notice.textContent='';notice.hidden=true;render();history.scrollTop=history.scrollHeight;void refreshChannels();
+   if(channelPostDrafts.get(channel)?.id===draft.id)channelPostDrafts.delete(channel);if(!current())return;posts=[...posts.filter(x=>x.id!==draft.id),result.post];if(field.value===draft.text){field.value='';photo=null;paintPhoto();form.hidden=true;}notice.textContent='';notice.hidden=true;render();history.scrollTop=history.scrollHeight;if(channelData){channelData={...channelData,posts:Math.min(200,Math.max(channelData.posts,posts.length)),updated:Math.max(channelData.updated,result.post.created)};channelMarkSeen(channelData);}void refreshChannels(true);
   }catch(e){if(current()){notice.hidden=false;notice.textContent=(e.message||uiText('Запись не подтверждена. Повтори вручную.'))+' '+uiText('Автоповтора нет.');if([404,405].includes(e.status))unavailable();}}
   finally{busy=false;if(current()){send.disabled=!loaded;field.disabled=!loaded;choose.disabled=!loaded;}}
  };send.disabled=true;
@@ -2743,6 +2777,7 @@ function removeMissingActive(){
 async function refresh(force=true){
  if(!key||!me||syncTransition||document.hidden)return;
  if(typeof refreshReceiverCatalog==='function')void refreshReceiverCatalog();
+ if(typeof refreshHomeFolderIndicators==='function')refreshHomeFolderIndicators();
  if(refreshing){if(force===true){syncRerun=true;syncToken=null;}return;}
  refreshing=true;const sessionKey=key,epoch=syncSession,session=()=>key===sessionKey&&syncSession===epoch;
  const priorToken=syncToken,selectedBefore=active,viewEpoch=syncViewEpoch,current=()=>session()&&viewEpoch===syncViewEpoch;let changed=true,ok=false;
@@ -2796,7 +2831,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.169';
+const CLIENT_VERSION='1.9.171';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -4413,8 +4448,8 @@ function appendHomeGroupCards(list,groups,q){
  if(!groups.length)list.append(node('p',uiText(!q&&homeUnreadOnly('groups')?'Нет непрочитанных чатов':q?'Группы не найдены':'Пока нет групп'),'pending'));
 
 }
-async function refreshHomeGroups(){
- if(!groupsMvpEntry||homeSection!=='chats'||aiDialogFilter!=='groups'||groupsMvpBusy)return;
+async function refreshHomeGroups(background=false){
+ if(!groupsMvpEntry||homeSection!=='chats'||!background&&aiDialogFilter!=='groups'||groupsMvpBusy)return;
  const epoch=groupsMvpEpoch,screen=groupsMvpScreen,serial=++homeGroupCatalogSeq;
  try{const data=await groupsMvpCall('list',{},epoch,screen);if(groupsMvpCurrent(epoch,screen))updateHomeGroups(data,serial);}
  catch(e){if(groupsMvpCurrent(epoch,screen)&&serial===homeGroupCatalogSeq&&[404,405].includes(e.status)){groupsMvpEntry=false;groupsMvpRows=[];homeGroupUnreadSupported=false;aiDialogFilterBar();contactRenderSig='';renderContacts();}}
