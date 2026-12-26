@@ -481,7 +481,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-179;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-181;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -1812,3 +1812,24 @@ html[data-round-input="pointer"] :is(button,a[href],[role="button"],[role="link"
 :is(#voice-record,#record-status,#record-preview,#modal .group-record-button,#modal .group-record-area) *{
  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none
 }
+
+/* Dedicated verified recording players; no duplicate file panel. */
+
+#messages .bubble.recording-circle-message,#modal .group-message-bubble.recording-circle-message{background:transparent;padding:0;box-shadow:none;border:0}
+#messages .bubble.recording-voice-message,#modal .group-message-bubble.recording-voice-message{padding:7px 10px;width:min(264px,100%)}
+.recording-message .circle-inline,.recording-message .circle-message-trigger{width:min(196px,53vw,100%);aspect-ratio:1;height:auto;max-width:100%;margin:0;box-shadow:none;border:0}
+.recording-message .circle-video{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.recording-message .circle-play{min-width:44px;min-height:44px;z-index:1}
+.recording-message .circle-inline.recording-playing .circle-play{right:13%;bottom:9%;width:44px;height:44px}
+.recording-message .circle-preview-placeholder{background:var(--surface);color:var(--muted)}
+.recording-message .recording-preview-status{position:absolute;bottom:18%;font-size:11px;color:var(--muted);text-align:center}
+.recording-message .voice-message-trigger{width:100%;min-height:44px;padding:0 2px;border:0;box-shadow:none;background:transparent;justify-content:flex-start}
+.voice-inline-player{display:flex;align-items:center;gap:7px;min-width:0;width:100%}
+.voice-inline-play,.recording-save-action{padding:0;display:grid;place-items:center;min-width:44px;height:44px;background:transparent;color:var(--compose-tool-ink);border:0;border-radius:50%;flex:none}
+.voice-inline-progress{flex:1;min-width:28px;height:24px;padding:0;accent-color:var(--link);border:0;background:transparent}
+.voice-inline-duration{flex:none;white-space:nowrap;font-size:11px;color:var(--muted)}
+.recording-message-meta{display:flex;justify-content:flex-end;align-items:center;gap:4px;min-width:0}
+.recording-message-meta .media-security-note{font-size:10px;white-space:normal;text-align:right;color:var(--muted);margin:0}
+.recording-save-action{min-width:44px;width:44px;height:44px;font-size:18px}
+.recording-message button:focus-visible,.voice-inline-progress:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+@media(max-width:350px){.voice-inline-player{gap:3px}.voice-inline-duration{font-size:10px}}
