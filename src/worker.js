@@ -767,7 +767,7 @@ return async function channelsOwner(r,env,url,{json,err,first,rows,run,payload})
  const unavailable=()=>err('Личные каналы пока недоступны',404);
  if(!channelsEnabled(env))return unavailable();
  const db=env.DB,path=url.pathname,method=r.method;
- if(!((method==='GET'&&(path==='/api/channels/list'||path==='/api/channels/posts'))||(method==='POST'&&(path==='/api/channels/create'||path==='/api/channels/post'))))return err('Неизвестный запрос',404);
+ if(!((method==='GET'&&(path==='/api/channels/list'||path==='/api/channels/posts'))||(method==='POST'&&(path==='/api/channels/create'||path==='/api/channels/post'||path==='/api/channels/avatar'))))return err('Неизвестный запрос',404);
  // Only the exact absent schema may be set up on explicit valid Create.
  // Partial migration fails closed; never touch an existing object's structure.
  const schemaState=async()=>{
@@ -776,14 +776,17 @@ return async function channelsOwner(r,env,url,{json,err,first,rows,run,payload})
  };
  const schema=await schemaState();
  if(schema==='partial')return unavailable();
- const list=()=>rows(db,'SELECT '+channelProjection+' FROM personal_channels c LEFT JOIN personal_channel_posts p ON p.channel=c.id GROUP BY c.id ORDER BY updated DESC,c.id DESC LIMIT '+limits.channels);
- const channel=channelId=>first(db,'SELECT '+channelProjection+' FROM personal_channels c LEFT JOIN personal_channel_posts p ON p.channel=c.id WHERE c.id=? GROUP BY c.id',channelId);
+ const avatarSupported=schema==='ready'&&!!await first(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='personal_channel_avatars'");
+ const avatarSelect=avatarSupported?',a.avatar AS avatar':'',avatarJoin=avatarSupported?' LEFT JOIN personal_channel_avatars a ON a.channel=c.id':'';
+ const avatarMeta=avatarSupported?{avatarSupported:true}:{};
+ const list=()=>rows(db,'SELECT '+channelProjection+avatarSelect+' FROM personal_channels c LEFT JOIN personal_channel_posts p ON p.channel=c.id'+avatarJoin+' GROUP BY c.id ORDER BY updated DESC,c.id DESC LIMIT '+limits.channels);
+ const channel=channelId=>first(db,'SELECT '+channelProjection+avatarSelect+' FROM personal_channels c LEFT JOIN personal_channel_posts p ON p.channel=c.id'+avatarJoin+' WHERE c.id=? GROUP BY c.id',channelId);
  const post=postId=>first(db,'SELECT '+postProjection+' FROM personal_channel_posts WHERE id=?',postId);
  const query=url.searchParams;
  if(method==='GET'&&path==='/api/channels/list'){
   if([...query].length)return err('Неверный запрос');
   if(schema==='absent')return json({version:1,channels:[],manualOnly:true,setupRequired:true});
-  return json({version:1,channels:await list(),manualOnly:true});
+  return json({version:1,channels:await list(),manualOnly:true,...avatarMeta});
  }
  if(method==='GET'){
   if(schema!=='ready')return unavailable();
@@ -799,12 +802,22 @@ return async function channelsOwner(r,env,url,{json,err,first,rows,run,payload})
    page=await rows(db,'SELECT '+postProjection+' FROM personal_channel_posts WHERE channel=? AND (created<? OR (created=? AND id<?)) ORDER BY created DESC,id DESC LIMIT '+(limits.page+1),channelId,cursor.created,cursor.created,cursor.id);
   }else page=await rows(db,'SELECT '+postProjection+' FROM personal_channel_posts WHERE channel=? ORDER BY created DESC,id DESC LIMIT '+(limits.page+1),channelId);
   const more=page.length>limits.page;page=page.slice(0,limits.page).reverse();
-  return json({channel:info,posts:page,more,nextBefore:more?page[0].id:null});
+  return json({channel:info,posts:page,more,nextBefore:more?page[0].id:null,...avatarMeta});
  }
  if([...query].length)return err('Неверный запрос');
  const length=r.headers.get('content-length');
  if(length!==null&&(!/^\d{1,12}$/.test(length)||Number(length)>limits.request))return err('Слишком большой запрос',413);
  let b;try{b=await payload(r,limits.request);}catch(e){return e?.message==='Слишком большой запрос'?err('Слишком большой запрос',413):err('Неверный запрос');}
+ if(path==='/api/channels/avatar'){
+  if(!avatarSupported)return unavailable();
+  if(!exact(b,'avatar,channel,consent')||b.consent!==true||!id(b.channel)||!gmAvatar(b.avatar))return err('Неверный формат или размер фото');
+  if(!await first(db,'SELECT id FROM personal_channels WHERE id=?',b.channel))return err('Канал не найден',404);
+  if(b.avatar===null)await run(db,'DELETE FROM personal_channel_avatars WHERE channel=?',b.channel);
+  else await run(db,'INSERT INTO personal_channel_avatars(channel,avatar,updated) VALUES(?,?,?) ON CONFLICT(channel) DO UPDATE SET avatar=excluded.avatar,updated=excluded.updated WHERE personal_channel_avatars.avatar<>excluded.avatar',b.channel,b.avatar,Date.now());
+  const stored=(await first(db,'SELECT avatar FROM personal_channel_avatars WHERE channel=?',b.channel))?.avatar??null;
+  if(stored!==b.avatar)return err('Фото канала не подтверждено. Повтори вручную.',409);
+  return json({channel:b.channel,avatar:stored});
+ }
  if(path==='/api/channels/create'){
   if(!exact(b,'action,consent,id,provider,title,topic')||b.action!=='create-channel'||b.consent!==true||!id(b.id)||!providers.has(b.provider))return err('Неверное действие создания канала');
   const title=safeText(b.title,limits.title,true),topic=safeText(b.topic,limits.topic);

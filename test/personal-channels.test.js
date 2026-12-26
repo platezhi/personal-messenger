@@ -32,7 +32,7 @@ test('gated owner-only additive channel route fails closed on old schema and fed
  const snapshot=()=>['settings','contacts','messages','ai_dialog_turns'].map(table=>old.local.prepare('SELECT * FROM '+table).all());
  const before=snapshot(); old.local.exec(readFileSync(new URL('0032_personal_channels.sql',migrations),'utf8'));
  assert.deepEqual(snapshot(),before);
- assert.deepEqual(await ok(await list(old)),{version:1,channels:[],manualOnly:true});
+ assert.deepEqual(await ok(await list(old)),{version:1,channels:[],manualOnly:true,avatarSupported:true});
  const n=node(t);assert.equal((await req(n,'/api/channels/list',undefined,'wrong')).status,401);assert.equal(n.sql.length,0);
  assert.equal((await req(n,'/federation/channels/create',{})).status,404);assert.equal(n.sql.length,0);
  assert.equal((await req(n,'/api/channels/create')).status,404);
@@ -99,3 +99,25 @@ test('first valid confirmed Create may bootstrap identical fixed 0032 DDL; no in
  assert.equal((await list(partial)).status,404);assert.equal((await create(partial,1)).status,404);assert.ok(!partial.sql.some(q=>q.startsWith('CREATE')));
  const failure=node(t,true,true);failure.env.DB.batch=async()=>{throw Error('synthetic DDL failure');};assert.equal((await create(failure,1)).status,503);assert.equal((await ok(await list(failure))).setupRequired,true);
 });
+
+ test('channel avatars are owner-only bounded local JPEG/PNG data, no fetch or paid/provider path',async t=>{
+ prohibitFetch(t);const n=node(t),other=node(t,true,false,'b');await ok(await create(n,1));await ok(await create(n,2));
+ const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+Xo+QAAAAASUVORK5CYII=',jpeg='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCnRRRX0x88f//Z';
+ const save=(avatar,extra={})=>req(n,'/api/channels/avatar',{channel:id(1),avatar,consent:true,...extra});
+ const oversized=Buffer.from(png.split(',')[1],'base64');oversized.writeUInt32BE(513,16);
+ for(const bad of ['https://source.invalid/logo.png','data:image/svg+xml;base64,PHN2Zz4=','data:image/png;base64,YQ==','data:image/png;base64,'+oversized.toString('base64'),png+'AAAA'])assert.equal((await save(bad)).status,400);
+ assert.equal((await save(png,{consent:false})).status,400);assert.equal((await save(png,{provider:'gpt'})).status,400);assert.equal((await save(png,{channel:id(99)})).status,404);
+ assert.equal((await req(n,'/api/channels/avatar',{channel:id(1),avatar:png,consent:true},'wrong')).status,401);
+ assert.equal((await req(n,'/federation/channels/avatar',{channel:id(1),avatar:png,consent:true})).status,404);
+ assert.deepEqual(await ok(await save(png)),{channel:id(1),avatar:png});
+ assert.deepEqual(await ok(await save(png)),{channel:id(1),avatar:png});
+ assert.equal(n.local.prepare('SELECT count(*) n FROM personal_channel_avatars').get().n,1);
+ const catalog=await ok(await list(n));assert.equal(catalog.avatarSupported,true);assert.equal(catalog.channels.find(c=>c.id===id(1)).avatar,png);assert.equal(catalog.channels.find(c=>c.id===id(2)).avatar,null);
+ assert.equal((await ok(await history(n,1))).channel.avatar,png);assert.equal((await ok(await history(n,2))).channel.avatar,null);
+ assert.equal((await ok(await list(other))).channels.length,0);
+ assert.equal((await save(jpeg)).status,200);assert.equal((await ok(await history(n,1))).channel.avatar,jpeg);
+ await ok(await post(n,1,10,'Source text https://example.org/report'));
+ assert.deepEqual(await ok(await save(null)),{channel:id(1),avatar:null});assert.equal((await ok(await history(n,1))).posts.length,1);
+ n.local.exec('DROP TABLE personal_channel_avatars');assert.equal((await ok(await list(n))).avatarSupported,undefined);assert.equal((await save(png)).status,404);
+ assert.equal((await ok(await history(n,1))).posts.length,1);assert.equal(n.local.prepare('SELECT count(*) n FROM gpt_requests').get().n,0);
+ });

@@ -28,9 +28,10 @@ function fixture(enabled=true,language="ru",officeEnabled=false,configured=true,
    requests.push({path,body,...(timeoutMs===undefined?{}:{timeoutMs})});
    if(path.startsWith('channels/')){
     if(!options.channels){const e=Error('disabled');e.status=404;throw e;}
-    if(path==='channels/list')return {version:1,manualOnly:true,...(options.channelSetupRequired&&!channels.length?{setupRequired:true}:{}),channels:channels.map(c=>({...c,posts:posts.filter(p=>p.channel===c.id).length}))};
+    if(path==='channels/list')return {version:1,manualOnly:true,...(options.channelSetupRequired&&!channels.length?{setupRequired:true}:{}),channels:channels.map(c=>({...c,posts:posts.filter(p=>p.channel===c.id).length})),...(options.channelAvatars?{avatarSupported:true}:{})};
     if(path==='channels/create'){let c=channels.find(x=>x.id===body.id);if(!c){c={id:body.id,title:body.title,topic:body.topic,provider:body.provider,created:1,updated:1,posts:0};channels.push(c);}if(options.failChannelCreateOnce&&!channelCreateFailed){channelCreateFailed=true;throw Error('Lost ACK');}return {channel:c};}
-    if(path.startsWith('channels/posts?')){const id=new URLSearchParams(path.split('?')[1]).get('channel');return {channel:channels.find(x=>x.id===id),posts:posts.filter(p=>p.channel===id),more:false,nextBefore:null};}
+    if(path.startsWith('channels/posts?')){const id=new URLSearchParams(path.split('?')[1]).get('channel');return {channel:channels.find(x=>x.id===id),posts:posts.filter(p=>p.channel===id),more:false,nextBefore:null,...(options.channelAvatars?{avatarSupported:true}:{})};}
+    if(path==='channels/avatar'&&options.channelAvatars){const c=channels.find(x=>x.id===body.channel);c.avatar=body.avatar;return {channel:c.id,avatar:c.avatar};}
     if(path==='channels/post'){const post={id:body.id,channel:body.channel,text:body.text,created:2,source:'owner'};posts.push(post);return {post};}
    }
    if(gateStatus!==200){const e=Error('disabled');e.status=gateStatus;throw e;}
@@ -62,9 +63,9 @@ function fixture(enabled=true,language="ru",officeEnabled=false,configured=true,
   vm.runInContext(logoSource+'\nglobalThis.logoTest={reset:resetLocalAiLogos,seal:localAiLogoSeal,read:readLocalAiLogos,write:v=>localStorage.setItem(localAiLogoSlot,v)};',ctx);
  }
  ctx.AbortController=AbortController;ctx.document.addEventListener=()=>{};ctx.document.createElementNS=(_ns,tag)=>element(tag);
- ctx.window={matchMedia:()=>({matches:true})};
+ const opened=[];ctx.compressAvatar=async()=>options.avatarUpload;ctx.window={matchMedia:()=>({matches:true}),open(...args){opened.push(args);}};
  vm.runInContext(pickerHelper+'\n'+enterHelper+'\n'+source.replace("const loadAiOfficeModule=()=>import('./office-artifacts.js');","const loadAiOfficeModule=()=>loadOffice();").replace("const loadAiImageModule=()=>import('./ai-image-output.js');","const loadAiImageModule=()=>loadImage();")+'\n'+modalBackSource+'\nglobalThis.testUI={back:modalBack,refresh:aiDialogRefresh,render:renderContacts,reset:aiDialogReset,resetChannels,filterBar:aiDialogFilterBar,select:showAiDialog,profile:openAiContactProfile,officePreview:(p,type,raw)=>showAiOfficePreview(p,type,raw,()=>true,agentInfo[p].name),section:s=>{homeSection=s;aiDialogFilterBar();renderContacts();}};',ctx);
- return {es,ctx,ui:ctx.testUI,requests,downloads,toasts,disable:status=>{gateStatus=status;},setModel:model=>{config.model=model;},setLimit:limit=>{config.limit=limit;},startedSend,startedRecovery,releaseRecovery:()=>releaseRecovery?.(),releaseSend:()=>releaseSend?.(),releaseCatalog:()=>releaseCatalog?.(),allow:()=>{allow=true;},click:async(e,label)=>{const x=find(e,y=>y.tag==='button'&&(y.textContent===label||y.attrs['aria-label']===label));assert.ok(x,label);return x.onclick();}};
+ return {es,ctx,ui:ctx.testUI,requests,downloads,toasts,opened,disable:status=>{gateStatus=status;},setModel:model=>{config.model=model;},setLimit:limit=>{config.limit=limit;},startedSend,startedRecovery,releaseRecovery:()=>releaseRecovery?.(),releaseSend:()=>releaseSend?.(),releaseCatalog:()=>releaseCatalog?.(),allow:()=>{allow=true;},click:async(e,label)=>{const x=find(e,y=>y.tag==='button'&&(y.textContent===label||y.attrs['aria-label']===label));assert.ok(x,label);return x.onclick();}};
 }
 test('source filter, search and unread contact preserved; AI chooser explicit send, no additional popup, placeholder guard and isolated payload',async()=>{
  const f=fixture();await f.ui.refresh();const {es}=f;
@@ -529,4 +530,21 @@ test('first touch on focused private AI composer preserves focus and uses one no
  const ev={pointerType:'touch',button:0,isPrimary:true,cancelable:true,preventDefault(){this.defaultPrevented=true;}};
  send.events.pointerdown(ev);assert.equal(ev.defaultPrevented,true);assert.equal(f.requests.filter(r=>r.path==='ai-dialogs/send').length,0);
  await send.onclick();assert.equal(f.requests.filter(r=>r.path==='ai-dialogs/send').length,1);
+});
+
+test('manual channel sources open only on explicit click and avatar uses a local preview before save',async()=>{
+ const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+Xo+QAAAAASUVORK5CYII=',f=fixture(true,'ru',false,true,{channels:true,channelAvatars:true,avatarUpload:png,modalHistory:true});
+ await f.ui.refresh();await f.ui.select('gpt');const body=f.es['modal-body'],field=find(body,e=>e.tag==='textarea');field.value='Создай канал про космос';field.oninput();await f.click(body,'Отправить');await new Promise(r=>setImmediate(r));await f.click(body,'Создать канал');await new Promise(r=>setImmediate(r));
+ assert.equal(f.es['modal-title'].textContent,'Канал');
+ const note=find(body,e=>e.attrs['aria-label']==='Добавить заметку…');note.value='Источник (https://example.org/report). javascript:alert(1) https://user:pass@example.org/ https://127.0.0.1/ https://host.local./ https://example.org/photo.jpg';note.oninput();await f.click(body,'Добавить запись');
+ const controls=[];(function walk(e){if(e.className==='channel-source-link')controls.push(e);for(const c of e.children)walk(c);})(body);
+ assert.deepEqual(controls.map(e=>e.textContent),['https://example.org/report','https://example.org/photo.jpg']);assert.equal(f.opened.length,0);assert.equal(find(body,e=>e.tag==='img'),undefined);
+ assert.equal(controls[0].href,undefined);await controls[0].onclick();assert.deepEqual(f.opened,[['https://example.org/report','_blank','noopener,noreferrer']]);
+ await f.click(body,'Фото канала');assert.equal(f.es['modal-title'].textContent,'Фото канала');
+ const picker=find(body,e=>e.type==='file');assert.equal(picker.accept,'image/jpeg,image/png');
+ picker.files=[{type:'image/png'}];await picker.onchange();
+ assert.equal(find(body,e=>e.tag==='img').src,png);assert.equal(f.requests.filter(r=>r.path==='channels/avatar').length,0);
+ await f.click(body,'Сохранить фото');assert.equal(f.es['modal-title'].textContent,'Канал');const writes=f.requests.filter(r=>r.path==='channels/avatar');assert.equal(writes.length,1);assert.equal(writes[0].body.avatar,png);assert.equal(writes[0].body.consent,true);assert.equal(find(body,e=>e.tag==='img').src,png);
+ await f.click(body,'Фото канала');await f.click(body,'Убрать фото');assert.equal(f.requests.filter(r=>r.path==='channels/avatar').length,1);await f.click(body,'Сохранить фото');assert.equal(f.requests.filter(r=>r.path==='channels/avatar').at(-1).body.avatar,null);
+ assert.equal(f.requests.filter(r=>r.path==='ai-dialogs/send'||r.path.startsWith('channels/news')).length,0);
 });
