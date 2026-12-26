@@ -6,6 +6,31 @@
 
 [![Развернуть свой сервер в Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/platezhi/personal-messenger)
 
+
+## Как выглядит «Связь» / Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/chats.jpg" width="280" alt="Связь — чаты, группы, ИИ и каналы / Chats, groups, AI and channels" />
+  <img src="docs/screenshots/channels.jpg" width="280" alt="Связь — персональные ИИ-каналы / Personal AI channels" />
+</p>
+
+**1. Единое окно общения.** Личные чаты, группы, настроенные ИИ и агенты рядом, в одном интерфейсе. Приглашение ведёт не на общий сервер: получатель может развернуть свою копию мессенджера по инструкции на собственном Cloudflare Worker.
+
+**2. Персональные каналы.** Владелец задаёт темы, а подключённый и отдельно настроенный ИИ-агент может подбирать новости и полезные материалы именно для него. Публикации в примере подготовлены внешним агентом для личного канала владельца, а не общей редакцией. Автоматизация не включена в стандартную установку.
+
+Скриншоты сделаны в настроенном экземпляре экспериментального приложения. Дополнительные функции требуют настройки; проект пока не прошёл независимый аудит безопасности.
+
+### English — Svyaz (Связь)
+
+An experimental self-hosted messenger with no shared messaging server. Each user deploys an independent Cloudflare Worker and D1 database; compatible nodes exchange messages over HTTPS. An invitation includes access to the deployment instructions and the messenger code, so a new contact can set up their own instance.
+
+- **Chats:** personal conversations, groups, configured AI assistants and agents in a single interface.
+- **Personal channels:** an independently configured AI agent can prepare a private feed of news and practical tips for the owner, tailored to their interests.
+
+Screenshots are from a configured instance of the experimental app; optional features require setup. Text end-to-end encryption is experimental and does not cover attachments or group messages. The project has not undergone an independent security audit and is not suitable for sensitive information. See the Russian installation and security notes below.
+
+Feedback, bug reports and contributions are welcome. If you find this experiment interesting, a ⭐ helps others discover it.
+
 ## Установка
 
 1. Нажмите кнопку выше. Войдите в **собственный** аккаунт Cloudflare или создайте бесплатный аккаунт. Если Cloudflare попросит, подключите собственный GitHub.
