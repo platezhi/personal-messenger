@@ -1,4 +1,5 @@
 // Optional inbound-only inbox. No outbound fetch, personal contact, AI, push or federation dependency.
+// Telegram has a separately gated adapter; its authenticated events reuse this atomic storage path.
 const encoder=new TextEncoder(), decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
 export const RECEIVER_LIMITS=Object.freeze({maxSources:10,bodyBytes:16*1024,sourceHour:60,sourceDay:200,totalDay:500,totalRows:2000,retentionMs:7*86400000,skewSeconds:300});
 export const receiverEnabled=env=>env.ENABLE_API_RECEIVER==='1';
@@ -36,7 +37,7 @@ function validEvent(value){
  return {kind:value.kind,title:value.title??'',body:value.text};
 }
 class ReceiverBodyError extends Error{constructor(status){super('receiver body');this.status=status;}}
-async function boundedBody(req){
+export async function boundedBody(req){
  const type=req.headers.get('content-type')||'';
  if(!/^application\/json(?:\s*;\s*charset\s*=\s*utf-8)?$/i.test(type.trim())||(req.headers.has('content-encoding')&&req.headers.get('content-encoding')!=='identity'))throw new ReceiverBodyError(415);
  const length=req.headers.get('content-length');
@@ -52,7 +53,7 @@ async function boundedBody(req){
   const out=new Uint8Array(size);let offset=0;for(const part of parts){out.set(part,offset);offset+=part.byteLength;}return out;
  }finally{clearTimeout(timer);try{reader.releaseLock();}catch{}}
 }
-function bodyError(json,e){
+export function bodyError(json,e){
  if(e instanceof ReceiverBodyError){
   const status=e.status;return err(json,status,'receiver_body',status===413?'Событие больше 16 КиБ':status===415?'Нужен JSON UTF-8 без сжатия':status===408?'Время чтения запроса истекло':'Некорректный JSON');
  }
@@ -118,6 +119,8 @@ export async function receiverIngress(req,env,url,json){
  if(req.method!=='POST')return err(json,405,'receiver_method','Только POST');
  if(!keyOk(env.OWNER_KEY))return unavailable(json);
  const source=m[1],time=req.headers.get('x-svyaz-time')||'',eventId=req.headers.get('x-svyaz-event')||'',sign=req.headers.get('x-svyaz-signature')||'';
+ // A dedicated, enabled Telegram source cannot mix in generic HMAC events.
+ if(env.ENABLE_TELEGRAM_RECEIVER==='1'&&env.TELEGRAM_RECEIVER_SOURCE_ID===source)return denied(json);
  if(!timestampOk(time,Date.now())||!idOk(eventId)||!/^[a-f0-9]{64}$/.test(sign))return denied(json);
  const db=env.DB;
  try{
@@ -127,32 +130,52 @@ export async function receiverIngress(req,env,url,json){
   if(!timestampOk(time,Date.now())||!await signatureValid(env.OWNER_KEY,row,url.origin,url.pathname,time,eventId,digest,sign))return denied(json);
   let event;try{event=parseEvent(raw);}catch{}if(!event)return bad(json);
   const storedDigest=await receiptDigest(env.OWNER_KEY,source,digest);
-  const old=await currentReceipt(db,source,eventId,row.generation);if(old)return receipt(json,old,storedDigest);
-  const blocked=sourceFilters(row),terms=sourcePriorityTerms(row);if(!blocked||!terms||!allowedKind(row.allowed_kind)||!categoryOk(row.category)||!modeOk(row.delivery_mode))return unavailable(json);
-  const searchable=fold(event.title+'\n'+event.body);
-  const filtered=(row.allowed_kind!=='both'&&row.allowed_kind!==event.kind)||blocked.some(term=>searchable.includes(term));
-  // Only owner-supplied rules permit urgency; signed senders cannot set it themselves.
-  const priority=!filtered&&terms.some(term=>searchable.includes(term))?'urgent':'normal';
-  const now=Date.now();await pruneReceiverEvents(db,now);
-  // One SQLite write statement is the linearization point for generation, configuration,
-  // idempotency and every quota; neither check-then-insert nor in-memory limits.
-  const inserted=await run(db,`INSERT OR IGNORE INTO receiver_events
-   (source_id,event_id,digest,kind,title,body,outcome,visible,received_at,priority)
-   SELECT id,?,?,?,?,?,?,?,?,? FROM receiver_sources
-   WHERE id=? AND active=1 AND generation=? AND revision=?
-   AND (SELECT count(*) FROM receiver_events WHERE source_id=? AND received_at>=?)<?
-   AND (SELECT count(*) FROM receiver_events WHERE source_id=? AND received_at>=?)<?
-   AND (SELECT count(*) FROM receiver_events WHERE received_at>=?)<?
-   AND (SELECT count(*) FROM receiver_events)<?`,
-   eventId,storedDigest,event.kind,filtered?null:event.title,filtered?null:event.body,filtered?'filtered':'accepted',filtered?0:1,now,priority,
-   source,row.generation,row.revision,source,now-3600000,RECEIVER_LIMITS.sourceHour,source,now-86400000,RECEIVER_LIMITS.sourceDay,now-86400000,RECEIVER_LIMITS.totalDay,RECEIVER_LIMITS.totalRows);
-  if(changes(inserted))return json({ok:true,duplicate:false},202);
-  const replay=await currentReceipt(db,source,eventId,row.generation);if(replay)return receipt(json,replay,storedDigest);
-  const current=await first(db,'SELECT generation,revision,active FROM receiver_sources WHERE id=?',source);
-  if(!current?.active||current.generation!==row.generation)return denied(json);
-  if(current.revision!==row.revision)return err(json,409,'receiver_source_changed','Настройки источника изменились. Повтори это событие.');
-  return err(json,429,'receiver_limit','Лимит событий приёмника');
+  return (await storeVerifiedEvent(db,row,event,eventId,storedDigest,json)).response;
  }catch{return unavailable(json);}
+}
+// A verified transport only invokes this after authenticating a current receiver source.
+// This preserves the existing quotas, generation/revision check, filters, tombstones and read semantics.
+async function storeVerifiedEvent(db,row,event,eventId,storedDigest,json,senderKey=null){
+ const source=row.id;
+ const result=(response,accepted=false)=>({response,accepted,source:accepted?{id:source,generation:row.generation,revision:row.revision}:null});
+ const old=await currentReceipt(db,source,eventId,row.generation);if(old)return result(receipt(json,old,storedDigest));
+ const blocked=sourceFilters(row),terms=sourcePriorityTerms(row);if(!blocked||!terms||!allowedKind(row.allowed_kind)||!categoryOk(row.category)||!modeOk(row.delivery_mode))return result(unavailable(json));
+ const searchable=fold(event.title+'\n'+event.body);
+ const filtered=(row.allowed_kind!=='both'&&row.allowed_kind!==event.kind)||blocked.some(term=>searchable.includes(term));
+ const priority=!filtered&&terms.some(term=>searchable.includes(term))?'urgent':'normal';
+ const now=Date.now();await pruneReceiverEvents(db,now);
+ const telegram=senderKey!==null;
+ // The extra opaque sender column is exclusively for the internal Telegram adapter. The
+ // regular HMAC writer uses its original schema even when the new migration is absent.
+ const inserted=await run(db,`INSERT OR IGNORE INTO receiver_events
+  (source_id,event_id,digest,kind,title,body,outcome,visible,received_at,priority${telegram?',telegram_sender_key':''})
+  SELECT id,?,?,?,?,?,?,?,?,?${telegram?',?':''} FROM receiver_sources
+  WHERE id=? AND active=1 AND generation=? AND revision=?
+  AND (SELECT count(*) FROM receiver_events WHERE source_id=? AND received_at>=?)<?
+  AND (SELECT count(*) FROM receiver_events WHERE source_id=? AND received_at>=?)<?
+  AND (SELECT count(*) FROM receiver_events WHERE received_at>=?)<?
+  AND (SELECT count(*) FROM receiver_events)<?`,
+  eventId,storedDigest,event.kind,filtered?null:event.title,filtered?null:event.body,filtered?'filtered':'accepted',filtered?0:1,now,priority,
+  ...(telegram?[filtered?null:senderKey]:[]),
+  source,row.generation,row.revision,source,now-3600000,RECEIVER_LIMITS.sourceHour,source,now-86400000,RECEIVER_LIMITS.sourceDay,now-86400000,RECEIVER_LIMITS.totalDay,RECEIVER_LIMITS.totalRows);
+ if(changes(inserted))return result(json({ok:true,duplicate:false},202),!filtered);
+ const replay=await currentReceipt(db,source,eventId,row.generation);if(replay)return result(receipt(json,replay,storedDigest));
+ const current=await first(db,'SELECT generation,revision,active FROM receiver_sources WHERE id=?',source);
+ if(!current?.active||current.generation!==row.generation)return result(denied(json));
+ if(current.revision!==row.revision)return result(err(json,409,'receiver_source_changed','Настройки источника изменились. Повтори это событие.'));
+ return result(err(json,429,'receiver_limit','Лимит событий приёмника'));
+}
+// Internal adapter entry only. No HTTP route accepts these parameters or arbitrary metadata.
+export async function receiverTelegramStore(env,source,eventId,digest,event,senderKey,json){
+ const failed=response=>({response,accepted:false,source:null});
+ if(!receiverEnabled(env)||env.ENABLE_TELEGRAM_RECEIVER!=='1'||env.TELEGRAM_RECEIVER_SOURCE_ID!==source)return failed(missing(json));
+ if(!keyOk(env.OWNER_KEY))return failed(unavailable(json));
+ if(!idOk(source)||!idOk(eventId)||typeof digest!=='string'||!/^[a-f0-9]{64}$/.test(digest)||typeof senderKey!=='string'||!/^[a-f0-9]{64}$/.test(senderKey))return failed(bad(json));
+ const parsed=validEvent({v:1,kind:'message',title:event?.title,text:event?.body});if(!parsed)return failed(bad(json));
+ try{
+  const db=env.DB,row=await first(db,'SELECT * FROM receiver_sources WHERE id=? AND active=1',source);if(!row)return failed(denied(json));
+  return await storeVerifiedEvent(db,row,parsed,eventId,await receiptDigest(env.OWNER_KEY,source,digest),json,senderKey);
+ }catch{return failed(unavailable(json));}
 }
 export async function receiverOwner(req,env,url,json){
  if(!receiverEnabled(env))return missing(json);
@@ -165,7 +188,7 @@ export async function receiverOwner(req,env,url,json){
     (SELECT MAX(e.received_at) FROM receiver_events e WHERE e.source_id=s.id AND e.visible=1 AND e.received_at>=?) AS last_received,
     (SELECT count(*) FROM receiver_events e WHERE e.source_id=s.id AND e.visible=1 AND e.read_at IS NULL AND e.received_at>=?) AS unread_count,
     (SELECT count(*) FROM receiver_events e WHERE e.source_id=s.id AND e.visible=1 AND e.read_at IS NULL AND e.priority='urgent' AND e.received_at>=?) AS urgent_count
-    FROM receiver_sources s ORDER BY s.created DESC,s.id`,cutoff,cutoff,cutoff,cutoff);return json({sources:sources.map(rowPublic),limits:RECEIVER_LIMITS});
+    FROM receiver_sources s ORDER BY s.created DESC,s.id`,cutoff,cutoff,cutoff,cutoff);return json({sources:sources.map(s=>({...rowPublic(s),...(env.ENABLE_TELEGRAM_RECEIVER==='1'&&env.TELEGRAM_RECEIVER_SOURCE_ID===s.id?{telegram:true}:{})})),limits:RECEIVER_LIMITS});
   }
   if(req.method==='GET'&&op==='feed'){
    const q=url.searchParams,source=q.get('source'),category=q.get('category'),kind=q.get('kind'),priority=q.get('priority'),unread=q.get('unread'),mode=q.get('mode');
@@ -174,12 +197,29 @@ export async function receiverOwner(req,env,url,json){
    const clauses=['e.visible=1','e.received_at>=?'],args=[Date.now()-RECEIVER_LIMITS.retentionMs];
    for(const [value,clause] of [[source,'e.source_id=?'],[category,'s.category=?'],[kind,'e.kind=?'],[priority,'e.priority=?'],[mode,'s.delivery_mode=?']])if(value!==null){clauses.push(clause);args.push(value);}
    if(unread==='1')clauses.push('e.read_at IS NULL');
-   const events=await rows(db,`SELECT e.source_id,e.event_id,e.kind,e.title,e.body,e.received_at,e.priority,e.read_at,
-    s.name AS source_name,s.category,s.delivery_mode AS delivery_mode
+   const query=extra=>`SELECT e.source_id,e.event_id,e.kind,e.title,e.body,e.received_at,e.priority,e.read_at,
+    s.name AS source_name,s.category,s.delivery_mode AS delivery_mode${extra}
     FROM receiver_events e JOIN receiver_sources s ON s.id=e.source_id
     WHERE ${clauses.join(' AND ')}
-    ORDER BY e.received_at DESC,e.source_id,e.event_id LIMIT 100`,...args);
-   return json({events});
+    ORDER BY e.received_at DESC,e.source_id,e.event_id LIMIT 100`;
+   let events,telegramAvatars;
+   // Feature OFF never touches Telegram schema. If an enabled adapter's migration is missing,
+   // ordinary API data stays available; only adapter metadata is omitted.
+   const telegramSource=env.ENABLE_TELEGRAM_RECEIVER==='1'&&idOk(env.TELEGRAM_RECEIVER_SOURCE_ID)?env.TELEGRAM_RECEIVER_SOURCE_ID:null;
+   if(telegramSource){
+    try{
+     events=await rows(db,query(',CASE WHEN e.source_id=? THEN e.telegram_sender_key ELSE NULL END AS telegram_sender_key'),telegramSource,...args);
+     const senderKeys=[...new Set(events.map(e=>e.telegram_sender_key).filter(x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)))].slice(0,20);
+     for(const e of events)if(!senderKeys.includes(e.telegram_sender_key))delete e.telegram_sender_key;
+     if(env.ENABLE_TELEGRAM_AVATARS==='1'&&senderKeys.length){
+      const avatars=await rows(db,`SELECT sender_key,data_url FROM receiver_telegram_avatars WHERE source_id=? AND expires_at>? AND sender_key IN (${senderKeys.map(()=>'?').join(',')})`,telegramSource,Date.now(),...senderKeys);
+      telegramAvatars={};
+      for(const a of avatars)if(senderKeys.includes(a.sender_key)&&typeof a.data_url==='string'&&a.data_url.length<=18000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(a.data_url))telegramAvatars[a.sender_key]=a.data_url;
+     }
+    }catch{events=undefined;telegramAvatars=undefined;}
+   }
+   if(!events)events=await rows(db,query(''),...args);
+   return json({events,...(telegramAvatars?{telegramAvatars}:{})});
   }
   if(req.method==='GET'&&op==='summary'&&!url.search){
    const since=Date.now()-86400000;

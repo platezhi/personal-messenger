@@ -481,7 +481,7 @@ dialog::backdrop{background:#0005}
 @media(max-width:330px){.settings-row{gap:9px;padding-inline:11px;font-size:15px}.settings-value{font-size:12px}.settings-row:not(:last-child)::after{left:50px}}
 
 /* Floating glass navigation, with room for the iPhone home indicator. */
-:root{--svyaz-ui-version:svyaz-1-9-165;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
+:root{--svyaz-ui-version:svyaz-1-9-167;--nav-glass:rgba(255,255,255,.83);--nav-edge:rgba(28,43,60,.13);--nav-active:rgba(51,139,215,.13);--nav-shadow:0 5px 18px rgba(28,43,60,.08)}
 :root[data-theme="dark"]{--nav-glass:rgba(33,34,38,.89);--nav-edge:rgba(255,255,255,.17);--nav-active:rgba(94,164,234,.22);--nav-shadow:0 5px 18px rgba(0,0,0,.24)}
 #sidebar>footer{border-top:0;background:transparent;padding:5px 16px 4px}
 /* One porcelain capsule; real navigation buttons and labels, no individual rims. */
@@ -904,6 +904,9 @@ video.record-preview-player{max-height:160px;width:auto;justify-self:center;aspe
 /* Optional API receiver source categories and plain-text inbox. */
 .receiver-event-body{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
 .receiver-feed{display:grid;gap:10px}
+.receiver-sender-heading{display:flex;align-items:center;gap:10px;min-width:0}
+.receiver-sender-heading>strong{min-width:0;overflow-wrap:anywhere}
+.receiver-sender-avatar{width:36px;height:36px;min-width:36px;flex:0 0 36px;font-size:15px;font-weight:700}
 .receiver-source-avatar{font-size:11px;font-weight:700}
 /* Optional private Office artifact previews. No active embedded content. */
 .ai-office-preview{max-height:45vh;overflow:auto;border:1px solid var(--line,#ddd);border-radius:12px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere}

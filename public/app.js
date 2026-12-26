@@ -1,5 +1,5 @@
 import {createUiGlyph,markUiAvatarInitial,preloadUiAvatarAtlas,UI_NAV_RECESS,UI_ASSET_FILES} from './ui-assets.js?v=9';
-import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.165-i18n1';
+import {initialLanguage,profileLanguage,saveLanguage,translateUi,translateServerError,translateAgentError,localeCode,staticShell} from './i18n.js?v=1.9.167-i18n1';
 void preloadUiAvatarAtlas(document.documentElement);
 /* composer-clay-preload */
 (function preloadComposerClay(){
@@ -2796,7 +2796,7 @@ function invitationEntry(beforeLogin=false){const field=node('input');field.plac
 $('new-compose').onclick=openHomePlus;$('connect').onclick=()=>invitationEntry();$('home-search-input').oninput=filterHomeContacts;$('home-search').onsubmit=e=>{e.preventDefault();filterHomeContacts();};$('clear-search').onclick=clearHomeSearch;$('chat-search-toggle').onclick=toggleChatSearch;$('e2ee-toggle').onclick=()=>void showE2EE();$('chat-search-input').oninput=()=>scheduleChatSearch();$('chat-search-bar').onsubmit=e=>{e.preventDefault();scheduleChatSearch(true);};$('chat-search-close').onclick=()=>{clearChatSearch();void markRead();};$('notification-button').onclick=showNotifications;
 function repoName(raw){const v=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(v)?v:null;}
 function newerVersion(latest,current){const a=latest.split('.').map(Number),b=current.split('.').map(Number);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;}
-const CLIENT_VERSION='1.9.165';
+const CLIENT_VERSION='1.9.167';
 // The worker can deploy JS and CSS on different edges momentarily; never rely on an old cached stylesheet.
 let matchingStyleLoad=null;
 function hasMatchingStyles(){try{return getComputedStyle(document.documentElement).getPropertyValue('--svyaz-ui-version').trim()==='svyaz-'+CLIENT_VERSION.replace(/\./g,'-');}catch{return false;}}
@@ -3015,6 +3015,19 @@ async function resumeReceiverView(marker){
  }
 }
 function receiverFeedPath(source,filters){const q=new URLSearchParams();if(source)q.set('source',source);for(const k of ['category','kind','priority','unread','mode'])if(filters[k])q.set(k,filters[k]);const query=q.toString();return 'receiver/feed'+(query?'?'+query:'');}
+function receiverTelegramHeading(event,avatars,heading){
+ // The server enriches only visible, dedicated Telegram receiver events. Never use a
+ // remote image URL, Telegram token, user ID or normal contact/avatar cache for this list.
+ const sender=event?.telegram_sender_key;
+ if(typeof sender!=='string'||!/^[a-f0-9]{64}$/.test(sender))return heading;
+ const name=String(event.title||'Telegram').trim(),fallback=Array.from(name)[0]?.toUpperCase()||'?';
+ const avatar=node('span',undefined,'avatar receiver-sender-avatar'),wrap=node('div',undefined,'receiver-sender-heading');
+ avatar.setAttribute('aria-hidden','true');
+ const data=avatars&&typeof avatars==='object'&&Object.hasOwn(avatars,sender)&&avatarDataValid(avatars[sender])?avatars[sender]:null;
+ avatarImage(avatar,data,fallback);
+ const image=avatar.querySelector('img');if(image)image.onerror=()=>avatarImage(avatar,null,fallback);
+ wrap.append(avatar,heading);return wrap;
+}
 async function showReceiverFeed(source=null,filters={}){
  if(!receiverAvailable)return;
  const title=uiText('API-приёмник'),session=key,serial=++receiverCatalogRequest,loading=receiverViewMarker(node('p',uiText('Загружаем отдельную ленту…')),'feed',source,filters);modal(title,loading);
@@ -3036,7 +3049,7 @@ async function showReceiverFeed(source=null,filters={}){
    const heading=node('strong',event.title||receiverKindLabel(event.kind)),meta=node('small',event.source_name+' · '+receiverCategoryLabel(event.category)+' · '+receiverKindLabel(event.kind)+' · '+new Date(event.received_at).toLocaleString(uiLocale())),body=node('p',event.body,'receiver-event-body');
    const status=node('small',receiverPriorityLabel(event.priority)+(event.read_at===null?' · '+uiText('Непрочитано'):''),'receiver-event-status');
    if(event.priority==='urgent')status.classList.add('receiver-priority');
-   list.append(sheetCard(meta,heading,status,body));
+   list.append(sheetCard(meta,receiverTelegramHeading(event,feed.telegramAvatars,heading),status,body));
   }
   if(!feed.events.length)list.append(node('p',uiText('Нет событий в этой ленте')));
   const unread=feed.events.filter(event=>event.read_at===null),buttons=[];
@@ -3066,7 +3079,7 @@ async function showReceiverSources(){
  try{
   const data=await api('receiver/sources');if(!receiverScreenLive(session,loading))return;const sources=applyReceiverCatalog(data.sources,false,serial)?data.sources:receiverCatalog;
   const cards=sources.map(s=>settingsRow(s.name,'link',s.active?'green':'gray',()=>showReceiverSourceForm(s),(s.active?uiText('Подключён'):uiText('Отозван'))+' · '+receiverCategoryLabel(s.category)+' · '+receiverModeLabel(s.deliveryMode)+(s.filteredCount?uiText(' · скрыто ')+s.filteredCount:'')));
-  modal(title,receiverViewMarker(node('p',uiText('Каждый источник имеет свой ключ подписи. Ключ показывается один раз при создании или ротации. Не делись личным ключом OWNER_KEY.')),'sources'),node('small',uiText('До 10 источников, 60 событий в час и 200 за сутки на источник, 500 за сутки всего. Лимит хранения 2000 событий, окно ленты и дедупликации 7 дней.')),btn(uiText('Добавить источник'),()=>showReceiverSourceForm(null),'primary'),...(cards.length?[settingsGroup(...cards)]:[node('p',uiText('Источников пока нет'))]),btn(uiText('Лента API'),()=>showReceiverFeed()));
+  modal(title,receiverViewMarker(node('p',uiText('Каждый источник имеет свой ключ подписи. Ключ показывается один раз при создании или ротации. Не делись личным ключом OWNER_KEY.')),'sources'),...(sources.some(s=>s.telegram===true)?[node('small',uiText('Telegram Bot API: только новые сообщения, адресованные боту в разрешённых личных чатах. История Telegram и группы не импортируются.'))]:[]),node('small',uiText('До 10 источников, 60 событий в час и 200 за сутки на источник, 500 за сутки всего. Лимит хранения 2000 событий, окно ленты и дедупликации 7 дней.')),btn(uiText('Добавить источник'),()=>showReceiverSourceForm(null),'primary'),...(cards.length?[settingsGroup(...cards)]:[node('p',uiText('Источников пока нет'))]),btn(uiText('Лента API'),()=>showReceiverFeed()));
  }catch(e){if(receiverScreenLive(session,loading))modal(title,receiverViewMarker(node('p',e.message),'sources'),btn(uiText('Повторить'),showReceiverSources));}
 }
 function showReceiverSourceForm(source){
@@ -3088,12 +3101,15 @@ function showReceiverSourceForm(source){
  },'primary')];
  if(source){
   const id=source.id;
-  if(source.active&&/^[a-f0-9]{32}$/.test(id)){
+  if(source.telegram===true){
+   form.append(node('small',uiText('Telegram Bot API: только новые сообщения, адресованные боту в разрешённых личных чатах. История Telegram и группы не импортируются.')),node('small',uiText('Для подключения владелец настраивает токен бота, секрет webhook и разрешённые ID личных чатов на своём сервере. Аватар — только если доступно фото отправителя. Ключи в приложении не показываются.')),node('small',location.origin+'/ingress/telegram/v1'));
+   if(source.active)buttons.push(btn(uiText('Скопировать адрес webhook Telegram'),()=>{if(receiverScreenLive(session,name)&&receiverCatalog.some(x=>x.id===id&&x.active&&x.telegram===true))return copy(location.origin+'/ingress/telegram/v1');},'secondary'));
+  }else if(source.active&&/^[a-f0-9]{32}$/.test(id)){
    form.append(node('small',uiText(source.lastReceived>0?'Источник настроен · есть видимое событие за последние 7 дней':'Источник настроен · нет видимых событий за последние 7 дней')));
    buttons.push(receiverGuideButton(session,name,id,()=>receiverCatalog.some(x=>x.id===id&&x.active)));
   }
   buttons.push(btn(uiText('Открыть ленту источника'),()=>showReceiverFeed(source.id)));
-  buttons.push(btn(uiText('Выдать новый ключ'),()=>action('rotate',uiText('Старый ключ немедленно перестанет работать; источник будет активирован. Продолжить?'),'secret')));
+  if(source.telegram!==true)buttons.push(btn(uiText('Выдать новый ключ'),()=>action('rotate',uiText('Старый ключ немедленно перестанет работать; источник будет активирован. Продолжить?'),'secret')));
   if(source.active)buttons.push(btn(uiText('Отозвать источник'),()=>action('revoke',uiText('Отозвать ключ и остановить приём новых событий?'),'list')));
   else buttons.push(btn(uiText('Удалить отозванный источник'),()=>action('delete',uiText('Удалить источник и все его оставшиеся события? Это необратимо.'),'list')));
  }

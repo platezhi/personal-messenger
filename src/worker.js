@@ -1,5 +1,6 @@
 import {imageGenerationEnabled,privateImageOwner} from './image-generation.js';
 import {receiverEnabled,receiverIngress,receiverOwner,pruneReceiverEvents} from './receiver.js';
+import {telegramReceiverIngress} from './telegram-receiver.js';
 import {parseOfficeArtifact} from '../public/office-artifacts.js';
 import {groupAiOwner} from './group-ai.js';
 const encoder = new TextEncoder();
@@ -2012,6 +2013,7 @@ async function gmTick(db,origin){
 }
 
 export default {async scheduled(_event,env,ctx){if(receiverEnabled(env)&&Number.isFinite(_event?.scheduledTime)&&Math.floor(_event.scheduledTime/60000)%1440===0)ctx.waitUntil(pruneReceiverEvents(env.DB,_event.scheduledTime).catch(()=>{}));const profile=await first(env.DB,'SELECT origin FROM settings WHERE id=1');if(profile?.origin)ctx.waitUntil(Promise.allSettled([retryPending(env.DB,profile.origin,true).then(()=>gmEnabled(env)?gmTick(env.DB,profile.origin):undefined),syncProfiles(env.DB,profile.origin),flushReadReceipts(env.DB,profile.origin),expireCallEvents(env.DB),pruneCallHistory(env.DB)]));},async fetch(r,env,ctx){const url=new URL(r.url),p=url.pathname,db=env.DB;try{
+ if(p.startsWith('/ingress/telegram/'))return await telegramReceiverIngress(r,env,url,json,ctx);
  if(p.startsWith('/ingress/'))return await receiverIngress(r,env,url,json);
  if(p==='/qr-lib.js'&&r.method==='GET')return new Response(qrCodeModule,{headers:{...baseHeaders,'Content-Type':'application/javascript; charset=utf-8'}});
  if(p==='/sw.js'&&r.method==='GET')return new Response(pushScript,{headers:{...baseHeaders,'Content-Type':'application/javascript; charset=utf-8','Service-Worker-Allowed':'/'}});
