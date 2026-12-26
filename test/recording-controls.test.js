@@ -86,10 +86,10 @@ test('permission starts in native click before awaited protection check; cancell
 test('real analyser amplitudes alter waveform; pausing keeps time stable, previews, resumes and never sends',async()=>{
  const f=fixture();f.click('voice-record');await settle();
  const silent=f.frame(0),loud=f.frame(50);assert.equal(silent.length,26);assert.ok(loud[0][3]>silent[0][3]);
- f.advance(1300);f.click('record-pause');assert.equal(f.rec().state,'paused');assert.equal(f.rec().requested,1);assert.equal(f.$('record-timer').textContent,'0:01');
+ f.advance(1300);f.click('record-pause');assert.equal(f.rec().state,'paused');assert.equal(f.rec().requested,1);assert.equal(f.$('record-timer').textContent,'0:01,30');
  f.rec().emit(chunk());await settle();const media=f.$('record-pause-preview').children.at(-1);media.emit('canplay');assert.equal(media.hidden,false);
- f.advance(8000);assert.equal(f.$('record-timer').textContent,'0:01');assert.equal(f.uploadCalls.length,0);assert.equal(f.urls.size,1);
- f.click('record-pause');assert.equal(f.rec().state,'recording');assert.equal(f.urls.size,0);f.advance(1100);assert.equal(f.$('record-timer').textContent,'0:02');
+ f.advance(8000);assert.equal(f.$('record-timer').textContent,'0:01,30');assert.equal(f.uploadCalls.length,0);assert.equal(f.urls.size,1);
+ f.click('record-pause');assert.equal(f.rec().state,'recording');assert.equal(f.urls.size,0);f.advance(1100);assert.equal(f.$('record-timer').textContent,'0:02,40');
  f.click('record-send');assert.equal(f.rec().stopCalled,true);assert.equal(f.uploadCalls.length,0);
  f.rec().emit(chunk());assert.equal(f.uploadCalls.length,0);f.rec().completed();await settle();
  assert.equal(f.uploadCalls.length,1);assert.equal(f.uploadCalls[0].file.size,48);assert.equal(f.uploadCalls[0].file.type,'audio/mp4');assert.ok(f.tracks.every(t=>t.stops===1));assert.equal(f.contexts[0].state,'closed');

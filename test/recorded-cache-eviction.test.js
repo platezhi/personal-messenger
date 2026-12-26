@@ -39,6 +39,6 @@ test('late playback continuation will not mount a player revoked before it reach
  release();await pending;assert.equal(f.root.children[0],old);assert.equal(old.disabled,false);assert.equal(f.fetched.length,5);
 });
 test('renderMedia uses the same explicit recorded play builder; no protocol or gate change',()=>{
- assert.match(app,/item.append\(cached\?cached.node:recordedPlayTrigger\(contact,m,kind\)\)/);
+ assert.match(app,/item.append\(cached\?cached.node:inlineVisualPlaceholder\(contact,m\)\)/);
  assert.match(app,/removed\.node\.replaceWith\(recordedPlayTrigger\(removed.contact,removed.m,removed.kind\)\)/);
 });
