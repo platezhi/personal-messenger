@@ -21,3 +21,14 @@
 #matrix-session-mode,#matrix-store-passphrase,#matrix-recovery-key{width:100%;max-width:100%;box-sizing:border-box}
 #matrix-session-mode{min-height:44px;padding:10px 12px;border-radius:12px;color:var(--text);background:var(--input);border:1px solid var(--input-line)}
 #matrix-generated-recovery{font-family:ui-monospace,monospace;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+
+/* Dedicated attachment-lab UI. No production import. */
+.lab-file-dialog{display:grid;gap:10px}
+.lab-file-dialog .lab-note{white-space:normal;margin:0}
+.lab-file-dialog input[type=file]{min-height:44px;padding:7px;border:1px solid var(--line);border-radius:12px}
+.lab-file-dialog button,.lab-attachment-card button{min-height:44px}
+.lab-attachment-card{display:grid;gap:7px;white-space:normal;min-width:0}
+.lab-attachment-card p{margin:0;white-space:normal;overflow-wrap:anywhere}
+.lab-file-name{font-weight:650}
+.lab-attachment-card img{display:block;max-width:100%;max-height:240px;width:auto;object-fit:contain;border-radius:11px}
+.lab-attachment-card .lab-note{font-size:12px;line-height:1.4}

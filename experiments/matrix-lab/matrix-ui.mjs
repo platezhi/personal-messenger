@@ -1,16 +1,17 @@
 import {CryptoEvent} from 'matrix-js-sdk/lib/crypto-api/index.js';
 import {requireVerifiedRoom,sendVerifiedText,verifiedEvent} from './strict-policy.mjs';
 import {openLabSession,savedDevice} from './session-recovery.mjs';
+import {makeAttachmentUI} from './attachment-ui.mjs';
 import {logger} from 'matrix-js-sdk/lib/logger.js';
 logger.setLevel('error');
 import {requestDeviceSas,acceptDeviceSas,beginDeviceSas} from './strict-sas.mjs';
 const $ = id => document.getElementById(id);
 const names={webalice:'Алиса',webbob:'Боб',webclara:'Клара'};
-const nodes={'127.0.0.1:18448':'A','127.0.0.1:18449':'B','127.0.0.1:18450':'C','127.0.0.1:18648':'A','127.0.0.1:18649':'B','127.0.0.1:18650':'C'};
-const labPorts={'18108':'18448','18109':'18449','18110':'18450','18308':'18648','18309':'18649','18310':'18650'};
+const nodes={'127.0.0.1:18448':'A','127.0.0.1:18449':'B','127.0.0.1:18450':'C','127.0.0.1:18648':'A','127.0.0.1:18649':'B','127.0.0.1:18650':'C','127.0.0.1:18948':'A','127.0.0.1:18949':'B'};
+const labPorts={'18108':'18448','18109':'18449','18110':'18450','18308':'18648','18309':'18649','18310':'18650','18518':'18948','18519':'18949'};
 const localName=id=>names[(id||'').split(':')[0].replace(/^@/,'')]||'Участник';
 const nodeOf=id=>nodes[(id||'').slice((id||'').indexOf(':')+1)]||'?';
-const labIds=new Set(Object.entries({webalice:['18448','18648'],webbob:['18449','18649'],webclara:['18450','18650']}).flatMap(([name,ports])=>ports.map(p=>'@'+name+':127.0.0.1:'+p)));
+const labIds=new Set(Object.entries({webalice:['18448','18648','18948'],webbob:['18449','18649','18949'],webclara:['18450','18650']}).flatMap(([name,ports])=>ports.map(p=>'@'+name+':127.0.0.1:'+p)));
 const expectedUser=()=>{const user=$('matrix-user').value.trim(),port=labPorts[location.port],id='@'+user+':127.0.0.1:'+port;return location.hostname==='127.0.0.1'&&allowed(id)?id:null;};
 const allowed=id=>labIds.has(id);
 const hide=(...ids)=>ids.forEach(id=>{if($(id))$(id).hidden=true;});
@@ -21,14 +22,14 @@ const notice=msg=>{$('toast').textContent=msg;$('toast').hidden=false;setTimeout
 function button(text,action,cls='secondary'){const b=el('button',text,cls);b.type='button';b.onclick=action;return b;}
 function modal(title,...children){$('modal-title').textContent=title;$('modal-body').replaceChildren(...children);if(!$('modal').open)$('modal').showModal();}
 $('close').onclick=()=>{if(recoveryPending)return;if(activeVerification){activeVerification.request.cancel().catch(()=>{});activeVerification=null;} $('modal').close();};
-function select(room){selected=room.roomId;$('app').classList.add('chat-open');last='';render();}
+function select(room){attachments?.reset();selected=room.roomId;$('app').classList.add('chat-open');last='';render();}
 function syncStatus(state){sync=state;const online=state==='PREPARED'||state==='SYNCING';$('dot').className='dot '+(online?'ok':state==='ERROR'?'offline':'connecting');$('server-status').title=online?'Связь со своим узлом установлена':state==='ERROR'?'Свой узел недоступен':'Подключение к своему узлу';$('server-status').setAttribute('aria-label',$('server-status').title);}
 function render(){
  if(!ready)return;
  const rooms=c.getRooms().filter(r=>['join','invite'].includes(r.getMyMembership())).filter(r=>!search||r.name.toLowerCase().includes(search));
  const room=selected&&c.getRoom(selected);
  const events=room?.getLiveTimeline().getEvents().filter(e=>['m.room.message','m.room.encrypted'].includes(e.getType())||e.getWireType()==='m.room.encrypted')||[];
- const msgKey=JSON.stringify([rooms.map(r=>[r.roomId,r.name,r.getMyMembership(),r.getJoinedMembers().length]),selected,search,sync,events.map(e=>[e.getId(),e.status,e.getContent()?.body,e.isDecryptionFailure()])]);if(msgKey===last)return;last=msgKey;
+ const msgKey=JSON.stringify([rooms.map(r=>[r.roomId,r.name,r.getMyMembership(),r.getJoinedMembers().length]),selected,search,sync,events.map(e=>[e.getId(),e.status,e.getContent()?.body,e.isDecryptionFailure()])]);if(msgKey===last)return;last=msgKey;attachments?.clearCards();
  const rows=rooms.map(r=>{const b=button('',()=>select(r),'contact'+(r.roomId===selected?' selected':''));const desc=el('span',undefined,'desc');desc.append(el('strong',r.name),el('small',r.getMyMembership()==='invite'?'Новое приглашение':r.getJoinedMembers().length+' участника · Matrix'));b.append(el('span',(r.name||'М').slice(0,1),'avatar'),desc);b.setAttribute('aria-label',r.name+(r.getMyMembership()==='invite'?' · приглашение':''));return b;});
  $('contacts').replaceChildren(...rows);
  if(!rows.length){$('contacts').append(el('div',search?'Ничего не найдено':'Нажмите «+», чтобы создать группу.','lab-list-empty'));}
@@ -46,8 +47,9 @@ function render(){
   const content=e.isDecryptionFailure()||e.getType()==='m.room.encrypted'?'Ожидание расшифровки':e.getContent().body;
   const bubble=el('div',undefined,'bubble '+dir);
   if(!out)bubble.append(el('strong',sender+' · узел '+nodeOf(e.getSender()),'lab-sender'));
-  bubble.append(el('span',typeof content==='string'?content:'[неподдерживаемое содержимое]','lab-body'));
-  const stamp=el('small',new Date(e.getTs()).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})+(decoded?' · шифротекст, проверяем':'')+(e.status==='sending'?' · отправляется':e.status==='not_sent'?' · не отправлено':''));bubble.append(stamp);if(decoded)verifiedEvent(c,e).then(ok=>{if(stamp.isConnected)stamp.textContent=new Date(e.getTs()).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})+(ok?' · 🔒 проверено':' · шифротекст, доверие не подтверждено');}).catch(()=>{if(stamp.isConnected)stamp.textContent='Шифротекст, доверие не подтверждено';});
+  const fileCard=attachmentEnabled&&decoded?attachments.card(e,{client:c,roomId:room.roomId,ready}):null;
+  if(fileCard)bubble.append(fileCard);else bubble.append(el('span',typeof content==='string'?content:'[неподдерживаемое содержимое]','lab-body'));
+  const stamp=el('small',new Date(e.getTs()).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})+(decoded?' · шифротекст, проверяем':'')+(e.status==='sending'?' · отправляется':e.status==='not_sent'?' · не отправлено':''));bubble.append(stamp);if(decoded)verifiedEvent(c,e).then(ok=>{if(stamp.isConnected)stamp.textContent=new Date(e.getTs()).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})+(ok?(fileCard?' · 🔒 сообщение проверено':' · 🔒 проверено'):' · шифротекст, доверие не подтверждено');}).catch(()=>{if(stamp.isConnected)stamp.textContent='Шифротекст, доверие не подтверждено';});
   row.append(avatar,bubble);return row;
  });
  if(!list.length)list.push(el('div','Напишите первое сообщение в группе.','lab-list-empty'));
@@ -83,6 +85,7 @@ function showRecoveryEnrollment(){
 }
 $('modal').addEventListener('cancel',e=>{if(recoveryPending)e.preventDefault();});
 function lockSession(){
+ attachments?.reset();
  if(activeVerification){activeVerification.request.cancel().catch(()=>{});activeVerification=null;}
  recoveryPending=false;const stopped=session?.close();session=null;c=null;ready=false;sending=false;selected=null;search='';last='';clearInterval(renderTimer);renderTimer=0;
  $('modal').close();$('modal-body').replaceChildren();$('messages').replaceChildren();$('contacts').replaceChildren();$('message').value='';$('composer').hidden=true;$('app').classList.remove('chat-open');$('app').hidden=true;$('login').hidden=false;$('key').value='';localSecret.value='';recoveryField.value='';error(stopped===false?'Не удалось закрыть криптохранилище. Закройте эту вкладку перед новым входом.':'');defaultMode();
@@ -109,7 +112,7 @@ $('new-compose').onclick=()=>{
  },'primary'));
 };
 $('composer').onsubmit=async e=>{e.preventDefault();if(sending||!selected||!$('message').value.trim())return;const text=$('message').value, target=selected, send=$('composer').querySelector('.send');sending=true;send.disabled=true;try{await sendVerifiedText(c,target,text);if(selected===target&&$('message').value===text)$('message').value='';render();}catch(err){notice('Отправка остановлена: нужны проверенные участники и доступный сервер. Текст сохранён.')}finally{sending=false;send.disabled=false;}};
-$('back').onclick=()=>{$('app').classList.remove('chat-open');selected=null;last='';render()};
+$('back').onclick=()=>{attachments?.reset();$('app').classList.remove('chat-open');selected=null;last='';render()};
 $('home-search').onsubmit=e=>e.preventDefault();
 $('home-search-input').oninput=e=>{search=e.target.value.toLowerCase().trim();$('clear-search').hidden=!search;render()};
 $('clear-search').onclick=()=>{$('home-search-input').value='';search='';$('clear-search').hidden=true;render()};
@@ -145,7 +148,10 @@ $('peer-profile').onclick=async()=>{const r=selected&&c.getRoom(selected);if(!r|
  modal('Участники группы',...rows);
 };
 $('server-status').onclick=()=>notice($('server-status').title);
+const attachmentEnabled=['18518','18519'].includes(location.port)&&location.hostname==='127.0.0.1';
+const attachments=attachmentEnabled?makeAttachmentUI({context:()=>({client:c,roomId:selected,ready}),modal,notice,dialog:$('modal'),refresh:()=>{last='';render()}}):null;
 hide('notification-button','update-button','settings','chat-call-actions','chat-menu','e2ee-toggle','attach-media','voice-record','nav-calls','nav-contacts','nav-chats','home-chat-filters','home-contact-filters','home-tab-toolbar','invite','connect');
+if(attachmentEnabled){$('attach-media').hidden=false;$('attach-media').setAttribute('aria-label','Зашифрованная отправка через сервер');$('attach-media').onclick=()=>attachments.open();}
 document.querySelector('.bottom-nav').hidden=true;
 const banner=el('div','Matrix · локальное демо · только тестовые данные','lab-banner');$('sidebar').insertBefore(banner,$('contacts'));
 const security=el('div','','lab-security');security.id='chat-security';$('chat').insertBefore(security,$('messages'));

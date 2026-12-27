@@ -93,7 +93,7 @@ async function openStore(client,passphrase){
  enableStrictCrypto(client);
 }
 export async function openLabSession({baseUrl,userId,password,storePassphrase,mode,recoveryKey,onSync=()=>{},storage=localStorage}){
- if(baseUrl!==location.origin||location.hostname!=='127.0.0.1'||!['18108','18109','18110','18308','18309','18310'].includes(location.port))throw err('LabOriginRequired');
+ if(baseUrl!==location.origin||location.hostname!=='127.0.0.1'||!['18108','18109','18110','18308','18309','18310','18518','18519'].includes(location.port))throw err('LabOriginRequired');
  if(!['first','unlock','recover'].includes(mode)||typeof userId!=='string'||typeof password!=='string'||!password||
  typeof storePassphrase!=='string'||storePassphrase.length<12||storePassphrase.length>200||storePassphrase===password)throw err('StorePassphraseRequired');
  const record=savedDevice(userId,storage);
