@@ -17,7 +17,8 @@ try{
   p.on('pageerror',e=>console.log('PAGEERROR',i,e.message));
   await p.goto('http://127.0.0.1:'+(18108+i),{waitUntil:'domcontentloaded'});
   await p.locator('#matrix-user').fill(users[i]);await p.locator('#key').fill(fs.readFileSync(dirs[i]+'/web-password','utf8').trim());
-  await p.locator('#login-form button').click();await p.locator('#app').waitFor({state:'visible',timeout:90000});
+  await p.locator('#matrix-store-passphrase').fill('Synthetic lab storage phrase '+i+' safe only for fixture');
+  await p.locator('#login-form button').click();await p.getByRole('button',{name:'Показать ключ',exact:true}).click({timeout:90000});assert.ok((await p.locator('#matrix-generated-recovery').inputValue()).length>20);await p.getByRole('button',{name:'Я сохранил ключ',exact:true}).click();await p.locator('#app').waitFor({state:'visible',timeout:90000});
   assert.match(await p.locator('#me').innerText(),/узел [ABC]/);
  }
  const [a,b,c]=pages;

@@ -7,7 +7,7 @@ src=${1:-../../public}
 for p in ui ui-a ui-b ui-c; do [ ! -e "$p" ] || { echo "Use a fresh laboratory directory; generated UI exists"; exit 1; }; done
 mkdir ui
 cp "$src/index.html" "$src/style.css" "$src/ui-assets.css" "$src/ui-assets.js" "$src/ui-avatar-glyphs-v1.svg" "$src/manifest.webmanifest" "$src/"*.png "$src/"*.jpeg ui/
-cp matrix-ui.mjs demo-ui.css strict-policy.mjs strict-sas.mjs ui/
+cp matrix-ui.mjs demo-ui.css strict-policy.mjs strict-sas.mjs session-recovery.mjs ui/
 python3 - <<'PY_UI'
 from pathlib import Path
 import re

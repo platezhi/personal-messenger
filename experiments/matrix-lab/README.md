@@ -16,7 +16,7 @@ keys, updater, production PWA, calling, channels and version remain untouched.
   called. A real agent would need explicit membership consent; @mention alone
   does not restrict what a joined agent can decrypt. Do not add an agent invisibly.
 - Copy of existing Svyaz HTML and CSS, official browser SDK and encrypted IndexedDB
-  with an ephemeral laboratory storage key. Three real Chromium contexts log into
+  with a user-selected storage phrase in the recovery checkpoint. Three real Chromium contexts log into
   distinct nodes, create and join a private encrypted room. Each pair compares
   real SAS numbers in the UI before confirming identity, and sends are blocked
   before verification. Devices must be cross-signed, and individual event badges
@@ -24,11 +24,16 @@ keys, updater, production PWA, calling, channels and version remain untouched.
   continue exchanging verified encrypted messages, then the creator restarts and
   decrypts the missed message. Search, chat and composer are tested at 390×844,
   844×390, 768×1024 and 1440×900.
-- The separate [strict checkpoint](STRICT-CHECKPOINT.md) exercises unknown and revoked
-  devices, recovery of history, wrong keys and a full Chromium process restart.
-  **The demo UI does not provide production recovery, key escrow, automatic sign-in,
-  calls, media, push or integration with real AI providers.** It requires fresh
-  synthetic accounts. An existing cross-signing identity is not reset.
+- The [strict checkpoint](STRICT-CHECKPOINT.md) exercises unknown and revoked
+  devices, recovery of history, wrong keys, automatic SDK rotation after observed
+  membership/device changes, and a full Chromium process restart.
+- The separate [recovery UI checkpoint](RECOVERY-UI-CHECKPOINT.md) tests explicit
+  first login, local unlock and recovery on a new device with the official SDK.
+  It checks wrong keys, the existing identity, concurrent tabs, GREY event shields
+  and rejected re-login of a revoked device. This is a trusted-homeserver lab gate.
+  **Not production authentication, key custody, calls, media, push or integration
+  with real AI providers.** It requires synthetic accounts. An existing identity
+  is not silently reset.
 
 ## Reproduce locally
 
@@ -63,12 +68,12 @@ against a real server or use production ports.
 
 ## Next gates (before considering migration)
 
-1. Integrate the verified browser recovery harness into an explicit secure
-   session-unlock UX with a user-held recovery key. No automatic downgrade or
-   reset of an existing identity.
-2. The strict checkpoint exercises unknown/revoked devices, rotation and recovery;
-   a production design must automatically rotate after membership/device changes,
-   evaluate races and provide secure backup, revocation and multi-device UX.
+1. Audit the explicit session-unlock and recovery UX, including server trust,
+   durable device authorization, OS-backed secret custody, Safari/iPhone, and
+   backup/recovery retention. No downgrade or reset of an existing identity.
+2. The strict checkpoint verifies automatic SDK rotation after observed membership
+   or device changes, but does not prove atomic preflight or immediate revocation
+   under stale/partitioned state. Review those risks and multi-device UX.
 3. Implement a real transport adapter to the existing UI, preserve message history
    and native IDs, correct receipt semantics (homeserver ACK is not read/delivered).
    Existing personal channels and API receiver can remain local initially.

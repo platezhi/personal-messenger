@@ -16,3 +16,8 @@
 .lab-member{padding:13px 0;display:grid;gap:5px;border-bottom:1px solid var(--line)}
 .lab-member small{color:var(--muted)}
 .lab-sas-code{display:block;font-size:27px;letter-spacing:1px;text-align:center;font-variant-numeric:tabular-nums;margin:18px 0;color:#265f9b}
+
+/* Recovery demo uses existing login fields; no new production styles. */
+#matrix-session-mode,#matrix-store-passphrase,#matrix-recovery-key{width:100%;max-width:100%;box-sizing:border-box}
+#matrix-session-mode{min-height:44px;padding:10px 12px;border-radius:12px;color:var(--text);background:var(--input);border:1px solid var(--input-line)}
+#matrix-generated-recovery{font-family:ui-monospace,monospace;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
