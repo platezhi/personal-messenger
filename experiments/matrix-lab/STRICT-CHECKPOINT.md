@@ -128,3 +128,39 @@ normal UI and drafts on failed verification. Test invite/remove race, strict
 agent permission and key rotation in group with no paid API; separately
 design device session/key unlock before production/iPhone acceptance. Legacy
 1.9 servers/history remain untouched.
+
+## Automatic SDK rotation checkpoint — 27 December 2026
+
+The device test now has a separate native mode, in which the application **never**
+calls `forceDiscardSession`:
+
+```sh
+# Fresh disposable lab; setup-strict.sh has already run.
+SVYAZ_NATIVE_ROTATION=1 ./run-strict.sh
+./run-strict-three.sh
+```
+
+The three-server runner additionally removes an already verified member. With
+real synced membership state on A, B and C, A's next protected message changes
+its wire Megolm session ID; B decrypts and verifies it. The removed C still
+decrypts a synthetic copy of the old message, but even when explicitly given
+the new ciphertext and retaining its old local crypto state, it cannot decrypt it.
+The two-server native mode exercises the equivalent negative probe after
+revocation of a previously verified device; the account's other verified device
+continues to receive. Recovery from backup is separately gated by the SDK shield
+(`GREY` cannot receive a verified badge), including a wrong-key rejection.
+These are synthetic local tests using the pinned SDK and Synapse versions above;
+the prior explicit-discard mode remains a diagnostic baseline.
+
+This tests **after** the sender observes the change through federation/sync and
+the device query resolves. It does not establish a globally instantaneous
+revocation boundary, atomic membership preflight versus actual key sharing, loss
+of a previously shared key, erasure of existing messages, or behavior with a
+malicious server, partitioned sender, gappy history, or all device types. A sender
+can still have stale membership/device state before it sees a remote change.
+Do not add application-layer key generation or force rotation for every message
+as a replacement for the official SDK. See the SDK
+[crypto API](https://matrix-org.github.io/matrix-js-sdk/interfaces/crypto-api.CryptoApi.html)
+(`forceDiscardSession` is documented as a diagnostic-only operation) and
+[device isolation](https://matrix-org.github.io/matrix-js-sdk/classes/crypto-api.OnlySignedDevicesIsolationMode.html).
+Production acceptance still needs independent review and real-device tests.

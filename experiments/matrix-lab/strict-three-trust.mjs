@@ -65,5 +65,26 @@ try{
   }
  }
  console.log('PASS actual verified encrypted group messages among independent A/B/C homeservers');
+ // Native SDK rotation after the observed membership change, without an app-level
+ // forceDiscardSession call. Give the removed client the exact future wire event
+ // as a negative cryptographic probe: a mere 403 would prove only authorization.
+ const raw=async eventId=>{
+  const response=await fetch(a.baseUrl+'/_matrix/client/v3/rooms/'+encodeURIComponent(r)+'/event/'+encodeURIComponent(eventId),{headers:{Authorization:'Bearer '+a.getAccessToken()}});
+  assert.equal(response.status,200);const e=await response.json();assert.equal(e.type,'m.room.encrypted');return e;
+ };
+ const beforeText='before removal '+marker;
+ const beforeSent=await sendVerifiedText(a,r,beforeText),beforeWire=await raw(beforeSent.event_id);
+ const lookup=(client,text)=>client.getRoom(r)?.getLiveTimeline().getEvents().find(e=>e.getType()==='m.room.message'&&e.getContent()?.body===text&&!e.isDecryptionFailure());
+ for(const peer of [b,c])assert(await verifiedEvent(peer,await until(()=>lookup(peer,beforeText),'pre-removal verified message',45000)));
+ await a.kick(r,c.getUserId(),'synthetic removal');
+ await until(()=>a.getRoom(r)?.getMember(c.getUserId())?.membership==='leave'&&b.getRoom(r)?.getMember(c.getUserId())?.membership==='leave'&&c.getRoom(r)?.getMyMembership()==='leave','leave propagated',45000);
+ const afterText='after removal '+marker,afterSent=await sendVerifiedText(a,r,afterText),afterWire=await raw(afterSent.event_id);
+ assert.notEqual(beforeWire.content.session_id,afterWire.content.session_id,'outbound group session must rotate');
+ assert(await verifiedEvent(b,await until(()=>lookup(b,afterText),'remaining recipient',45000)));
+ const old=new sdk.MatrixEvent(beforeWire);await c.decryptEventIfNeeded(old);assert.equal(old.getContent()?.body,beforeText);
+ const probe=new sdk.MatrixEvent(afterWire);await c.decryptEventIfNeeded(probe);assert(probe.isDecryptionFailure()||probe.getType()==='m.room.encrypted');
+ assert.notEqual(probe.getContent()?.body,afterText);assert(!JSON.stringify(afterWire).includes(afterText));assert(!await verifiedEvent(c,probe));
+ console.log('PASS SDK automatic rotation after member removal; remaining member decrypts, removed member with old key cannot');
+
 }catch(e){console.log('FAIL',e.name,String(e.message).slice(0,180),String(e.stack||'').split('\n').filter(x=>x.includes('strict-three')).slice(0,2).join(' '));process.exitCode=1;}
 finally{for(const c of clients)c.stopClient();setTimeout(()=>process.exit(process.exitCode||0),1000).unref();}
